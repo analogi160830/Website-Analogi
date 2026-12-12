@@ -1,0 +1,1725 @@
+import { runDriveBackup, getLastBackupAt, getBackupFolderUrl } from '../../services/driveBackup';
+import React, { useState, useEffect } from 'react';
+import {
+  Settings,
+  Package,
+  Layers,
+  Clock,
+  MessageSquare,
+  Download,
+  RotateCcw,
+  Check,
+  Shield,
+  Camera,
+  Edit3,
+  Plus,
+  Trash2,
+  Save,
+  X,
+  FolderOpen,
+  Folder,
+  ChevronRight,
+  ChevronDown,
+  ArrowLeft,
+  ExternalLink,
+  AlertTriangle,
+  FileText,
+  Upload,
+  Phone
+} from 'lucide-react';
+import {
+  PackagePlan,
+  AddOnItem,
+  Region,
+  MessageTemplates,
+  DriveConfigSettings
+} from '../../types';
+import { formatRupiah } from '../../utils/formatters';
+import { GoogleDriveButton } from '../common/GoogleDriveButton';
+import {
+  DEFAULT_ADMIN_WHATSAPP,
+  formatWhatsappDisplay,
+  isValidWhatsapp,
+  normalizeWhatsapp
+} from '../../utils/adminContact';
+import { buildWhatsAppLink } from '../../utils/formatters';
+
+interface SettingsViewProps {
+  packages: PackagePlan[];
+  addons: AddOnItem[];
+  photographers: string[];
+  messageTemplates: MessageTemplates;
+  driveConfig: DriveConfigSettings;
+  isDriveConnected: boolean;
+  driveUserEmail?: string | null;
+  isConnectingDrive?: boolean;
+  driveAuthError?: string | null;
+  selectedYear: number;
+  onAddPackage: (pkg: Omit<PackagePlan, 'id'>) => PackagePlan;
+  onUpdatePackage: (pkgId: string, updates: Partial<PackagePlan>) => void;
+  onDeletePackage: (pkgId: string) => void;
+  onAddAddon: (addon: Omit<AddOnItem, 'id'>) => AddOnItem;
+  onUpdateAddon: (addonId: string, updates: Partial<AddOnItem>) => void;
+  onDeleteAddon: (addonId: string) => void;
+  onAddPhotographer: (name: string) => boolean;
+  onUpdatePhotographer: (oldName: string, newName: string) => boolean;
+  onDeletePhotographer: (name: string) => void;
+  onUpdateMessageTemplates: (updates: Partial<MessageTemplates>) => void;
+  onResetMessageTemplates: () => void;
+  onUpdateDriveConfig: (updates: Partial<DriveConfigSettings>) => void;
+  onResetDriveConfig: () => void;
+  onDriveSignIn: () => void;
+  onDriveSignOut: () => void;
+  onResetToDefaults: () => void;
+  onClearAllData?: () => void;
+  onImportBackup?: (rawBackup: any) => { ok: boolean; message: string };
+  fullDataPayload: any;
+}
+
+type SettingsFolderId =
+  | 'packages'
+  | 'addons'
+  | 'photographers'
+  | 'rules'
+  | 'templates'
+  | 'whatsapp'
+  | 'backup'
+  | 'drive';
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  packages,
+  addons,
+  photographers,
+  messageTemplates,
+  driveConfig,
+  isDriveConnected,
+  driveUserEmail,
+  isConnectingDrive = false,
+  driveAuthError,
+  selectedYear,
+  onAddPackage,
+  onUpdatePackage,
+  onDeletePackage,
+  onAddAddon,
+  onUpdateAddon,
+  onDeleteAddon,
+  onAddPhotographer,
+  onUpdatePhotographer,
+  onDeletePhotographer,
+  onUpdateMessageTemplates,
+  onResetMessageTemplates,
+  onUpdateDriveConfig,
+  onResetDriveConfig,
+  onDriveSignIn,
+  onDriveSignOut,
+  onResetToDefaults,
+  onClearAllData,
+  onImportBackup,
+  fullDataPayload
+}) => {
+  // Folder-based navigation: null = ringkas root directory
+  const [activeFolder, setActiveFolder] = useState<SettingsFolderId | null>(null);
+
+  const [activeRegion, setActiveRegion] = useState<Region>('malang');
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [importStatus, setImportStatus] = useState<{ ok: boolean; message: string } | null>(null);
+
+  // Package edit & create states
+  const [editingPkgId, setEditingPkgId] = useState<string | null>(null);
+  const [pkgNameInput, setPkgNameInput] = useState<string>('');
+  const [pkgPriceInput, setPkgPriceInput] = useState<string>('');
+  const [pkgQuotaInput, setPkgQuotaInput] = useState<string>('');
+  const [pkgDescInput, setPkgDescInput] = useState<string>('');
+  const [pkgSavedId, setPkgSavedId] = useState<string | null>(null);
+  const [confirmDeletePkgId, setConfirmDeletePkgId] = useState<string | null>(null);
+
+  const [isCreatingPkg, setIsCreatingPkg] = useState(false);
+  const [newPkgName, setNewPkgName] = useState('');
+  const [newPkgRegion, setNewPkgRegion] = useState<Region>('malang');
+  const [newPkgPrice, setNewPkgPrice] = useState('350000');
+  const [newPkgQuota, setNewPkgQuota] = useState('25');
+  const [newPkgDesc, setNewPkgDesc] = useState('');
+  const [pkgFormError, setPkgFormError] = useState('');
+
+  // Add-on edit & create states
+  const [editingAddonId, setEditingAddonId] = useState<string | null>(null);
+  const [addonNameInput, setAddonNameInput] = useState<string>('');
+  const [addonPriceInput, setAddonPriceInput] = useState<string>('');
+  const [addonQuotaInput, setAddonQuotaInput] = useState<string>('0');
+  const [addonApprovalInput, setAddonApprovalInput] = useState<boolean>(false);
+  const [addonDescInput, setAddonDescInput] = useState<string>('');
+  const [addonSavedId, setAddonSavedId] = useState<string | null>(null);
+  const [confirmDeleteAddonId, setConfirmDeleteAddonId] = useState<string | null>(null);
+
+  const [isCreatingAddon, setIsCreatingAddon] = useState(false);
+  const [newAddonName, setNewAddonName] = useState('');
+  const [newAddonPrice, setNewAddonPrice] = useState('50000');
+  const [newAddonQuota, setNewAddonQuota] = useState('0');
+  const [newAddonApproval, setNewAddonApproval] = useState(false);
+  const [newAddonDesc, setNewAddonDesc] = useState('');
+  const [addonFormError, setAddonFormError] = useState('');
+
+  // Photographer management states
+  const [newFgName, setNewFgName] = useState('');
+  const [fgError, setFgError] = useState('');
+  const [editingFgOriginal, setEditingFgOriginal] = useState<string | null>(null);
+  const [editingFgValue, setEditingFgValue] = useState('');
+
+  // Message templates draft state & active sub-template selector
+  const [templateDraft, setTemplateDraft] = useState<MessageTemplates>(messageTemplates);
+  const [templateSavedToast, setTemplateSavedToast] = useState(false);
+  const [activeTemplateKey, setActiveTemplateKey] = useState<
+    'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder'
+  >('dp_followup');
+
+  // Google Drive config draft state & blueprint collapse toggle
+  const [waDraft, setWaDraft] = useState<string>(
+    messageTemplates.admin_whatsapp || DEFAULT_ADMIN_WHATSAPP
+  );
+  const [waSavedToast, setWaSavedToast] = useState(false);
+  useEffect(() => {
+    setWaDraft(messageTemplates.admin_whatsapp || DEFAULT_ADMIN_WHATSAPP);
+  }, [messageTemplates.admin_whatsapp]);
+  const waIsValid = isValidWhatsapp(waDraft);
+  const waIsSaved = normalizeWhatsapp(waDraft) === (messageTemplates.admin_whatsapp || '');
+  const handleSaveWa = () => {
+    if (!waIsValid) return;
+    onUpdateMessageTemplates({ admin_whatsapp: normalizeWhatsapp(waDraft) });
+    setWaSavedToast(true);
+    setTimeout(() => setWaSavedToast(false), 2500);
+  };
+  const [driveConfigDraft, setDriveConfigDraft] = useState<DriveConfigSettings>(driveConfig);
+  const [driveSavedToast, setDriveSavedToast] = useState(false);
+  const [showDriveBlueprint, setShowDriveBlueprint] = useState(false);
+
+  useEffect(() => {
+    setTemplateDraft(messageTemplates);
+  }, [messageTemplates]);
+
+  useEffect(() => {
+    setDriveConfigDraft(driveConfig);
+  }, [driveConfig]);
+
+  const regionPackages = packages.filter(p => p.region === activeRegion);
+
+  const folders: Array<{
+    id: SettingsFolderId;
+    title: string;
+    meta: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      id: 'packages',
+      title: 'Photography Packages',
+      meta: `${packages.length} packages · Malang & Surabaya`,
+      icon: Package
+    },
+    {
+      id: 'addons',
+      title: 'Add-on Services',
+      meta: `${addons.length} add-on services`,
+      icon: Layers
+    },
+    {
+      id: 'photographers',
+      title: 'Photographer Team',
+      meta: `${photographers.length} active photographers`,
+      icon: Camera
+    },
+    {
+      id: 'rules',
+      title: 'SLA & Operational Rules',
+      meta: '4 automatic deadlines',
+      icon: Clock
+    },
+    {
+      id: 'templates',
+      title: 'WhatsApp Message Templates',
+      meta: '3 ready-to-use templates',
+      icon: MessageSquare
+    },
+    {
+      id: 'whatsapp',
+      title: 'Admin WhatsApp Number',
+      meta: messageTemplates.admin_whatsapp
+        ? formatWhatsappDisplay(messageTemplates.admin_whatsapp)
+        : 'Not set · still a sample number',
+      icon: Phone
+    },
+    {
+      id: 'drive',
+      title: 'Google Drive & Folders',
+      meta: `${isDriveConnected ? 'Connected' : 'Not connected'} · Root & Mirror`,
+      icon: FolderOpen
+    },
+    {
+      id: 'backup',
+      title: 'Backup & Reset',
+      meta: 'JSON backup & factory reset',
+      icon: Shield
+    }
+  ];
+
+  const activeFolderMeta = folders.find(f => f.id === activeFolder);
+
+  const [driveBackupBusy, setDriveBackupBusy] = useState(false);
+  const [driveBackupMsg, setDriveBackupMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const handleDriveBackupNow = async () => {
+    setDriveBackupBusy(true);
+    setDriveBackupMsg(null);
+    const r = await runDriveBackup(fullDataPayload);
+    setDriveBackupMsg(r);
+    setDriveBackupBusy(false);
+  };
+  const lastDriveBackup = getLastBackupAt();
+
+  const handleExportBackup = () => {
+    const backupData = {
+      export_version: '2027.1',
+      generated_at: new Date().toISOString(),
+      business: 'ANALOGI PICT (#YouDidItLetsFrameIt)',
+      data: fullDataPayload
+    };
+
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], {
+      type: 'application/json'
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bestari_graduation_backup_${selectedYear}_${Date.now()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    setDownloadSuccess(true);
+    setTimeout(() => setDownloadSuccess(false), 3000);
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportBackup) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        const result = onImportBackup(parsed);
+        setImportStatus(result);
+        setTimeout(() => setImportStatus(null), 4000);
+      } catch {
+        setImportStatus({ ok: false, message: 'The JSON file is corrupt or unreadable.' });
+        setTimeout(() => setImportStatus(null), 4000);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleStartEditPackage = (pkg: PackagePlan) => {
+    setEditingPkgId(pkg.id);
+    setConfirmDeletePkgId(null);
+    setPkgFormError('');
+    setPkgNameInput(pkg.name);
+    setPkgPriceInput(String(pkg.price));
+    setPkgQuotaInput(String(pkg.edit_quota));
+    setPkgDescInput(pkg.description);
+  };
+
+  const handleSavePackage = (pkgId: string) => {
+    const cleanedName = pkgNameInput.trim();
+    if (!cleanedName) {
+      setPkgFormError('Package name cannot be empty.');
+      return;
+    }
+    const parsedPrice = Math.max(0, Number(pkgPriceInput) || 0);
+    const parsedQuota = Math.max(0, Number(pkgQuotaInput) || 0);
+    onUpdatePackage(pkgId, {
+      name: cleanedName,
+      price: parsedPrice,
+      edit_quota: parsedQuota,
+      description: pkgDescInput.trim()
+    });
+    setPkgFormError('');
+    setEditingPkgId(null);
+    setPkgSavedId(pkgId);
+    setTimeout(() => setPkgSavedId(null), 2000);
+  };
+
+  const handleCreatePackageSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = newPkgName.trim();
+    if (!cleanedName) {
+      setPkgFormError('New package name is required.');
+      return;
+    }
+    const created = onAddPackage({
+      region: newPkgRegion,
+      year: selectedYear,
+      name: cleanedName,
+      price: Math.max(0, Number(newPkgPrice) || 0),
+      edit_quota: Math.max(0, Number(newPkgQuota) || 0),
+      description:
+        newPkgDesc.trim() || `${Math.max(0, Number(newPkgQuota) || 0)} edited photos, graduation session`,
+      is_active: true
+    });
+    setActiveRegion(newPkgRegion);
+    setIsCreatingPkg(false);
+    setNewPkgName('');
+    setNewPkgPrice('350000');
+    setNewPkgQuota('25');
+    setNewPkgDesc('');
+    setPkgFormError('');
+    setPkgSavedId(created.id);
+    setTimeout(() => setPkgSavedId(null), 2000);
+  };
+
+  const handleStartEditAddon = (add: AddOnItem) => {
+    setEditingAddonId(add.id);
+    setConfirmDeleteAddonId(null);
+    setAddonFormError('');
+    setAddonNameInput(add.name);
+    setAddonPriceInput(String(add.price));
+    setAddonQuotaInput(String(add.edit_quota_addition ?? 0));
+    setAddonApprovalInput(Boolean(add.requires_approval));
+    setAddonDescInput(add.description);
+  };
+
+  const handleSaveAddon = (addonId: string) => {
+    const cleanedName = addonNameInput.trim();
+    if (!cleanedName) {
+      setAddonFormError('Add-on name cannot be empty.');
+      return;
+    }
+    const parsedPrice = Math.max(0, Number(addonPriceInput) || 0);
+    const parsedQuota = Math.max(0, Number(addonQuotaInput) || 0);
+    onUpdateAddon(addonId, {
+      name: cleanedName,
+      price: parsedPrice,
+      edit_quota_addition: parsedQuota > 0 ? parsedQuota : 0,
+      requires_approval: addonApprovalInput,
+      description: addonDescInput.trim()
+    });
+    setAddonFormError('');
+    setEditingAddonId(null);
+    setAddonSavedId(addonId);
+    setTimeout(() => setAddonSavedId(null), 2000);
+  };
+
+  const handleCreateAddonSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = newAddonName.trim();
+    if (!cleanedName) {
+      setAddonFormError('New add-on name is required.');
+      return;
+    }
+    const parsedQuota = Math.max(0, Number(newAddonQuota) || 0);
+    const created = onAddAddon({
+      name: cleanedName,
+      price: Math.max(0, Number(newAddonPrice) || 0),
+      edit_quota_addition: parsedQuota > 0 ? parsedQuota : 0,
+      requires_approval: newAddonApproval,
+      description: newAddonDesc.trim() || 'Additional Analogi Pict graduation photo session service.'
+    });
+    setIsCreatingAddon(false);
+    setNewAddonName('');
+    setNewAddonPrice('50000');
+    setNewAddonQuota('0');
+    setNewAddonApproval(false);
+    setNewAddonDesc('');
+    setAddonFormError('');
+    setAddonSavedId(created.id);
+    setTimeout(() => setAddonSavedId(null), 2000);
+  };
+
+  const handleAddFgSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFgError('');
+    if (!newFgName.trim()) {
+      setFgError('Photographer name cannot be empty.');
+      return;
+    }
+    const ok = onAddPhotographer(newFgName);
+    if (!ok) {
+      setFgError('This photographer name is already on the official list.');
+      return;
+    }
+    setNewFgName('');
+  };
+
+  const handleSaveFgEdit = (originalName: string) => {
+    setFgError('');
+    if (!editingFgValue.trim()) {
+      setFgError('Photographer name cannot be empty.');
+      return;
+    }
+    const ok = onUpdatePhotographer(originalName, editingFgValue);
+    if (!ok) {
+      setFgError('This photographer name is already in use.');
+      return;
+    }
+    setEditingFgOriginal(null);
+    setEditingFgValue('');
+  };
+
+  const handleSaveTemplates = () => {
+    onUpdateMessageTemplates(templateDraft);
+    setTemplateSavedToast(true);
+    setTimeout(() => setTemplateSavedToast(false), 2500);
+  };
+
+  const handleSaveDriveConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateDriveConfig(driveConfigDraft);
+    setDriveSavedToast(true);
+    setTimeout(() => setDriveSavedToast(false), 2500);
+  };
+
+  return (
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* Compact Top Bar */}
+      <div className="p-4 sm:p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Settings className="w-4 h-4 text-[#C23F69]" />
+            <h2 className="text-base font-bold text-[#2B1F27]">
+              System Settings
+            </h2>
+          </div>
+          <p className="text-xs text-[#6F5A66]">
+            Choose a configuration folder below to manage packages, team, templates, or the Drive connection.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl shadow-md whitespace-nowrap shrink-0"
+          >
+            {downloadSuccess ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+            <span>{downloadSuccess ? 'Backup Terunduh' : 'Export Backup'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* LEVEL 1: Ringkas Subfolder Directory */}
+      {activeFolder === null ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {folders.map(folder => {
+            const Icon = folder.icon;
+            return (
+              <button
+                key={folder.id}
+                type="button"
+                onClick={() => setActiveFolder(folder.id)}
+                className="group p-4 bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] hover:border-[#D9577F]/50 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#FFF7FA] border border-[#F1DDE5] group-hover:border-[#D9577F]/40 flex items-center justify-center shrink-0 relative">
+                    <Folder className="w-4 h-4 text-[#C23F69]/80 group-hover:hidden" />
+                    <Icon className="w-4 h-4 text-[#C23F69] hidden group-hover:block" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="text-sm font-semibold text-[#2B1F27] truncate">
+                      {folder.title}
+                    </h3>
+                    <p className="text-xs text-[#6F5A66] truncate tabular-nums">
+                      {folder.meta}
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#9C8792] group-hover:text-[#C23F69] shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        /* LEVEL 2: Opened Subfolder View with Breadcrumb */
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl">
+            <div className="flex items-center gap-2.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveFolder(null)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] text-[#A8335A] border border-[#F1DDE5] font-semibold whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#C23F69]" />
+                <span>All Folders</span>
+              </button>
+              <span className="text-[#9C8792]">/</span>
+              <span className="font-bold text-[#2B1F27] truncate">
+                {activeFolderMeta?.title}
+              </span>
+            </div>
+
+            <span className="text-xs text-[#6F5A66] tabular-nums">
+              {activeFolderMeta?.meta}
+            </span>
+          </div>
+
+          {/* Subfolder 1: Package Management (Compact List Rows) */}
+          {activeFolder === 'packages' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 p-1 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl">
+                  {(['malang', 'surabaya'] as Region[]).map(r => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => {
+                        setActiveRegion(r);
+                        setEditingPkgId(null);
+                        setConfirmDeletePkgId(null);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${
+                        activeRegion === r
+                          ? 'bg-[#D9577F] text-[#FFFFFF]'
+                          : 'text-[#6F5A66] hover:text-[#2B1F27]'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewPkgRegion(activeRegion);
+                    setPkgFormError('');
+                    setIsCreatingPkg(!isCreatingPkg);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  {isCreatingPkg ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>{isCreatingPkg ? 'Close Form' : 'New Package'}</span>
+                </button>
+              </div>
+
+              {pkgFormError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-xs">
+                  {pkgFormError}
+                </div>
+              )}
+
+              {isCreatingPkg && (
+                <form
+                  onSubmit={handleCreatePackageSubmit}
+                  className="p-4 bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl space-y-3 text-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-[#F1DDE5] pb-2">
+                    <span className="font-bold text-sm text-[#C23F69]">
+                      Add New Photography Package
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCreatingPkg(false);
+                        setPkgFormError('');
+                      }}
+                      className="text-[#6F5A66] hover:text-[#2B1F27] p-1"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Package Name *</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Signature Gold"
+                        value={newPkgName}
+                        onChange={e => setNewPkgName(e.target.value)}
+                        required
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Region</label>
+                      <select
+                        value={newPkgRegion}
+                        onChange={e => setNewPkgRegion(e.target.value as Region)}
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      >
+                        <option value="malang">Malang</option>
+                        <option value="surabaya">Surabaya</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Price (Rp)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={newPkgPrice}
+                        onChange={e => setNewPkgPrice(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Edit Quota</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newPkgQuota}
+                        onChange={e => setNewPkgQuota(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#6F5A66] font-semibold block">Description</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 25 edited photos, raw JPG preview, 1.5-hour session"
+                      value={newPkgDesc}
+                      onChange={e => setNewPkgDesc(e.target.value)}
+                      className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCreatingPkg(false);
+                        setPkgFormError('');
+                      }}
+                      className="px-3.5 py-2 rounded-xl text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Package</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {regionPackages.length === 0 ? (
+                <div className="p-8 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl text-center text-xs text-[#6F5A66]">
+                  No packages yet for region {activeRegion.toUpperCase()}.
+                </div>
+              ) : (
+                <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] overflow-hidden">
+                  {regionPackages.map(pkg => {
+                    const isEditing = editingPkgId === pkg.id;
+                    const isJustSaved = pkgSavedId === pkg.id;
+                    const isConfirmingDelete = confirmDeletePkgId === pkg.id;
+
+                    return (
+                      <div key={pkg.id} className="p-4 text-xs">
+                        {isEditing ? (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                              <input
+                                type="text"
+                                value={pkgNameInput}
+                                onChange={e => setPkgNameInput(e.target.value)}
+                                placeholder="Package Name"
+                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-semibold focus:outline-none focus:border-[#D9577F]"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                step={5000}
+                                value={pkgPriceInput}
+                                onChange={e => setPkgPriceInput(e.target.value)}
+                                placeholder="Price (Rp)"
+                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                value={pkgQuotaInput}
+                                onChange={e => setPkgQuotaInput(e.target.value)}
+                                placeholder="Edit Quota"
+                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                              />
+                              <input
+                                type="text"
+                                value={pkgDescInput}
+                                onChange={e => setPkgDescInput(e.target.value)}
+                                placeholder="Short description"
+                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                              />
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingPkgId(null)}
+                                className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSavePackage(pkg.id)}
+                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>Save</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-2.5 flex-wrap">
+                                <span className="font-bold text-sm text-[#2B1F27]">
+                                  {pkg.name}
+                                </span>
+                                <span className="text-[#9C8792]">·</span>
+                                <span className="text-[#C23F69] font-mono tabular-nums">
+                                  {pkg.edit_quota} Edited Photos
+                                </span>
+                                {isJustSaved && (
+                                  <>
+                                    <span className="text-[#9C8792]">·</span>
+                                    <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                                      <Check className="w-3 h-3" />
+                                      Saved
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <p className="text-[#6F5A66] truncate max-w-2xl">
+                                {pkg.description}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                              <span className="font-bold text-sm text-[#2B1F27] font-tabular">
+                                {formatRupiah(pkg.price)}
+                              </span>
+
+                              {isConfirmingDelete ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDeletePackage(pkg.id);
+                                      setConfirmDeletePkgId(null);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                                  >
+                                    Delete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePkgId(null)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditPackage(pkg)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <Edit3 className="w-3 h-3 text-[#C23F69]" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePkgId(pkg.id)}
+                                    className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
+                                    title="Delete package"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Subfolder 2: Add-on Management (Compact List Rows) */}
+          {activeFolder === 'addons' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-[#6F5A66]">
+                  {addons.length} add-on services registered
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddonFormError('');
+                    setIsCreatingAddon(!isCreatingAddon);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {isCreatingAddon ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>{isCreatingAddon ? 'Close Form' : 'New Add-on'}</span>
+                </button>
+              </div>
+
+              {addonFormError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-xs">
+                  {addonFormError}
+                </div>
+              )}
+
+              {isCreatingAddon && (
+                <form
+                  onSubmit={handleCreateAddonSubmit}
+                  className="p-4 bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl space-y-3 text-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Add-on Name *</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Extra Edit 10 Photos"
+                        value={newAddonName}
+                        onChange={e => setNewAddonName(e.target.value)}
+                        required
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Price (Rp)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={newAddonPrice}
+                        onChange={e => setNewAddonPrice(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[#6F5A66] font-semibold block">Extra Edits</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newAddonQuota}
+                        onChange={e => setNewAddonQuota(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Add-on description..."
+                    value={newAddonDesc}
+                    onChange={e => setNewAddonDesc(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2 text-[#A8335A] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newAddonApproval}
+                        onChange={e => setNewAddonApproval(e.target.checked)}
+                        className="rounded bg-[#FFF7FA] border-[#F1DDE5] text-[#C23F69]"
+                      />
+                      <span>Requires photographer/editor confirmation before activation</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingAddon(false);
+                          setAddonFormError('');
+                        }}
+                        className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-4 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Save Add-on</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] overflow-hidden">
+                {addons.map(add => {
+                  const isEditing = editingAddonId === add.id;
+                  const isJustSaved = addonSavedId === add.id;
+                  const isConfirmingDelete = confirmDeleteAddonId === add.id;
+
+                  return (
+                    <div key={add.id} className="p-4 text-xs">
+                      {isEditing ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input
+                              type="text"
+                              value={addonNameInput}
+                              onChange={e => setAddonNameInput(e.target.value)}
+                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-semibold focus:outline-none focus:border-[#D9577F]"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              step={5000}
+                              value={addonPriceInput}
+                              onChange={e => setAddonPriceInput(e.target.value)}
+                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                            />
+                            <input
+                              type="number"
+                              min={0}
+                              value={addonQuotaInput}
+                              onChange={e => setAddonQuotaInput(e.target.value)}
+                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            value={addonDescInput}
+                            onChange={e => setAddonDescInput(e.target.value)}
+                            className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                          />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 text-[#A8335A] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={addonApprovalInput}
+                                onChange={e => setAddonApprovalInput(e.target.checked)}
+                                className="rounded bg-[#FFF7FA] border-[#F1DDE5] text-[#C23F69]"
+                              />
+                              <span>Requires photographer/editor confirmation</span>
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingAddonId(null)}
+                                className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveAddon(add.id)}
+                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                <span>Save</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <span className="font-bold text-sm text-[#2B1F27]">{add.name}</span>
+                              {(add.edit_quota_addition ?? 0) > 0 && (
+                                <>
+                                  <span className="text-[#9C8792]">·</span>
+                                  <span className="text-[#C23F69] font-mono tabular-nums">
+                                    +{add.edit_quota_addition} Edited Photos
+                                  </span>
+                                </>
+                              )}
+                              <span className="text-[#9C8792]">·</span>
+                              <span className="text-[#6F5A66]">
+                                {add.requires_approval ? 'Requires approval' : 'Auto active'}
+                              </span>
+                              {isJustSaved && (
+                                <>
+                                  <span className="text-[#9C8792]">·</span>
+                                  <span className="text-emerald-600 font-semibold">Saved</span>
+                                </>
+                              )}
+                            </div>
+                            <p className="text-[#6F5A66] truncate max-w-2xl">{add.description}</p>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                            <span className="font-bold text-sm text-emerald-600 font-tabular">
+                              {formatRupiah(add.price)}
+                            </span>
+
+                            {isConfirmingDelete ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeleteAddon(add.id);
+                                    setConfirmDeleteAddonId(null);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                                >
+                                  Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteAddonId(null)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditAddon(add)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <Edit3 className="w-3 h-3 text-[#C23F69]" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteAddonId(add.id)}
+                                  className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
+                                  title="Delete add-on"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Subfolder 3: Tim Fotografer */}
+          {activeFolder === 'photographers' && (
+            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
+              {fgError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl">
+                  {fgError}
+                </div>
+              )}
+
+              <form onSubmit={handleAddFgSubmit} className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={newFgName}
+                  onChange={e => setNewFgName(e.target.value)}
+                  placeholder="Type a new photographer name..."
+                  className="flex-1 px-3.5 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] placeholder-[#9C8792] focus:outline-none focus:border-[#D9577F]"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Photographer</span>
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {photographers.map((fg, idx) => {
+                  const isEditing = editingFgOriginal === fg;
+                  return (
+                    <div
+                      key={fg}
+                      className="px-3.5 py-2.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl flex items-center justify-between gap-3"
+                    >
+                      {isEditing ? (
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={editingFgValue}
+                            onChange={e => setEditingFgValue(e.target.value)}
+                            className="flex-1 px-2.5 py-1.5 bg-[#FFF7FA] border border-[#D9577F] rounded-lg text-[#2B1F27] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveFgEdit(fg)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#D9577F] text-[#FFFFFF] font-bold"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFgOriginal(null);
+                              setEditingFgValue('');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-[#C23F69] font-mono tabular-nums shrink-0">
+                              {String(idx + 1).padStart(2, '0')}.
+                            </span>
+                            <span className="font-semibold text-[#2B1F27] truncate">{fg}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingFgOriginal(fg);
+                                setEditingFgValue(fg);
+                                setFgError('');
+                              }}
+                              className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5]"
+                              title="Edit photographer name"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeletePhotographer(fg)}
+                              className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
+                              title="Delete Photographer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Subfolder 4: Operational Rules */}
+          {activeFolder === 'rules' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
+                <span className="font-bold text-[#C23F69] block">
+                  1. Booking Request Expiry (3 Days)
+                </span>
+                <p className="text-[#6F5A66] leading-relaxed">
+                  Valid for 3 days after the form is submitted. Expires automatically if the Rp100.000 deposit is not verified.
+                </p>
+              </div>
+              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
+                <span className="font-bold text-[#C23F69] block">
+                  2. Client Selection Deadline (Max D+5)
+                </span>
+                <p className="text-[#6F5A66] leading-relaxed">
+                  Clients choose photos to edit, up to their package quota, within D+5 after raw photos are available.
+                </p>
+              </div>
+              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
+                <span className="font-bold text-[#C23F69] block">
+                  3. Photo Editing Deadline (Max D+10)
+                </span>
+                <p className="text-[#6F5A66] leading-relaxed">
+                  Counted from when the client submits their selection. The portal shows a live countdown.
+                </p>
+              </div>
+              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
+                <span className="font-bold text-[#C23F69] block">
+                  4. Final Access Expiration (7 Calendar Days)
+                </span>
+                <p className="text-[#6F5A66] leading-relaxed">
+                  Download access is active for 7 calendar days before closing automatically and moving to 07 Completed.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Subfolder: Nomor WhatsApp Admin */}
+          {activeFolder === 'whatsapp' && (
+            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#2B1F27]">Admin WhatsApp Number</h3>
+                <p className="text-[#6F5A66] leading-relaxed">
+                  This one number is used by every "Contact Admin" button: booking form, FAQ, Client Portal, and confirmation messages. Change it here, no code changes needed.
+                </p>
+              </div>
+              {!messageTemplates.admin_whatsapp && (
+                <div className="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-600 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Number not set. WhatsApp buttons currently use the sample number{' '}
+                    {formatWhatsappDisplay(DEFAULT_ADMIN_WHATSAPP)}. Enter your real number and save.
+                  </span>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <label htmlFor="admin-wa-input" className="text-[#6F5A66] font-semibold block">
+                  WhatsApp number (format 08xx or +62xx)
+                </label>
+                <input
+                  id="admin-wa-input"
+                  type="tel"
+                  inputMode="tel"
+                  value={waDraft}
+                  onChange={e => setWaDraft(e.target.value)}
+                  placeholder="0812-3456-7890"
+                  className={`w-full sm:max-w-sm px-3 py-2.5 rounded-xl bg-[#FCEEF3] border text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F] ${
+                    waDraft && !waIsValid ? 'border-red-300' : 'border-[#F1DDE5]'
+                  }`}
+                />
+                {waDraft && !waIsValid && (
+                  <p className="text-red-600">
+                    Invalid number. Use an Indonesian mobile number, e.g. 081234567890.
+                  </p>
+                )}
+                {waIsValid && (
+                  <p className="text-[#6F5A66]">
+                    Will appear as <span className="text-[#A8335A] font-mono">{formatWhatsappDisplay(waDraft)}</span>
+                    {' '}and opens wa.me/62{normalizeWhatsapp(waDraft).slice(1)}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveWa}
+                  disabled={!waIsValid || (waIsSaved && !waSavedToast)}
+                  className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                >
+                  {waSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>{waSavedToast ? 'Saved!' : 'Save number'}</span>
+                </button>
+                <a
+                  href={waIsValid ? buildWhatsAppLink(waDraft, 'Testing the Analogi Pict admin number.') : undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-disabled={!waIsValid}
+                  className={`px-4 py-2 rounded-xl border border-[#F1DDE5] font-medium flex items-center gap-1.5 ${
+                    waIsValid
+                      ? 'bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#2B1F27]'
+                      : 'opacity-40 pointer-events-none text-[#6F5A66]'
+                  }`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Test open WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          )}
+
+          {/* Subfolder 5: Message Templates (Focused 1-at-a-time Editor) */}
+          {activeFolder === 'templates' && (
+            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F1DDE5]">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl">
+                  {[
+                    { id: 'dp_followup', label: '1. Follow Up DP' },
+                    { id: 'booking_confirmed_copy', label: '2. Portal Confirmation' },
+                    { id: 'pelunasan_fg_reminder', label: '3. Final Payment & Photographer' }
+                  ].map(item => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTemplateKey(item.id as any)}
+                      className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap ${
+                        activeTemplateKey === item.id
+                          ? 'bg-[#D9577F] text-[#FFFFFF]'
+                          : 'text-[#6F5A66] hover:text-[#2B1F27]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onResetMessageTemplates}
+                    className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Default</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveTemplates}
+                    className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                  >
+                    {templateSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{templateSavedToast ? 'Saved!' : 'Save'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {activeTemplateKey === 'dp_followup' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                    Variables: {'{client_name}'}, {'{package_name}'}, {'{campus}'}, {'{total_price}'}
+                  </div>
+                  <textarea
+                    rows={8}
+                    value={templateDraft.dp_followup}
+                    onChange={e => setTemplateDraft({ ...templateDraft, dp_followup: e.target.value })}
+                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                  />
+                </div>
+              )}
+
+              {activeTemplateKey === 'booking_confirmed_copy' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                    Variables: {'{client_name}'}, {'{portal_url}'}, {'{client_id}'}, {'{pin}'}, {'{order_id}'}
+                  </div>
+                  <textarea
+                    rows={12}
+                    value={templateDraft.booking_confirmed_copy}
+                    onChange={e =>
+                      setTemplateDraft({ ...templateDraft, booking_confirmed_copy: e.target.value })
+                    }
+                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                  />
+                </div>
+              )}
+
+              {activeTemplateKey === 'pelunasan_fg_reminder' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                    Variables: {'{client_name}'}, {'{photo_date}'}, {'{session_time}'}, {'{photo_location}'},{' '}
+                    {'{photographer}'}, {'{remaining_balance}'}, {'{order_id}'}, {'{campus}'}
+                  </div>
+                  <textarea
+                    rows={7}
+                    value={templateDraft.pelunasan_fg_reminder}
+                    onChange={e =>
+                      setTemplateDraft({ ...templateDraft, pelunasan_fg_reminder: e.target.value })
+                    }
+                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Subfolder 6: Backup, Panduan & Reset */}
+          {activeFolder === 'backup' && (
+            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] text-xs">
+              <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-sm text-[#2B1F27]">JSON Backup Archive</h4>
+                  <p className="text-[#6F5A66] mt-0.5">
+                    Download all client, transaction, package, template, and audit log data.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download JSON</span>
+                </button>
+              </div>
+
+              <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h4 className="font-bold text-sm text-[#2B1F27]">Weekly Backup to Google Drive</h4>
+                  <p className="text-[#6F5A66]">
+                    Automatic every 7 days when you open the app with Google Drive connected. Saves CSV &amp; JSON files with the backup date in the file name.
+                  </p>
+                  <p className="text-[#C23F69] font-mono">
+                    Last:{' '}
+                    {lastDriveBackup
+                      ? lastDriveBackup.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })
+                      : 'never on this device'}
+                  </p>
+                  {driveBackupMsg && (
+                    <p className={`font-semibold ${driveBackupMsg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {driveBackupMsg.message}
+                    </p>
+                  )}
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <a
+                    href={getBackupFolderUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2 font-bold text-[#A8335A] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/40 rounded-xl flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-4 h-4 text-[#C23F69]" />
+                    <span>Open Folder</span>
+                  </a>
+                  <button
+                    type="button"
+                    disabled={driveBackupBusy}
+                    onClick={handleDriveBackupNow}
+                    className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#F9CAD8] rounded-xl flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>{driveBackupBusy ? 'Uploading...' : 'Back Up Now'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {onImportBackup && (
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-sm text-[#2B1F27]">Restore Backup JSON</h4>
+                    <p className="text-[#6F5A66]">
+                      Restore a previous JSON archive into the database.
+                    </p>
+                    {importStatus && (
+                      <p
+                        className={`font-semibold ${
+                          importStatus.ok ? 'text-emerald-600' : 'text-rose-600'
+                        }`}
+                      >
+                        {importStatus.message}
+                      </p>
+                    )}
+                  </div>
+                  <label className="btn-interactive cursor-pointer px-4 py-2 font-bold text-[#A8335A] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/40 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0">
+                    <Upload className="w-4 h-4 text-[#C23F69]" />
+                    <span>Import JSON</span>
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={handleImportFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-sm text-[#2B1F27]">Reset Sample Data</h4>
+                  <p className="text-[#6F5A66] mt-0.5">
+                    Restore the database to the original sample data.
+                  </p>
+                </div>
+                {confirmReset ? (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetToDefaults();
+                        setConfirmReset(false);
+                      }}
+                      className="px-3.5 py-2 font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl"
+                    >
+                      Yes, Reset Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="px-3.5 py-2 font-medium text-[#6F5A66] hover:text-[#2B1F27] bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(true)}
+                    className="px-4 py-2 font-medium text-[#6F5A66] hover:text-rose-600 bg-[#FCEEF3] hover:bg-rose-50 border border-[#F1DDE5] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reset Sample Data</span>
+                  </button>
+                )}
+              </div>
+
+              {onClearAllData && (
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-sm text-[#2B1F27]">Clear All Data (Start Fresh)</h4>
+                    <p className="text-[#6F5A66] mt-0.5">
+                      Deletes every client, booking request, transaction, and notification (including the
+                      sample data). Packages, add-ons, photographers, templates, and Drive settings are kept.
+                      Download a JSON backup first if you need one.
+                    </p>
+                  </div>
+                  {confirmClear ? (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClearAllData();
+                          setConfirmClear(false);
+                        }}
+                        className="px-3.5 py-2 font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl"
+                      >
+                        Yes, Delete Everything
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClear(false)}
+                        className="px-3.5 py-2 font-medium text-[#6F5A66] hover:text-[#2B1F27] bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(true)}
+                      className="px-4 py-2 font-medium text-rose-600 bg-[#FCEEF3] hover:bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Clear All Data</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Subfolder 7: Google Drive & Folder */}
+          {activeFolder === 'drive' && (
+            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F1DDE5]">
+                <div>
+                  <h3 className="text-sm font-bold text-[#2B1F27]">
+                    Google Drive Account &amp; Root Folder Connection
+                  </h3>
+                  <p className="text-[#6F5A66] mt-0.5">
+                    Client folders and Announcement contents are created automatically when a booking is confirmed.
+                  </p>
+                </div>
+                <GoogleDriveButton
+                  isConnected={isDriveConnected}
+                  userEmail={driveUserEmail}
+                  isConnecting={isConnectingDrive}
+                  onSignIn={onDriveSignIn}
+                  onSignOut={onDriveSignOut}
+                />
+              </div>
+
+              {driveAuthError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-rose-700">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{driveAuthError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSaveDriveConfig} className="space-y-3.5">
+                <div className="space-y-1">
+                  <label className="text-[#A8335A] font-bold block">
+                    Link Main Drive Root
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      required
+                      value={driveConfigDraft.main_drive_url}
+                      onChange={e =>
+                        setDriveConfigDraft({ ...driveConfigDraft, main_drive_url: e.target.value })
+                      }
+                      className="flex-1 px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                    />
+                    <a
+                      href={driveConfigDraft.main_drive_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#C23F69] font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[#A8335A] font-bold block">
+                    Announcement Template Folder Link
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      required
+                      value={driveConfigDraft.announcement_template_url}
+                      onChange={e =>
+                        setDriveConfigDraft({
+                          ...driveConfigDraft,
+                          announcement_template_url: e.target.value
+                        })
+                      }
+                      className="flex-1 px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                    />
+                    <a
+                      href={driveConfigDraft.announcement_template_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#C23F69] font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      <span>Open</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowDriveBlueprint(prev => !prev)}
+                    className="px-3 py-2 rounded-xl bg-[#FFF7FA] hover:bg-[#FCEEF3] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] flex items-center gap-1.5"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        showDriveBlueprint ? 'rotate-180' : ''
+                      }`}
+                    />
+                    <span>Folder Structure Blueprint</span>
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onResetDriveConfig}
+                      className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Default</span>
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                    >
+                      {driveSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                      <span>{driveSavedToast ? 'Saved!' : 'Save'}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {showDriveBlueprint && (
+                <div className="p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#A8335A] space-y-1">
+                  <div>Main Drive Root</div>
+                  <div className="pl-4">└─ 2027 / 2. February / 08 February / Graduate Name // Campus</div>
+                  <div className="pl-8 text-[#2B1F27]">├─ JPG</div>
+                  <div className="pl-8 text-[#2B1F27]">├─ Edited Files</div>
+                  <div className="pl-8 text-emerald-600">└─ Announcement (Auto-mirror template)</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

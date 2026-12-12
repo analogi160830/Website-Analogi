@@ -1,0 +1,328 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   ANALOGI PICT — light, refined white & blush-pink theme
+   ===================================================================== */
+@layer base {
+  :root {
+    --bg-main: #FFF9FB;
+    --bg-card: #FFFFFF;
+    --border-color: #F1DDE5;
+    --text-primary: #2B1F27;
+    --text-secondary: #6F5A66;
+    --text-muted: #9C8792;
+    --rose: #D9577F;
+    --rose-deep: #C23F69;
+    --rose-soft: #EE89A8;
+    --blush: #FCEEF3;
+  }
+
+  body {
+    background-color: #FFF9FB;
+    color: #2B1F27;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  ::placeholder { color: #B9A5AF; }
+}
+
+/* Soft blush canvas: pearl white with gentle pink light, like a studio backdrop */
+.bestari-canvas-bg {
+  background-color: #FFF9FB;
+  background-image:
+    radial-gradient(900px circle at 0% 0%, rgba(247, 179, 200, 0.28), transparent 55%),
+    radial-gradient(800px circle at 100% 0%, rgba(214, 228, 255, 0.35), transparent 55%),
+    radial-gradient(700px circle at 70% 100%, rgba(252, 220, 232, 0.45), transparent 60%),
+    linear-gradient(160deg, #FFFDFE 0%, #FFF6F9 55%, #FDF2F6 100%);
+  background-attachment: fixed;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #F1D3DE; border-radius: 9999px; border: 2px solid #FFF9FB; }
+::-webkit-scrollbar-thumb:hover { background: #E9A9BF; }
+
+/* Tabular figures for tables and financial figures */
+.font-tabular {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-editorial {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-the-season {
+  font-family: 'The Seasons', 'The Season', 'Playfair Display', Georgia, serif;
+  font-style: italic;
+}
+
+/* Global Micro-Interaction: Tactile button shrink on hover & press */
+@layer base {
+  button:not(:disabled):not([data-no-scale]),
+  a[download],
+  .btn-interactive {
+    transition:
+      transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease,
+      box-shadow 160ms ease,
+      opacity 160ms ease;
+    transform-origin: center;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #D9577F;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):not([data-no-scale]):hover,
+  a[download]:hover,
+  .btn-interactive:hover {
+    transform: scale(0.965);
+  }
+
+  button:not(:disabled):not([data-no-scale]):active,
+  a[download]:active,
+  .btn-interactive:active {
+    transform: scale(0.93);
+  }
+}
+
+
+/* ================= Lapisan efek visual (AmbientFx) ================= */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx-canvas {
+  position: absolute;
+  inset: 0;
+  opacity: 0.6;
+}
+/* Kartu: rona pink lembut saat disentuh */
+.rounded-2xl[class*='border']:not([class*='bg-gradient']):hover,
+.rounded-3xl[class*='border']:not([class*='bg-gradient']):hover {
+  border-color: rgba(217, 87, 127, 0.28);
+}
+
+/* Tombol emas: kilau menyapu saat disentuh */
+button[class*='bg-[#D9577F]']:not([class*='bg-gradient']),
+a[class*='bg-[#D9577F]']:not([class*='bg-gradient']) {
+  background-image: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.32) 50%, transparent 65%);
+  background-size: 260% 100%;
+  background-position: 160% 0;
+  background-repeat: no-repeat;
+  transition: background-position 700ms ease;
+}
+button[class*='bg-[#D9577F]']:not([class*='bg-gradient']):hover,
+a[class*='bg-[#D9577F]']:not([class*='bg-gradient']):hover {
+  background-position: -60% 0;
+}
+
+/* Animasi masuk saat pindah menu: kartu naik satu per satu */
+@keyframes riseIn {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.985); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.page-enter > * > * {
+  animation: riseIn 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.page-enter > * > *:nth-child(1) { animation-delay: 0ms; }
+.page-enter > * > *:nth-child(2) { animation-delay: 90ms; }
+.page-enter > * > *:nth-child(3) { animation-delay: 180ms; }
+.page-enter > * > *:nth-child(4) { animation-delay: 270ms; }
+.page-enter > * > *:nth-child(5) { animation-delay: 360ms; }
+.page-enter > * > *:nth-child(n + 6) { animation-delay: 450ms; }
+
+/* Muncul saat di-scroll (kelas dipasang oleh JS hanya untuk bagian di bawah layar) */
+.rv-hidden {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+}
+.rv-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Bilah grafik tumbuh dari bawah */
+@keyframes growUp {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.bar-grow {
+  transform-origin: bottom;
+  animation: growUp 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes growRight {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bar-grow-x {
+  transform-origin: left;
+  animation: growRight 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter > * > *,
+  .bar-grow,
+  .bar-grow-x {
+    animation: none;
+  }
+  .rv-hidden { opacity: 1; transform: none; }
+}
+
+/* Transisi antar langkah form reservasi */
+@keyframes wizardIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.wizard-step { animation: wizardIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .wizard-step { animation: none; } }
+
+/* ================= Form reservasi: latar tenang + hero sinematik ================= */
+.booking-calm .fx-layer { display: none; }
+.booking-bg { background: #FFF9FB; position: relative; isolation: isolate; }
+.booking-bg::before {
+  content: '';
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 34% at 18% 30%, rgba(247, 179, 200, 0.30), transparent 70%),
+    radial-gradient(34% 34% at 82% 72%, rgba(214, 228, 255, 0.35), transparent 70%);
+  animation: bookingDrift 30s ease-in-out infinite alternate;
+}
+@keyframes bookingDrift { to { transform: translate3d(5%, -4%, 0) scale(1.1); } }
+
+.hero-kenburns {
+  transform-origin: 40% 45%;
+  animation: heroZoom 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+/* Laptop/desktop: zoom in 10% pelan, lalu kembali, berulang terus */
+@keyframes heroZoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.1); }
+}
+/* HP (foto landscape): fokus di cetakan utama, geser pelan ke satu cetakan di kanan, lalu kembali */
+@media (max-width: 767px) {
+  .hero-kenburns {
+    transform: none;
+    animation: heroPan 48s ease-in-out infinite;
+  }
+}
+@keyframes heroPan {
+  0%, 12% { background-position: 29% 20%; }
+  44%, 60% { background-position: 68% 20%; }
+  92%, 100% { background-position: 29% 20%; }
+}
+.hero-lightsweep {
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.22) 48%, transparent 66%);
+  background-size: 220% 100%;
+  mix-blend-mode: soft-light;
+  animation: heroSweep 11s ease-in-out infinite alternate;
+}
+@keyframes heroSweep { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+.hero-dust {
+  position: absolute;
+  bottom: -10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffffff 0%, #ffd3e0 60%, rgba(255, 200, 220, 0.2) 100%);
+  box-shadow: 0 0 14px 4px rgba(255, 190, 210, 0.45);
+  opacity: 0;
+  animation-name: heroDust;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+@keyframes heroDust {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: 0.9; }
+  80% { opacity: 0.5; }
+  100% { transform: translate3d(var(--dx, 46px), var(--rise, -95vh), 0); opacity: 0; }
+}
+.hero-rise { opacity: 0; animation: heroRise 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes heroRise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+/* Banner foto dashboard & halaman depan: zoom sangat pelan */
+.banner-kenburns { animation: bannerZoom 32s ease-in-out infinite alternate; will-change: transform; }
+@keyframes bannerZoom { from { transform: scale(1); } to { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .banner-kenburns { animation: none !important; }
+  .hero-kenburns, .hero-lightsweep, .hero-dust, .booking-bg::before { animation: none !important; }
+  .hero-dust { display: none; }
+  .hero-rise { opacity: 1; animation: none; }
+}
+
+@media (min-width: 768px) {
+  .hero-photo-wrap {
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 36%);
+    mask-image: linear-gradient(to right, transparent 0%, #000 36%);
+  }
+}
+
+/* Kartu Portal Klien: border emas bergerak + cahaya berdenyut supaya mudah ditemukan */
+.portal-glow { box-shadow: 0 0 0 1px rgba(217, 87, 127, 0.18), 0 18px 50px -24px rgba(217, 87, 127, 0.45); animation: portalPulse 4s ease-in-out infinite; }
+.portal-glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(120deg, #D9577F, #F7B3C8, #FFFFFF, #D9577F);
+  background-size: 300% 300%;
+  animation: portalBorder 6s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+@keyframes portalBorder { to { background-position: 300% 0; } }
+@keyframes portalPulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(217, 87, 127, 0.18), 0 18px 50px -24px rgba(217, 87, 127, 0.35); }
+  50% { box-shadow: 0 0 0 1px rgba(217, 87, 127, 0.32), 0 18px 60px -16px rgba(217, 87, 127, 0.55); }
+}
+@media (prefers-reduced-motion: reduce) { .portal-glow, .portal-glow::before { animation: none; } }
+
+/* Halaman depan & portal klien: lapisan putih lembut agar teks tetap terbaca di atas foto */
+.home-veil {
+  background:
+    linear-gradient(to top, #FFF9FB 4%, rgba(255, 249, 251, 0.55) 30%, rgba(255, 249, 251, 0.15) 100%);
+}
+
+/* Lonceng notifikasi: bergoyang pelan saat ada yang belum dibaca */
+@keyframes bellRing {
+  0%, 62%, 100% { transform: rotate(0); }
+  68% { transform: rotate(14deg); } 74% { transform: rotate(-12deg); }
+  80% { transform: rotate(8deg); } 86% { transform: rotate(-5deg); } 92% { transform: rotate(2deg); }
+}
+.bell-ring { transform-origin: 50% 8%; animation: bellRing 4.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .bell-ring { animation: none; } }
+
+/* Kartu: bayangan lembut seperti kertas foto premium */
+.page-enter > * > [class*='rounded-2xl'][class*='border'],
+.soft-card {
+  box-shadow: 0 1px 2px rgba(150, 60, 95, 0.04), 0 12px 32px -18px rgba(150, 60, 95, 0.18);
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -0.03em;
+}

@@ -1,0 +1,1075 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Calendar,
+  Clock,
+  MapPin,
+  CheckCircle2,
+  ArrowLeft,
+  Sparkles,
+  User,
+  Phone,
+  GraduationCap,
+  Send,
+  AlertCircle,
+  Loader2,
+  Check,
+  Plus,
+  Trash2
+} from 'lucide-react';
+import { AddOnItem, BookingRequest, PackagePlan, Region } from '../../types';
+import { BookingFaq } from './BookingFaq';
+import { parseStartMinutes } from '../../utils/sessionHours';
+import { formatRupiah, formatDateIndo } from '../../utils/formatters';
+import {
+  fetchPublicCatalogFromFirestore,
+  submitPublicBookingToFirestore
+} from '../../services/firestoreSync';
+import { BRAND, BANK_LINE } from '../../config/brand';
+import { supabase } from '../../lib/supabase';
+
+interface SessionDraft {
+  key: string;
+  region: Region;
+  packageId: string;
+  addons: string[];
+  photoDate: string;
+  sessionTime: string;
+  photoLocation: string;
+  notes: string;
+}
+
+const MAX_SESSIONS = 5;
+
+const HERO_BG = `url('${BRAND.images.hero}')`;
+
+function newDraft(base?: Partial<SessionDraft>): SessionDraft {
+  return {
+    key: `s-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    region: 'malang',
+    packageId: '',
+    addons: [],
+    photoDate: '',
+    sessionTime: '08:30 - 10:00',
+    photoLocation: '',
+    notes: '',
+    ...base
+  };
+}
+
+function parseRange(text: string): [number, number] | null {
+  const m = text.match(/(\d{1,2})\s*[:.]\s*(\d{2})\D+(\d{1,2})\s*[:.]\s*(\d{2})/);
+  if (m) return [Number(m[1]) * 60 + Number(m[2]), Number(m[3]) * 60 + Number(m[4])];
+  const start = parseStartMinutes(text);
+  return start === null ? null : [start, start + 1];
+}
+
+interface PublicBookingFormProps {
+  onExitBooking: () => void;
+  onOpenClientPortal: () => void;
+  /** Mode pratinjau: katalog dari data lokal dan request disimpan ke antrean lokal */
+  previewCatalog?: { packages: PackagePlan[]; addons: AddOnItem[] };
+  onPreviewSubmit?: (req: BookingRequest) => void;
+}
+
+export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
+  onExitBooking,
+  onOpenClientPortal,
+  previewCatalog,
+  onPreviewSubmit
+}) => {
+  const [packages, setPackages] = useState<PackagePlan[]>([]);
+  const [addons, setAddons] = useState<AddOnItem[]>([]);
+  const [selectedYear, setSelectedYear] = useState<number>(2027);
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState(true);
+
+  const [clientName, setClientName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [instagram, setInstagram] = useState('');
+  const [campus, setCampus] = useState('');
+
+  const [sessions, setSessions] = useState<SessionDraft[]>([newDraft()]);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const cur = sessions[Math.min(activeIdx, sessions.length - 1)];
+  const patchActive = (patch: Partial<SessionDraft>) =>
+    setSessions(prev => prev.map((x, i) => (i === activeIdx ? { ...x, ...patch } : x)));
+
+  const region: Region = cur.region;
+  const selectedPackageId = cur.packageId;
+  const selectedAddons = cur.addons;
+  const photoDate = cur.photoDate;
+  const sessionTime = cur.sessionTime;
+  const photoLocation = cur.photoLocation;
+  const notes = cur.notes;
+  const setSelectedPackageId = (v: string) => patchActive({ packageId: v });
+  const setRegion = (r: Region) =>
+    patchActive({
+      region: r,
+      packageId: packages.find(p => p.region === r && p.is_active)?.id || ''
+    });
+  const setPhotoDate = (v: string) => patchActive({ photoDate: v });
+  const setSessionTime = (v: string) => patchActive({ sessionTime: v });
+  const setPhotoLocation = (v: string) => patchActive({ photoLocation: v });
+  const setNotes = (v: string) => patchActive({ notes: v });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [submittedRequests, setSubmittedRequests] = useState<BookingRequest[]>([]);
+  const [sentEarlier, setSentEarlier] = useState<BookingRequest[]>([]);
+
+  const stepIds = addons.length > 0 ? ['area', 'paket', 'addon', 'data'] : ['area', 'paket', 'data'];
+  const STEP_LABEL: Record<string, string> = { area: 'Area', paket: 'Package', addon: 'Add-On', data: 'Details' };
+  const [stepIdx, setStepIdx] = useState(0);
+  const safeStepIdx = Math.min(stepIdx, stepIds.length - 1);
+  const stepId = stepIds[safeStepIdx];
+  const isLastStep = safeStepIdx === stepIds.length - 1;
+  const stepNo = (id: string) => String(stepIds.indexOf(id) + 1).padStart(2, '0');
+  useEffect(() => {
+    document.body.classList.add('booking-calm');
+    return () => document.body.classList.remove('booking-calm');
+  }, []);
+  const wizardTopRef = useRef<HTMLDivElement>(null);
+  const firstStepRender = useRef(true);
+  useEffect(() => {
+    if (firstStepRender.current) {
+      firstStepRender.current = false;
+      return;
+    }
+    wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [stepIdx]);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingCatalog(true);
+    if (previewCatalog) {
+      setPackages(previewCatalog.packages.filter(p => p.is_active !== false));
+      setAddons(previewCatalog.addons);
+      setIsLoadingCatalog(false);
+      return () => {
+        active = false;
+      };
+    }
+    Promise.all([
+      fetch('/api/public/catalog')
+        .then(res => (res.ok ? res.json() : null))
+        .catch(() => null),
+      fetchPublicCatalogFromFirestore().catch(() => null)
+    ])
+      .then(
+        ([apiData, fsCatalog]: [
+          { selectedYear?: number; packages?: PackagePlan[]; addons?: AddOnItem[] } | null,
+          { packages: PackagePlan[]; addons: AddOnItem[] } | null
+        ]) => {
+          if (!active) return;
+          const pkgs = fsCatalog?.packages?.length
+            ? fsCatalog.packages
+            : Array.isArray(apiData?.packages)
+            ? apiData.packages
+            : [];
+          const adds = fsCatalog?.addons?.length
+            ? fsCatalog.addons
+            : Array.isArray(apiData?.addons)
+            ? apiData.addons
+            : [];
+          if (pkgs.length === 0) {
+            setErrorMsg('Failed to load the package catalog. Reload the page to try again.');
+            return;
+          }
+          setPackages(pkgs);
+          setAddons(adds);
+          if (typeof apiData?.selectedYear === 'number') setSelectedYear(apiData.selectedYear);
+          const firstMlg = pkgs.find(p => p.region === 'malang');
+          if (firstMlg) setSelectedPackageId(firstMlg.id);
+        }
+      )
+      .finally(() => {
+        if (active) setIsLoadingCatalog(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const packagesOfRegion = (r: Region) => packages.filter(p => p.region === r && p.is_active);
+  const regionPackages = useMemo(
+    () => packages.filter(p => p.region === region && p.is_active),
+    [packages, region]
+  );
+
+  const packageOf = (d: SessionDraft) => {
+    const list = packagesOfRegion(d.region);
+    return list.find(p => p.id === d.packageId) || list[0] || null;
+  };
+  const addonsTotalOf = (d: SessionDraft) =>
+    d.addons.reduce((sum, name) => sum + (addons.find(a => a.name === name)?.price || 0), 0);
+  const priceOf = (d: SessionDraft) => (packageOf(d)?.price || 0) + addonsTotalOf(d);
+
+  const activePackage = packageOf(cur);
+  const totalPrice = sessions.reduce((sum, d) => sum + priceOf(d), 0);
+  const multi = sessions.length > 1;
+
+  const toggleAddon = (name: string) =>
+    patchActive({
+      addons: cur.addons.includes(name) ? cur.addons.filter(item => item !== name) : [...cur.addons, name]
+    });
+
+  const addSession = () => {
+    if (sessions.length >= MAX_SESSIONS) return;
+    const last = sessions[sessions.length - 1];
+    setSessions(prev => [
+      ...prev,
+      newDraft({
+        region: last.region,
+        packageId: last.packageId,
+        photoDate: last.photoDate,
+        photoLocation: last.photoLocation,
+        sessionTime: ''
+      })
+    ]);
+    setActiveIdx(sessions.length);
+    setStepIdx(0);
+    setErrorMsg('');
+  };
+
+  const removeSession = (idx: number) => {
+    if (sessions.length <= 1) return;
+    setSessions(prev => prev.filter((_, i) => i !== idx));
+    setActiveIdx(prev => Math.max(0, Math.min(prev > idx ? prev - 1 : prev, sessions.length - 2)));
+  };
+
+  const findSessionProblem = (): string => {
+    for (let i = 0; i < sessions.length; i++) {
+      if (sessions.length > 1 && !sessions[i].sessionTime.trim()) {
+        return `Fill in the time for Session ${i + 1}.`;
+      }
+    }
+    for (let i = 0; i < sessions.length; i++) {
+      for (let j = i + 1; j < sessions.length; j++) {
+        const a = sessions[i];
+        const b = sessions[j];
+        if (!a.photoDate || a.photoDate !== b.photoDate) continue;
+        const ra = parseRange(a.sessionTime);
+        const rb = parseRange(b.sessionTime);
+        const same = a.sessionTime.trim() === b.sessionTime.trim();
+        const overlap = ra && rb ? ra[0] < rb[1] && rb[0] < ra[1] : same;
+        if (overlap) {
+          return `Session ${i + 1} and Session ${j + 1} overlap on the same date. Change one of the times.`;
+        }
+      }
+    }
+    return '';
+  };
+
+  const sendOne = async (
+    d: SessionDraft,
+    sessionNo: number,
+    sessionTotal: number,
+    groupId: string
+  ): Promise<BookingRequest> => {
+    const pkg = packageOf(d);
+    if (!pkg) throw new Error('Please choose a photo package first.');
+    const label = sessionTotal > 1 ? `[Session ${sessionNo} of ${sessionTotal}] ` : '';
+    const noteText = `${label}${d.notes.trim()}`.trim();
+    const sessionFields =
+      sessionTotal > 1
+        ? { booking_group_id: groupId, session_no: sessionNo, session_total: sessionTotal }
+        : {};
+
+    let created: BookingRequest | null = null;
+    let savedToExpress = false;
+    let serverError = '';
+    try {
+      // Mode Supabase: server Vercel tidak menyimpan katalog terbaru, jadi lewati validasi server
+      // dan simpan langsung ke Supabase memakai harga dari katalog Supabase.
+      if (supabase || onPreviewSubmit) throw new Error('skip-server');
+      const res = await fetch('/api/public/booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_name: clientName,
+          phone,
+          instagram,
+          campus,
+          region: d.region,
+          package_id: pkg.id,
+          selected_addons: d.addons,
+          photo_date: d.photoDate,
+          session_time: d.sessionTime,
+          photo_location: d.photoLocation,
+          notes: noteText,
+          ...sessionFields
+        })
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        request?: BookingRequest;
+        error?: string;
+      } | null;
+      if (res.ok && data?.ok && data.request) {
+        created = data.request;
+        savedToExpress = true;
+      } else if (res.status === 400 || res.status === 429) {
+        serverError = data?.error || 'Invalid reservation form data.';
+      }
+    } catch {
+      // Lanjut ke penyimpanan langsung Supabase di bawah.
+    }
+    if (serverError) throw new Error(serverError);
+
+    if (!created) {
+      if (clientName.trim().length < 2) throw new Error('Full name is required (minimum 2 characters).');
+      if (phone.replace(/\D/g, '').length < 8) throw new Error('Invalid WhatsApp number.');
+      if (campus.trim().length < 2) throw new Error('Campus name is required.');
+      const now = new Date();
+      created = {
+        id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        client_name: clientName.trim(),
+        phone: phone.trim(),
+        instagram: instagram.trim() || undefined,
+        campus: campus.trim(),
+        region: d.region,
+        package_id: pkg.id,
+        package_name: pkg.name,
+        package_price: pkg.price,
+        total_price: priceOf(d),
+        selected_addons: d.addons,
+        photo_date: d.photoDate || undefined,
+        session_time: d.sessionTime || undefined,
+        photo_location: d.photoLocation.trim() || undefined,
+        notes: noteText || undefined,
+        status: 'new',
+        created_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+        dp_verified: false,
+        warning_duplicate: false,
+        ...(sessionTotal > 1
+          ? { group_id: groupId, session_no: sessionNo, session_total: sessionTotal }
+          : {})
+      };
+    }
+
+    if (onPreviewSubmit) {
+      onPreviewSubmit(created);
+      return created;
+    }
+    try {
+      await submitPublicBookingToFirestore(created);
+    } catch (cloudErr) {
+      if (!savedToExpress) {
+        const detail = cloudErr instanceof Error ? cloudErr.message : 'Failed to save to the cloud database.';
+        throw new Error(`Reservation failed to save to the server (${detail}). Please try again.`);
+      }
+    }
+    return created;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (!activePackage) {
+      setErrorMsg('Please choose a photo package first.');
+      return;
+    }
+    const problem = findSessionProblem();
+    if (problem) {
+      setErrorMsg(problem);
+      return;
+    }
+
+    setIsSubmitting(true);
+    const groupId = `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const total = sentEarlier.length + sessions.length;
+    const done: BookingRequest[] = [];
+    try {
+      for (let i = 0; i < sessions.length; i++) {
+        const no = sentEarlier.length + i + 1;
+        try {
+          done.push(await sendOne(sessions[i], no, total, groupId));
+        } catch (err) {
+          if (done.length > 0) {
+            setSentEarlier(prev => [...prev, ...done]);
+            setSessions(prev => prev.slice(done.length));
+            setActiveIdx(0);
+          }
+          const msg = err instanceof Error ? err.message : 'A connection problem occurred while sending the reservation.';
+          setErrorMsg(
+            done.length > 0
+              ? `${done.length} session(s) sent, but Session ${no} failed: ${msg} Fix it and send again. Sessions already sent won't be sent twice.`
+              : msg
+          );
+          return;
+        }
+      }
+      setSubmittedRequests([...sentEarlier, ...done]);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResetNewBooking = () => {
+    setSubmittedRequests([]);
+    setSentEarlier([]);
+    setClientName('');
+    setPhone('');
+    setInstagram('');
+    setCampus('');
+    setSessions([newDraft({ packageId: packagesOfRegion('malang')[0]?.id || '' })]);
+    setActiveIdx(0);
+    setErrorMsg('');
+    setStepIdx(0);
+  };
+
+  return (
+    <div className="min-h-screen booking-bg text-[#2B1F27] font-['DM_Sans'] antialiased">
+      {/* Top Bar */}
+      <header
+        className={
+          submittedRequests.length > 0
+            ? 'sticky top-0 z-20 bg-[#FFF9FB]/85 backdrop-blur-md border-b border-[#F1DDE5]'
+            : 'absolute top-0 inset-x-0 z-30'
+        }
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#2B1F27] font-display truncate">
+                Analogi Pict
+              </h1>
+              <p className="text-[11px] text-[#6F5A66] truncate">
+                Reservation Form
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenClientPortal}
+              className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#A8335A] flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#C23F69]" />
+              <span>Client Portal</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExitBooking}
+              className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-medium text-[#6F5A66] hover:text-[#2B1F27] flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {submittedRequests.length === 0 && (
+        <section aria-label="Intro" className="relative overflow-hidden">
+          <div className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 pt-28 sm:pt-32 pb-10 grid md:grid-cols-[1.1fr_1fr] gap-10 items-center">
+            <div>
+              <div className="hero-rise flex items-center gap-3" style={{ animationDelay: '0.1s' }}>
+                <span className="h-px w-10 bg-[#D9577F]" />
+                <span className="text-[11px] sm:text-xs font-bold tracking-[0.32em] uppercase text-[#C23F69]">
+                  Reservation
+                </span>
+              </div>
+              <h2
+                className="hero-rise mt-5 font-display font-extrabold leading-[1.02] tracking-[-0.035em] text-[#1F1720] text-[clamp(2.3rem,5vw,3.9rem)]"
+                style={{ animationDelay: '0.22s' }}
+              >
+                Your big day,
+              </h2>
+              <p
+                className="hero-rise font-['Playfair_Display'] italic font-medium leading-[1.05] text-[clamp(2.3rem,5vw,3.9rem)] bg-gradient-to-r from-[#D9577F] via-[#E86F96] to-[#B98AE8] bg-clip-text text-transparent pb-2"
+                style={{ animationDelay: '0.34s' }}
+              >
+                beautifully framed.
+              </p>
+              <p className="hero-rise mt-4 max-w-md text-[15px] leading-relaxed text-[#5E4B56]" style={{ animationDelay: '0.46s' }}>
+                You've dreamed of this day for years. We turn it into portraits that feel real, warm, cinematic, and yours to keep forever.
+              </p>
+              <div className="hero-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-3" style={{ animationDelay: '0.6s' }}>
+                <a
+                  href="#wizard-top"
+                  className="group inline-flex items-center gap-3 px-6 py-3.5 rounded-full bg-gradient-to-r from-[#E2628B] to-[#EE89A8] text-white text-xs font-extrabold uppercase tracking-[0.2em] shadow-[0_14px_30px_-14px_rgba(217,87,127,0.95)] transition-all hover:brightness-105"
+                >
+                  Start Reservation
+                  <span className="transition-transform group-hover:translate-y-0.5">↓</span>
+                </a>
+                <p className="text-xs text-[#6F5A66]">
+                  <span className="font-bold text-[#2B1F27]">Rp 100.000 deposit</span> locks in your date
+                </p>
+              </div>
+            </div>
+            <div className="relative h-[300px] sm:h-[380px]" aria-hidden="true">
+              <div className="absolute left-0 top-0 w-[66%] h-[92%] rounded-[30px] overflow-hidden ring-[6px] ring-white shadow-[0_30px_60px_-30px_rgba(150,60,95,0.55)]">
+                <div className="hero-kenburns w-full h-full bg-cover" style={{ backgroundImage: HERO_BG, backgroundPosition: '50% 30%' }} />
+              </div>
+              <div className="absolute right-0 top-[10%] w-[46%] h-[42%] rounded-[24px] overflow-hidden ring-[6px] ring-white shadow-xl rotate-[3deg]">
+                <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide1}')` }} />
+              </div>
+              <div className="absolute right-[3%] bottom-0 w-[48%] h-[38%] rounded-[24px] overflow-hidden ring-[6px] ring-white shadow-xl -rotate-[2deg]">
+                <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide2}')` }} />
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
+        {submittedRequests.length > 0 ? (
+          <div className="max-w-xl mx-auto p-6 sm:p-8 bg-[#FFFFFF] border border-[#D9577F]/40 rounded-2xl shadow-2xl space-y-6 text-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+            <div className="space-y-2">
+              <span className="text-[11px] font-mono uppercase tracking-widest text-[#C23F69]">
+                Reservation Received
+              </span>
+              <h2 className="text-xl font-bold text-[#2B1F27]">
+                Thank you, {submittedRequests[0].client_name}!
+              </h2>
+              <p className="text-xs text-[#6F5A66] leading-relaxed">
+                {submittedRequests.length > 1
+                  ? `${submittedRequests.length} session(s) have entered the official Analogi Pict admin queue. `
+                  : 'Your reservation has entered the official Analogi Pict admin queue. '}
+                Your queue slot is held for <strong>3 calendar days</strong> until the Rp 100.000 deposit is verified by the admin via WhatsApp.
+              </p>
+            </div>
+
+            <div className="space-y-3 text-left">
+              {submittedRequests.map((r, i) => (
+                <div key={r.id} className="p-4 bg-[#FFF9FB] border border-[#F1DDE5] rounded-xl space-y-2 text-xs">
+                  {submittedRequests.length > 1 && (
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#D9577F]/15 border border-[#D9577F]/40 text-[10px] font-mono font-bold text-[#A8335A]">
+                      SESSION {i + 1} OF {submittedRequests.length}
+                    </span>
+                  )}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#6F5A66]">Area & Campus</span>
+                    <span className="font-semibold text-[#2B1F27] text-right">
+                      {r.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {r.campus}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#6F5A66]">Selected Package</span>
+                    <span className="font-semibold text-[#A8335A] text-right">{r.package_name}</span>
+                  </div>
+                  {r.selected_addons && r.selected_addons.length > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#6F5A66]">Add-On</span>
+                      <span className="text-[#2B1F27] text-right">{r.selected_addons.join(', ')}</span>
+                    </div>
+                  )}
+                  {r.photo_date && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#6F5A66]">Session Plan</span>
+                      <span className="font-mono text-[#2B1F27] text-right">
+                        {formatDateIndo(r.photo_date)} ({r.session_time || '-'})
+                      </span>
+                    </div>
+                  )}
+                  {r.photo_location && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#6F5A66]">Location</span>
+                      <span className="text-[#2B1F27] text-right">{r.photo_location}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2 pt-1.5 border-t border-[#F1DDE5]">
+                    <span className="text-[#6F5A66]">Estimated</span>
+                    <span className="font-mono font-bold text-[#C23F69]">{formatRupiah(r.total_price)}</span>
+                  </div>
+                </div>
+              ))}
+              <div className="px-4 py-3 bg-[#FFF9FB] border border-[#D9577F]/30 rounded-xl flex justify-between items-center">
+                <span className="text-[#6F5A66] font-semibold text-xs">Estimated Total</span>
+                <span className="font-mono text-base font-bold text-[#C23F69]">
+                  {formatRupiah(submittedRequests.reduce((sum, r) => sum + (r.total_price || 0), 0))}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleResetNewBooking}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#2B1F27]"
+              >
+                Make Another Reservation
+              </button>
+              <button
+                type="button"
+                onClick={onOpenClientPortal}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-xs font-bold text-[#FFFFFF]"
+              >
+                Already Have an ID? Open Client Portal
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="relative pb-32 space-y-8">
+            <div id="wizard-top" ref={wizardTopRef} className="scroll-mt-6 space-y-2">
+              <ol className="flex items-center gap-2 sm:gap-3">
+                {stepIds.map((id, i) => {
+                  const done = i < safeStepIdx;
+                  const current = i === safeStepIdx;
+                  return (
+                    <li key={id} className="flex-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setStepIdx(i)}
+                        aria-current={current ? 'step' : undefined}
+                        className="w-full text-left group"
+                      >
+                        <span
+                          className={`block h-1 rounded-full transition-colors ${
+                            done || current ? 'bg-[#D9577F]' : 'bg-[#2B1F27]/15'
+                          } ${current ? '' : done ? 'opacity-60' : ''}`}
+                        />
+                        <span
+                          className={`mt-2 block truncate text-[10px] sm:text-[11px] uppercase tracking-[0.2em] ${
+                            current ? 'text-[#2B1F27] font-bold' : 'text-[#6F5A66] group-hover:text-[#A8335A]'
+                          }`}
+                        >
+                          {String(i + 1).padStart(2, '0')} {STEP_LABEL[id]}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="text-[11px] text-[#6F5A66]">
+                Step {safeStepIdx + 1} of {stepIds.length}
+              </p>
+            </div>
+
+            <section aria-label="Booking sessions" className="space-y-3">
+              <div className="flex flex-wrap items-stretch gap-2" role="tablist">
+                {sessions.map((d, i) => {
+                  const isActive = i === activeIdx;
+                  return (
+                    <div
+                      key={d.key}
+                      className={`flex items-center rounded-lg border text-xs transition-colors ${
+                        isActive
+                          ? 'bg-[#D9577F]/15 border-[#D9577F] text-[#2B1F27]'
+                          : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 text-[#6F5A66] hover:text-[#2B1F27] hover:border-[#F1DDE5]/40'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setActiveIdx(i)}
+                        className="px-3.5 py-2 text-left"
+                      >
+                        <span className="block font-bold uppercase tracking-wider">Session {i + 1}</span>
+                        <span className="block text-[10px] opacity-80">
+                          {d.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {packageOf(d)?.name || '-'}
+                          {d.sessionTime.trim() ? ` · ${d.sessionTime.trim()}` : ''}
+                        </span>
+                      </button>
+                      {sessions.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove Session ${i + 1}`}
+                          onClick={() => removeSession(i)}
+                          className="px-2.5 py-2 text-[#6F5A66] hover:text-rose-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={addSession}
+                  disabled={sessions.length >= MAX_SESSIONS}
+                  className="px-4 py-2 rounded-lg border border-dashed border-[#D9577F]/60 text-[#A8335A] hover:bg-[#D9577F]/10 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Session</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-[#6F5A66]">
+                {multi ? (
+                  <>
+                    Currently editing <strong className="text-[#A8335A]">Session {activeIdx + 1}</strong> of {sessions.length}. Each session has its own area, package, time, and location. Click a session tab to change it any time.
+                  </>
+                ) : (
+                  'Want more than one shoot, e.g. morning and afternoon? Add another session; each can have a different area, package, and time.'
+                )}
+              </p>
+            </section>
+
+            <div key={stepId} className="wizard-step">
+            <div className="max-w-3xl mx-auto w-full space-y-12">
+              {stepId === 'area' && (
+              <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+                <div className="flex items-end justify-between gap-2">
+                  <div id="sec-area" className="scroll-mt-8 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('area')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Choose Area</h2>
+                  <p className="text-xs sm:text-sm text-[#6F5A66]">Where would you like to be captured? Prices depend on the area.</p>
+                </div>
+                  <span className="text-[11px] text-[#6F5A66] hidden sm:block">Prices depend on the area</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {(['malang', 'surabaya'] as Region[]).map(r => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRegion(r)}
+                      className={`p-5 rounded-lg border text-left transition-all ${
+                        region === r
+                          ? 'bg-[#D9577F]/15 border-[#D9577F] text-[#2B1F27]'
+                          : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 text-[#6F5A66] hover:text-[#2B1F27] hover:border-[#F1DDE5]/40'
+                      }`}
+                    >
+                      <span className="block font-['Plus_Jakarta_Sans'] text-lg sm:text-2xl font-extrabold uppercase tracking-tight">
+                        {r === 'malang' ? 'Area Malang' : 'Area Surabaya'}
+                      </span>
+                      <span className="block text-[11px] opacity-80 mt-1.5">
+                        {r === 'malang'
+                          ? 'UB, UM, UMM, UIN, Polinema, etc.'
+                          : 'UNAIR, ITS, UNESA, UPN, UINSA, etc.'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+              )}
+
+              {stepId === 'paket' && (
+              <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+                <div id="sec-paket" className="scroll-mt-8 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('paket')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Choose Package</h2>
+                  <p className="text-xs sm:text-sm text-[#6F5A66]">Choose the package that best fits your story.</p>
+                </div>
+                {isLoadingCatalog ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#6F5A66]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#C23F69]" />
+                    <span>Loading active packages...</span>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {regionPackages.map(pkg => {
+                      const active = activePackage?.id === pkg.id;
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => setSelectedPackageId(pkg.id)}
+                          className={`p-5 rounded-lg border text-left transition-all flex flex-col justify-between gap-3 ${
+                            active
+                              ? 'bg-[#D9577F]/15 border-[#D9577F] shadow-lg'
+                              : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 hover:border-[#F1DDE5]/40'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-extrabold uppercase tracking-wide text-[#2B1F27]">{pkg.name}</span>
+                            <span className="text-sm font-mono font-bold text-[#C23F69] shrink-0">
+                              {formatRupiah(pkg.price)}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#6F5A66] leading-relaxed">
+                            {pkg.description}
+                          </p>
+                          <span className="text-[10px] font-mono text-[#A8335A]">
+                            Edit Quota: {pkg.edit_quota} Photos
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+              )}
+
+              {stepId === 'addon' && addons.length > 0 && (
+                <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+                  <div id="sec-addon" className="scroll-mt-8 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('addon')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Add-On</h2>
+                  <p className="text-xs sm:text-sm text-[#6F5A66]">Optional extras for a more complete result.</p>
+                </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {addons.map(addon => {
+                      const checked = selectedAddons.includes(addon.name);
+                      return (
+                        <button
+                          key={addon.id}
+                          type="button"
+                          onClick={() => toggleAddon(addon.name)}
+                          className={`p-4 rounded-lg border text-left flex items-start gap-2.5 transition-all ${
+                            checked
+                              ? 'bg-[#D9577F]/15 border-[#D9577F]'
+                              : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 hover:border-[#F1DDE5]/40'
+                          }`}
+                        >
+                          <div
+                            className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center border shrink-0 ${
+                              checked
+                                ? 'bg-[#D9577F] border-[#D9577F] text-[#FFFFFF]'
+                                : 'border-[#4B5263]'
+                            }`}
+                          >
+                            {checked && <Check className="w-3 h-3" />}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#2B1F27] truncate">
+                                {addon.name}
+                              </span>
+                              <span className="text-[11px] font-mono text-[#C23F69] shrink-0">
+                                +{formatRupiah(addon.price)}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-[#6F5A66] mt-0.5 line-clamp-2">
+                              {addon.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
+
+            {stepId === 'data' && (
+            <div className="max-w-2xl mx-auto w-full space-y-5">
+              <section className="p-6 bg-[#FFF9FB]/75 backdrop-blur-md border border-[#F1DDE5]/10 rounded-2xl shadow-2xl space-y-5">
+                <div id="sec-data" className="scroll-mt-8 space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('data')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Details & Schedule</h2>
+                  <p className="text-xs sm:text-sm text-[#6F5A66]">Last step. Fill in your details and schedule, then submit.</p>
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-700"
+                  >
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <div className="space-y-3 text-xs">
+                  <div className="space-y-1">
+                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <span>Graduate's Full Name *</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={clientName}
+                      onChange={e => setClientName(e.target.value)}
+                      placeholder="e.g. Alya Putri Rahmadani"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-[#C23F69]" />
+                        <span>WhatsApp Number *</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        placeholder="0812xxxxxxxx"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] block">Instagram</label>
+                      <input
+                        type="text"
+                        value={instagram}
+                        onChange={e => setInstagram(e.target.value)}
+                        placeholder="@username"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <GraduationCap className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <span>Campus Name *</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={campus}
+                      onChange={e => setCampus(e.target.value)}
+                      placeholder="e.g. Universitas Brawijaya"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#C23F69]" />
+                        <span>Photo Date</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={photoDate}
+                        onChange={e => setPhotoDate(e.target.value)}
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#C23F69]" />
+                        <span>Session Time</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={sessionTime}
+                        onChange={e => setSessionTime(e.target.value)}
+                        placeholder="08:30 - 10:00"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <span>Location / Photo Spot</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={photoLocation}
+                      onChange={e => setPhotoLocation(e.target.value)}
+                      placeholder="Rectorate Building, Campus Garden, etc."
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] block">Concept Notes</label>
+                    <textarea
+                      rows={2}
+                      value={notes}
+                      onChange={e => setNotes(e.target.value)}
+                      placeholder="Pose requests, photos with parents, etc."
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F] resize-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 bg-[#FFF9FB]/60 border border-[#F1DDE5]/10 rounded-lg space-y-1.5 text-xs">
+                  {sessions.map((d, i) => (
+                    <div key={d.key} className="flex justify-between gap-2">
+                      <span className="text-[#6F5A66]">
+                        {multi ? `Session ${i + 1} · ` : 'Package · '}
+                        {packageOf(d)?.name || '-'}
+                        {d.addons.length > 0 ? ` + ${d.addons.length} add-on` : ''}
+                      </span>
+                      <span className="font-mono text-[#2B1F27] shrink-0">{formatRupiah(priceOf(d))}</span>
+                    </div>
+                  ))}
+                  <div className="pt-2 border-t border-[#F1DDE5] flex justify-between items-center">
+                    <span className="font-bold text-[#A8335A]">Estimated Total</span>
+                    <span className="font-mono text-base font-bold text-[#C23F69]">
+                      {formatRupiah(totalPrice)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[#6F5A66] pt-1">
+                    The Rp 100.000 schedule-locking deposit is paid after admin confirmation.
+                    {multi ? ' The admin will confirm the deposit for each session via WhatsApp.' : ''}
+                  </p>
+                  <div className="mt-2 p-3 rounded-lg bg-[#FFFFFF] border border-[#D9577F]/30 space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider text-[#6F5A66] font-semibold">
+                      Deposit Payment Account
+                    </p>
+                    <p className="text-xs font-bold text-[#A8335A]">{BRAND.bank.name}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-[#2B1F27] tracking-wide">
+                        {BRAND.bank.accountNumber}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(BRAND.bank.accountNumber).catch(() => {});
+                        }}
+                        className="px-2 py-1 text-[10px] font-semibold rounded-md border border-[#D9577F]/40 text-[#C23F69] hover:bg-[#D9577F]/10"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#6F5A66]">a/n {BRAND.bank.accountHolder}</p>
+                  </div>
+                </div>
+
+              </section>
+            </div>
+            )}
+            </div>
+
+            <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#F1DDE5]/10 bg-[#FFF9FB]/90 backdrop-blur-md">
+              <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStepIdx(Math.max(0, safeStepIdx - 1))}
+                  disabled={safeStepIdx === 0}
+                  className="px-4 py-3 rounded-lg border border-[#F1DDE5]/20 text-xs font-bold uppercase tracking-widest text-[#2B1F27] hover:border-[#F1DDE5]/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <ArrowLeft className="w-4 h-4 sm:hidden" />
+                  <span className="hidden sm:inline">Previous</span>
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[10px] uppercase tracking-widest text-[#6F5A66]">Estimated Total</p>
+                  <p className="font-mono text-base sm:text-lg font-bold text-[#C23F69] truncate">
+                    {formatRupiah(totalPrice)}
+                  </p>
+                </div>
+                {isLastStep ? (
+                  <button
+                    key="submit-booking"
+                    type="submit"
+                    disabled={isSubmitting || isLoadingCatalog || !activePackage}
+                    className="px-5 sm:px-8 py-3 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                  >
+                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    <span>
+                      {isSubmitting
+                        ? 'Sending...'
+                        : multi
+                        ? `Send ${sessions.length} Sessions`
+                        : 'Submit Booking'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    key="next-step"
+                    type="button"
+                    onClick={() => setStepIdx(safeStepIdx + 1)}
+                    disabled={stepId === 'paket' && !activePackage}
+                    className="px-5 sm:px-8 py-3 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Next →
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+        )}
+        <BookingFaq />
+      </main>
+    </div>
+  );
+}; 
