@@ -1,7 +1,7 @@
 /**
-- ANALOGI PICT — 2027 OPERATIONAL COMMAND CENTER & CLIENT PORTAL
-- Tagline: #YouDidItLetsFrameIt
-- Areas: Malang & Surabaya
+ * ANALOGI PICT — 2027 OPERATIONAL COMMAND CENTER & CLIENT PORTAL
+ * Tagline: #YouDidItLetsFrameIt
+ * Areas: Malang & Surabaya
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -171,7 +171,6 @@ export default function App() {
       io.disconnect();
     };
   }, [currentTab, isAdminAuthenticated, viewMode]);
-
 
   // Sidebar responsive states
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -372,6 +371,9 @@ export default function App() {
         onOpenClientPortal={() => handleOpenClientPortal()}
         onOpenPublicBooking={handleOpenPublicBooking}
         onOpenFgPortal={handleOpenFgPortal}
+        customLogo={store.messageTemplates.brand_logo_image}
+        customTagline={store.messageTemplates.brand_tagline}
+        customHeroImage={store.messageTemplates.brand_hero_image}
       />
     );
   }
@@ -410,6 +412,8 @@ export default function App() {
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         onOpenClientPortal={() => handleOpenClientPortal()}
+        customLogo={store.messageTemplates.brand_logo_image}
+        customTagline={store.messageTemplates.brand_tagline}
       />
 
       {/* Main Layout Area */}
