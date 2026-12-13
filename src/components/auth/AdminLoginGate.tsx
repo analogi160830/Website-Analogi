@@ -21,14 +21,24 @@ interface AdminLoginGateProps {
   onOpenClientPortal: () => void;
   onOpenPublicBooking: () => void;
   onOpenFgPortal: () => void;
+  customLogo?: string;
+  customTagline?: string;
+  customHeroImage?: string;
 }
 
 export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
   onLoginSuccess,
   onOpenClientPortal,
   onOpenPublicBooking,
-  onOpenFgPortal
+  onOpenFgPortal,
+  customLogo,
+  customTagline,
+  customHeroImage
 }) => {
+  const logoSrc = customLogo?.trim() || BRAND.images.logo;
+  const taglineText = customTagline?.trim() || BRAND.tagline;
+  const heroSrc = customHeroImage?.trim() || BRAND.images.hero;
+
   const [error, setError] = useState('');
   const [showPasswordLogin, setShowPasswordLogin] = useState(true);
   const [username, setUsername] = useState('');
@@ -87,22 +97,22 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [showAdmin]);
 
-const handleGoogleAdminLogin = async () => {
-  if (IS_PREVIEW) {
-    onLoginSuccess();
-    return;
-  }
-  setError('');
-  setIsGoogleSubmitting(true);
-  try {
-    await signInAdminWithGoogleSupabase();
-  } catch (err) {
-    const msg =
-      err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
-    setError(msg);
-    setIsGoogleSubmitting(false);
-  }
-};
+  const handleGoogleAdminLogin = async () => {
+    if (IS_PREVIEW) {
+      onLoginSuccess();
+      return;
+    }
+    setError('');
+    setIsGoogleSubmitting(true);
+    try {
+      await signInAdminWithGoogleSupabase();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
+      setError(msg);
+      setIsGoogleSubmitting(false);
+    }
+  };
 
   return (
     <div className="relative min-h-screen overflow-hidden bestari-canvas-bg text-[#2B1F27] font-['DM_Sans'] antialiased">
@@ -110,10 +120,14 @@ const handleGoogleAdminLogin = async () => {
         {/* Brand */}
         <header className="pt-7 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-11 h-11 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)]" />
+            <img
+              src={logoSrc}
+              alt={`${BRAND.name} logo`}
+              className="w-11 h-11 rounded-2xl object-cover shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)]"
+            />
             <div>
               <p className="text-lg font-extrabold tracking-tight font-display leading-tight">{BRAND.name}</p>
-              <p className="text-[11px] text-[#8A7480] leading-tight">{BRAND.tagline}</p>
+              <p className="text-[11px] text-[#8A7480] leading-tight">{taglineText}</p>
             </div>
           </div>
           <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 border border-[#F1DDE5] text-[11px] font-semibold text-[#6F5A66]">
@@ -189,10 +203,13 @@ const handleGoogleAdminLogin = async () => {
             </div>
           </div>
 
-          {/* Photo collage — ganti file di public/images/analogi/ */}
+          {/* Photo collage — ganti file di public/images/analogi/ atau lewat Admin Customization */}
           <div className="order-1 lg:order-2 relative h-[340px] sm:h-[440px] lg:h-[540px]" aria-hidden="true">
             <div className="absolute left-0 top-0 w-[68%] h-[88%] rounded-[32px] overflow-hidden ring-[6px] ring-white shadow-[0_30px_70px_-30px_rgba(150,60,95,0.55)]">
-              <div className="banner-kenburns w-full h-full bg-cover" style={{ backgroundImage: `url('${BRAND.images.hero}')`, backgroundPosition: '50% 30%' }} />
+              <div
+                className="banner-kenburns w-full h-full bg-cover"
+                style={{ backgroundImage: `url("${heroSrc}")`, backgroundPosition: '50% 30%' }}
+              />
             </div>
             <div className="absolute right-0 top-[8%] w-[44%] h-[40%] rounded-[26px] overflow-hidden ring-[6px] ring-white shadow-xl rotate-[3deg]">
               <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide1}')` }} />
@@ -243,80 +260,78 @@ const handleGoogleAdminLogin = async () => {
             >
               <X className="w-4 h-4" />
             </button>
-          <div className="space-y-1 border-b border-[#F1DDE5] pb-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#2B1F27]">
-              <Lock className="w-4 h-4 text-[#C23F69]" />
-              <h2>Admin Access Verification</h2>
+            <div className="space-y-1 border-b border-[#F1DDE5] pb-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#2B1F27]">
+                <Lock className="w-4 h-4 text-[#C23F69]" />
+                <h2>Admin Access Verification</h2>
+              </div>
+              <p className="text-xs text-[#6F5A66] leading-relaxed">
+                Sign in with the Admin Google account to access the real-time cloud database across devices.
+              </p>
             </div>
-            <p className="text-xs text-[#6F5A66] leading-relaxed">
-              Sign in with the Admin Google account to access the real-time cloud database across devices.
-            </p>
-          </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-700"
-            >
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Primary Google Cloud Admin Login */}
-          <button
-            type="button"
-            onClick={handleGoogleAdminLogin}
-            disabled={isGoogleSubmitting}
-            className="w-full py-2.5 px-4 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 transition-colors"
-          >
-            <Cloud className="w-4 h-4" />
-            <span>
-              {isGoogleSubmitting ? 'Connecting to Cloud...' : 'Sign in as Admin with Google'}
-            </span>
-          </button>
-
-          <div className="pt-1">
-            {!showPasswordLogin ? (
-              <button
-                type="button"
-                onClick={() => setShowPasswordLogin(true)}
-                className="w-full text-center text-[11px] font-semibold text-[#8A7480] hover:text-[#C23F69]"
+            {error && (
+              <div
+                role="alert"
+                className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-700"
               >
-                Use username &amp; password instead
-              </button>
-            ) : (
-              <form onSubmit={handlePasswordLogin} className="space-y-2.5 pt-3 border-t border-[#F1DDE5]">
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8A7480]">
-                  Or sign in with username
-                </p>
-                <input
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  placeholder="Username"
-                  autoComplete="username"
-                  className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
-                />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="Password"
-                  autoComplete="current-password"
-                  className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
-                />
-                <button
-                  type="submit"
-                  disabled={isPasswordSubmitting || !username || !password}
-                  className="w-full py-2.5 text-sm font-bold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-xl disabled:opacity-50"
-                >
-                  {isPasswordSubmitting ? 'Signing in...' : 'Sign In'}
-                </button>
-              </form>
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
             )}
-          </div>
 
+            {/* Primary Google Cloud Admin Login */}
+            <button
+              type="button"
+              onClick={handleGoogleAdminLogin}
+              disabled={isGoogleSubmitting}
+              className="w-full py-2.5 px-4 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 transition-colors"
+            >
+              <Cloud className="w-4 h-4" />
+              <span>
+                {isGoogleSubmitting ? 'Connecting to Cloud...' : 'Sign in as Admin with Google'}
+              </span>
+            </button>
 
+            <div className="pt-1">
+              {!showPasswordLogin ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordLogin(true)}
+                  className="w-full text-center text-[11px] font-semibold text-[#8A7480] hover:text-[#C23F69]"
+                >
+                  Use username &amp; password instead
+                </button>
+              ) : (
+                <form onSubmit={handlePasswordLogin} className="space-y-2.5 pt-3 border-t border-[#F1DDE5]">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8A7480]">
+                    Or sign in with username
+                  </p>
+                  <input
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
+                    placeholder="Username"
+                    autoComplete="username"
+                    className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
+                  />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="Password"
+                    autoComplete="current-password"
+                    className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isPasswordSubmitting || !username || !password}
+                    className="w-full py-2.5 text-sm font-bold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-xl disabled:opacity-50"
+                  >
+                    {isPasswordSubmitting ? 'Signing in...' : 'Sign In'}
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}
