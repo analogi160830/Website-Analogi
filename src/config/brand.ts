@@ -73,3 +73,36 @@ export const BRAND = {
 
 /** Contoh: "BCA 1234567890 a/n Shinta Permata Sari" */
 export const BANK_LINE = `${BRAND.bank.name} ${BRAND.bank.accountNumber} a/n ${BRAND.bank.accountHolder}`;
+
+/** Struktur data kustomisasi tampilan yang diatur dari menu Admin Customization */
+export interface BrandCustomization {
+  tagline: string;
+  /** Data URL hasil crop & kompresi logo vendor (kosong = pakai BRAND.images.logo) */
+  logoImage: string;
+  /** Data URL hasil crop & kompresi foto utama Home (kosong = pakai BRAND.images.hero) */
+  heroImage: string;
+}
+
+export const DEFAULT_BRAND_CUSTOMIZATION: BrandCustomization = {
+  tagline: BRAND.tagline,
+  logoImage: '',
+  heroImage: ''
+};
+
+/** Patokan rasio & ukuran kompresi otomatis (HTML5 Canvas) agar web tetap ringan */
+export const CUSTOM_IMAGE_SPECS = {
+  logo: {
+    aspect: 1, // 1:1 (persegi/bulat)
+    maxWidth: 256,
+    maxHeight: 256,
+    mimeType: 'image/webp' as const,
+    quality: 0.85
+  },
+  hero: {
+    aspect: 16 / 9, // 16:9 (landscape untuk foto Home)
+    maxWidth: 1280,
+    maxHeight: 720,
+    mimeType: 'image/webp' as const,
+    quality: 0.82
+  }
+} as const;
