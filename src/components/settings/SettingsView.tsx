@@ -25,7 +25,7 @@ import {
   AlertTriangle,
   FileText,
   Upload,
-  Phone
+  Palette
 } from 'lucide-react';
 import {
   PackagePlan,
@@ -34,7 +34,7 @@ import {
   MessageTemplates,
   DriveConfigSettings
 } from '../../types';
-import { formatRupiah } from '../../utils/formatters';
+import { formatRupiah, buildWhatsAppLink } from '../../utils/formatters';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
 import {
   DEFAULT_ADMIN_WHATSAPP,
@@ -42,7 +42,8 @@ import {
   isValidWhatsapp,
   normalizeWhatsapp
 } from '../../utils/adminContact';
-import { buildWhatsAppLink } from '../../utils/formatters';
+import { BRAND, CUSTOM_IMAGE_SPECS } from '../../config/brand';
+import { ImageCropUploader } from './ImageCropUploader';
 
 interface SettingsViewProps {
   packages: PackagePlan[];
@@ -174,7 +175,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder'
   >('dp_followup');
 
-  // Google Drive config draft state & blueprint collapse toggle
+  // Admin Customization states (Brand Appearance + Admin WhatsApp)
+  const [taglineDraft, setTaglineDraft] = useState<string>(
+    messageTemplates.brand_tagline || BRAND.tagline
+  );
+  const [logoDraft, setLogoDraft] = useState<string>(messageTemplates.brand_logo_image || '');
+  const [heroDraft, setHeroDraft] = useState<string>(messageTemplates.brand_hero_image || '');
+  const [customSavedToast, setCustomSavedToast] = useState(false);
+
+  useEffect(() => {
+    setTaglineDraft(messageTemplates.brand_tagline || BRAND.tagline);
+    setLogoDraft(messageTemplates.brand_logo_image || '');
+    setHeroDraft(messageTemplates.brand_hero_image || '');
+  }, [
+    messageTemplates.brand_tagline,
+    messageTemplates.brand_logo_image,
+    messageTemplates.brand_hero_image
+  ]);
+
+  const handleSaveBrandCustomization = () => {
+    const cleanedTagline = taglineDraft.trim();
+    onUpdateMessageTemplates({
+      brand_tagline: cleanedTagline && cleanedTagline !== BRAND.tagline ? cleanedTagline : '',
+      brand_logo_image: logoDraft,
+      brand_hero_image: heroDraft
+    });
+    setCustomSavedToast(true);
+    setTimeout(() => setCustomSavedToast(false), 2500);
+  };
+
+  const handleResetBrandCustomization = () => {
+    setTaglineDraft(BRAND.tagline);
+    setLogoDraft('');
+    setHeroDraft('');
+    onUpdateMessageTemplates({
+      brand_tagline: '',
+      brand_logo_image: '',
+      brand_hero_image: ''
+    });
+    setCustomSavedToast(true);
+    setTimeout(() => setCustomSavedToast(false), 2500);
+  };
+
   const [waDraft, setWaDraft] = useState<string>(
     messageTemplates.admin_whatsapp || DEFAULT_ADMIN_WHATSAPP
   );
@@ -190,6 +232,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setWaSavedToast(true);
     setTimeout(() => setWaSavedToast(false), 2500);
   };
+
+  // Google Drive config draft state & blueprint collapse toggle
   const [driveConfigDraft, setDriveConfigDraft] = useState<DriveConfigSettings>(driveConfig);
   const [driveSavedToast, setDriveSavedToast] = useState(false);
   const [showDriveBlueprint, setShowDriveBlueprint] = useState(false);
@@ -242,11 +286,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
     {
       id: 'whatsapp',
-      title: 'Admin WhatsApp Number',
-      meta: messageTemplates.admin_whatsapp
-        ? formatWhatsappDisplay(messageTemplates.admin_whatsapp)
-        : 'Not set · still a sample number',
-      icon: Phone
+      title: 'Admin Customization',
+      meta: 'Logo, tagline, home photo & WhatsApp',
+      icon: Palette
     },
     {
       id: 'drive',
@@ -493,7 +535,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-
           <button
             type="button"
             onClick={handleExportBackup}
@@ -1248,75 +1289,156 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {/* Subfolder: Nomor WhatsApp Admin */}
+          {/* Subfolder: Admin Customization (Brand Appearance + Admin WhatsApp) */}
           {activeFolder === 'whatsapp' && (
-            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[#2B1F27]">Admin WhatsApp Number</h3>
-                <p className="text-[#6F5A66] leading-relaxed">
-                  This one number is used by every "Contact Admin" button: booking form, FAQ, Client Portal, and confirmation messages. Change it here, no code changes needed.
-                </p>
-              </div>
-              {!messageTemplates.admin_whatsapp && (
-                <div className="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-600 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    Number not set. WhatsApp buttons currently use the sample number{' '}
-                    {formatWhatsappDisplay(DEFAULT_ADMIN_WHATSAPP)}. Enter your real number and save.
-                  </span>
+            <div className="space-y-4 text-xs">
+              {/* Card 1: Brand Appearance */}
+              <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1DDE5] pb-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[#2B1F27]">Brand Appearance</h3>
+                    <p className="text-[#6F5A66] leading-relaxed">
+                      Ubah logo vendor, tagline, dan foto placeholder utama di halaman Home. Gambar otomatis di-crop &amp; dikompres agar website tetap ringan.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleResetBrandCustomization}
+                      className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Default</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveBrandCustomization}
+                      className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                    >
+                      {customSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                      <span>{customSavedToast ? 'Saved!' : 'Save Customization'}</span>
+                    </button>
+                  </div>
                 </div>
-              )}
-              <div className="space-y-1.5">
-                <label htmlFor="admin-wa-input" className="text-[#6F5A66] font-semibold block">
-                  WhatsApp number (format 08xx or +62xx)
-                </label>
-                <input
-                  id="admin-wa-input"
-                  type="tel"
-                  inputMode="tel"
-                  value={waDraft}
-                  onChange={e => setWaDraft(e.target.value)}
-                  placeholder="0812-3456-7890"
-                  className={`w-full sm:max-w-sm px-3 py-2.5 rounded-xl bg-[#FCEEF3] border text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F] ${
-                    waDraft && !waIsValid ? 'border-red-300' : 'border-[#F1DDE5]'
-                  }`}
+
+                {/* Tagline */}
+                <div className="space-y-1.5">
+                  <label htmlFor="brand-tagline-input" className="text-[#6F5A66] font-semibold block">
+                    Tagline Vendor
+                  </label>
+                  <input
+                    id="brand-tagline-input"
+                    type="text"
+                    value={taglineDraft}
+                    onChange={e => setTaglineDraft(e.target.value)}
+                    placeholder={BRAND.tagline}
+                    className="w-full sm:max-w-md px-3.5 py-2.5 rounded-xl bg-[#FFF7FA] border border-[#F1DDE5] text-[#2B1F27] text-sm focus:outline-none focus:border-[#D9577F]"
+                  />
+                  <p className="text-[11px] text-[#8A7480]">
+                    Tampil di bawah nama brand pada Sidebar dan header halaman Home.
+                  </p>
+                </div>
+
+                {/* Logo Vendor */}
+                <ImageCropUploader
+                  label="Logo Vendor"
+                  description="Rasio 1:1 (persegi). Otomatis dikompres ke ukuran optimal 256×256 px."
+                  value={logoDraft}
+                  defaultImage={BRAND.images.logo}
+                  aspect={CUSTOM_IMAGE_SPECS.logo.aspect}
+                  maxWidth={CUSTOM_IMAGE_SPECS.logo.maxWidth}
+                  maxHeight={CUSTOM_IMAGE_SPECS.logo.maxHeight}
+                  mimeType={CUSTOM_IMAGE_SPECS.logo.mimeType}
+                  quality={CUSTOM_IMAGE_SPECS.logo.quality}
+                  previewShape="square"
+                  onChange={setLogoDraft}
                 />
-                {waDraft && !waIsValid && (
-                  <p className="text-red-600">
-                    Invalid number. Use an Indonesian mobile number, e.g. 081234567890.
-                  </p>
-                )}
-                {waIsValid && (
-                  <p className="text-[#6F5A66]">
-                    Will appear as <span className="text-[#A8335A] font-mono">{formatWhatsappDisplay(waDraft)}</span>
-                    {' '}and opens wa.me/62{normalizeWhatsapp(waDraft).slice(1)}
-                  </p>
-                )}
+
+                {/* Foto Placeholder Home */}
+                <ImageCropUploader
+                  label="Foto Placeholder Home"
+                  description="Foto utama di kolase halaman depan. Rasio 16:9, otomatis dikompres ke 1280×720 px."
+                  value={heroDraft}
+                  defaultImage={BRAND.images.hero}
+                  aspect={CUSTOM_IMAGE_SPECS.hero.aspect}
+                  maxWidth={CUSTOM_IMAGE_SPECS.hero.maxWidth}
+                  maxHeight={CUSTOM_IMAGE_SPECS.hero.maxHeight}
+                  mimeType={CUSTOM_IMAGE_SPECS.hero.mimeType}
+                  quality={CUSTOM_IMAGE_SPECS.hero.quality}
+                  previewShape="wide"
+                  onChange={setHeroDraft}
+                />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleSaveWa}
-                  disabled={!waIsValid || (waIsSaved && !waSavedToast)}
-                  className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] font-bold flex items-center gap-1.5"
-                >
-                  {waSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-                  <span>{waSavedToast ? 'Saved!' : 'Save number'}</span>
-                </button>
-                <a
-                  href={waIsValid ? buildWhatsAppLink(waDraft, 'Testing the Analogi Pict admin number.') : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-disabled={!waIsValid}
-                  className={`px-4 py-2 rounded-xl border border-[#F1DDE5] font-medium flex items-center gap-1.5 ${
-                    waIsValid
-                      ? 'bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#2B1F27]'
-                      : 'opacity-40 pointer-events-none text-[#6F5A66]'
-                  }`}
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Test open WhatsApp</span>
-                </a>
+
+              {/* Card 2: Admin WhatsApp Number */}
+              <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[#2B1F27]">Admin WhatsApp Number</h3>
+                  <p className="text-[#6F5A66] leading-relaxed">
+                    This one number is used by every "Contact Admin" button: booking form, FAQ, Client Portal, and confirmation messages. Change it here, no code changes needed.
+                  </p>
+                </div>
+                {!messageTemplates.admin_whatsapp && (
+                  <div className="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-600 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Number not set. WhatsApp buttons currently use the sample number{' '}
+                      {formatWhatsappDisplay(DEFAULT_ADMIN_WHATSAPP)}. Enter your real number and save.
+                    </span>
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <label htmlFor="admin-wa-input" className="text-[#6F5A66] font-semibold block">
+                    WhatsApp number (format 08xx or +62xx)
+                  </label>
+                  <input
+                    id="admin-wa-input"
+                    type="tel"
+                    inputMode="tel"
+                    value={waDraft}
+                    onChange={e => setWaDraft(e.target.value)}
+                    placeholder="0812-3456-7890"
+                    className={`w-full sm:max-w-sm px-3 py-2.5 rounded-xl bg-[#FCEEF3] border text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F] ${
+                      waDraft && !waIsValid ? 'border-red-300' : 'border-[#F1DDE5]'
+                    }`}
+                  />
+                  {waDraft && !waIsValid && (
+                    <p className="text-red-600">
+                      Invalid number. Use an Indonesian mobile number, e.g. 081234567890.
+                    </p>
+                  )}
+                  {waIsValid && (
+                    <p className="text-[#6F5A66]">
+                      Will appear as <span className="text-[#A8335A] font-mono">{formatWhatsappDisplay(waDraft)}</span>
+                      {' '}and opens wa.me/62{normalizeWhatsapp(waDraft).slice(1)}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveWa}
+                    disabled={!waIsValid || (waIsSaved && !waSavedToast)}
+                    className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                  >
+                    {waSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{waSavedToast ? 'Saved!' : 'Save number'}</span>
+                  </button>
+                  <a
+                    href={waIsValid ? buildWhatsAppLink(waDraft, 'Testing the Analogi Pict admin number.') : undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-disabled={!waIsValid}
+                    className={`px-4 py-2 rounded-xl border border-[#F1DDE5] font-medium flex items-center gap-1.5 ${
+                      waIsValid
+                        ? 'bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#2B1F27]'
+                        : 'opacity-40 pointer-events-none text-[#6F5A66]'
+                    }`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Test open WhatsApp</span>
+                  </a>
+                </div>
               </div>
             </div>
           )}
