@@ -25,6 +25,8 @@ interface SidebarProps {
   isMobileOpen: boolean;
   onCloseMobile: () => void;
   onOpenClientPortal: () => void;
+  customLogo?: string;
+  customTagline?: string;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -37,8 +39,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
-  onOpenClientPortal
+  onOpenClientPortal,
+  customLogo,
+  customTagline
 }) => {
+  const logoSrc = customLogo?.trim() || BRAND.images.logo;
+  const taglineText = customTagline?.trim() || BRAND.tagline;
+
   const navItems: Array<{ id: string; label: string; icon: React.ElementType; badge: number | null }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, badge: null },
     { id: 'database', label: 'Main Database', icon: Database, badge: null },
@@ -65,16 +72,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className={`flex items-center justify-between ${isCollapsed ? 'px-3' : 'px-5'} pt-6 pb-5`}>
           <div className={`flex items-center gap-3 ${isCollapsed ? 'mx-auto' : ''}`}>
             <img
-              src={BRAND.images.logo}
-              alt="Analogi Pict logo"
-              className="w-11 h-11 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0"
+              src={logoSrc}
+              alt={`${BRAND.name} logo`}
+              className="w-11 h-11 rounded-2xl object-cover shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0"
             />
             {!isCollapsed && (
               <div className="min-w-0">
                 <p className="text-[17px] font-extrabold tracking-tight text-[#2B1F27] leading-tight font-display">
                   {BRAND.name}
                 </p>
-                <p className="text-[11px] text-[#9C8792] leading-tight mt-0.5 truncate">{BRAND.tagline}</p>
+                <p className="text-[11px] text-[#9C8792] leading-tight mt-0.5 truncate">{taglineText}</p>
               </div>
             )}
           </div>
