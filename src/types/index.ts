@@ -179,10 +179,15 @@ export interface MessageTemplates {
   pelunasan_fg_reminder: string;
   /** Nomor WhatsApp admin (08xx...). Dipakai semua tombol "Hubungi Admin". */
   admin_whatsapp?: string;
+  /** Tagline kustom vendor (kosong = pakai default dari brand.ts). */
+  brand_tagline?: string;
+  /** Data URL hasil crop & kompresi logo vendor (kosong = pakai default). */
+  brand_logo_image?: string;
+  /** Data URL hasil crop & kompresi foto placeholder Home (kosong = pakai default). */
+  brand_hero_image?: string;
 }
 
 export interface DriveConfigSettings {
   main_drive_url: string;
   announcement_template_url: string;
 }
-
