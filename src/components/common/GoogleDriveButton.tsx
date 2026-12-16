@@ -29,7 +29,7 @@ export const GoogleDriveButton: React.FC<GoogleDriveButtonProps> = ({
         <button
           type="button"
           onClick={onSignOut}
-          className="ml-1 p-1 text-[#6F5A66] hover:text-rose-600 transition-colors rounded"
+          className="ml-1 p-1 text-[#435E7E] hover:text-rose-600 transition-colors rounded"
           title="Disconnect Google Drive"
         >
           <LogOut className="w-3 h-3" />
@@ -43,7 +43,7 @@ export const GoogleDriveButton: React.FC<GoogleDriveButtonProps> = ({
       type="button"
       onClick={onSignIn}
       disabled={isConnecting}
-      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FCEEF3] text-[#2B1F27] border border-[#EAD5DE] text-[13px] font-medium transition-colors shadow-sm disabled:opacity-60 cursor-pointer shrink-0"
+      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-[#EAF4FF] text-[#0E2440] border border-[#EAD5DE] text-[13px] font-medium transition-colors shadow-sm disabled:opacity-60 cursor-pointer shrink-0"
       title="Connect Google Drive to send invoices automatically to client folders"
     >
       {isConnecting ? (

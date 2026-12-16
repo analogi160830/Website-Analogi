@@ -23,29 +23,29 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
   const pct = (n: number) => (stats.total > 0 ? (n / stats.total) * 100 : 0);
 
   return (
-    <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F1DDE5]">
+    <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#CFE3FA]">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#D9577F]/15 border border-[#D9577F]/35 flex items-center justify-center text-[#C23F69]">
+          <div className="w-8 h-8 rounded-lg bg-[#1C73E8]/15 border border-[#1C73E8]/35 flex items-center justify-center text-[#1458BA]">
             <Clock className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide">
+            <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide">
               Favorite Client Hours
             </h3>
-            <p className="text-[11px] text-[#6F5A66]">
+            <p className="text-[11px] text-[#435E7E]">
               Distribution of session start times in {year}. Used to determine the most recommended hours.
             </p>
           </div>
         </div>
-        <span className="px-2.5 py-1 rounded-lg bg-[#FFF7FA] border border-[#F1DDE5] text-[11px] text-[#6F5A66] font-mono shrink-0">
+        <span className="px-2.5 py-1 rounded-lg bg-[#F4F9FF] border border-[#CFE3FA] text-[11px] text-[#435E7E] font-mono shrink-0">
           {stats.total} sessions read
           {stats.unreadable > 0 ? ` · ${stats.unreadable} without a time` : ''}
         </span>
       </div>
 
       {stats.total === 0 ? (
-        <div className="py-8 text-center text-xs text-[#9C8792]">
+        <div className="py-8 text-center text-xs text-[#6C86A6]">
           No clients with a session time filled in for {year}.
         </div>
       ) : (
@@ -65,7 +65,7 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
                     <div key={b.hour} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 group">
                       <span
                         className={`text-[10px] font-mono ${
-                          b.count === 0 ? 'text-transparent' : isTop ? 'text-[#A8335A] font-bold' : 'text-[#6F5A66]'
+                          b.count === 0 ? 'text-transparent' : isTop ? 'text-[#1458BA] font-bold' : 'text-[#435E7E]'
                         }`}
                       >
                         {b.count}
@@ -75,9 +75,9 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
                         style={{ height: `${h}%`, animationDelay: `${i * 45}ms` }}
                         className={`bar-grow w-full rounded-t-md transition-all duration-200 group-hover:brightness-125 ${
                           b.count === 0
-                            ? 'bg-[#F8E3EB]'
+                            ? 'bg-[#DCEEFF]'
                             : isTop
-                            ? 'bg-gradient-to-t from-[#A8335A] to-[#F3B9CB] shadow-[0_0_18px_rgba(217, 87, 127,0.35)]'
+                            ? 'bg-gradient-to-t from-[#1458BA] to-[#F3B9CB] shadow-[0_0_18px_rgba(217, 87, 127,0.35)]'
                             : 'bg-gradient-to-t from-[#FFFFFF] to-[#5C6FA8]'
                         }`}
                       />
@@ -87,7 +87,7 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
               </div>
               <div className="flex gap-1.5 min-w-[420px] mt-1.5">
                 {stats.buckets.map(b => (
-                  <span key={b.hour} className="flex-1 min-w-0 text-center text-[9px] font-mono text-[#9C8792]">
+                  <span key={b.hour} className="flex-1 min-w-0 text-center text-[9px] font-mono text-[#6C86A6]">
                     {String(b.hour).padStart(2, '0')}
                   </span>
                 ))}
@@ -100,15 +100,15 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
                 const meta = PART_META[k];
                 const Icon = meta.icon;
                 return (
-                  <div key={k} className="p-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-1">
-                    <span className="flex items-center gap-1.5 text-[11px] text-[#C23F69] font-semibold">
+                  <div key={k} className="p-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1">
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#1458BA] font-semibold">
                       <Icon className="w-3.5 h-3.5" />
                       <span>{meta.label}</span>
                     </span>
-                    <span className="block text-base font-extrabold text-[#2B1F27] font-tabular">
+                    <span className="block text-base font-extrabold text-[#0E2440] font-tabular">
                       <CountUp value={pct(stats.dayParts[k])} format="decimal" decimals={0} />%
                     </span>
-                    <span className="block text-[10px] text-[#9C8792]">
+                    <span className="block text-[10px] text-[#6C86A6]">
                       {meta.range} · {stats.dayParts[k]} sessions
                     </span>
                   </div>
@@ -120,7 +120,7 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
           {/* Rekomendasi */}
           <div className="lg:col-span-2 space-y-4">
             <div className="space-y-2">
-              <h4 className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-[#A8335A]">
+              <h4 className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-[#1458BA]">
                 <TrendingUp className="w-3.5 h-3.5" />
                 <span>Most recommended hour</span>
               </h4>
@@ -128,27 +128,27 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
                 {stats.top.map((b, i) => (
                   <li
                     key={b.hour}
-                    className="p-3 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl flex items-center gap-3"
+                    className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl flex items-center gap-3"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-[#D9577F]/15 border border-[#D9577F]/40 text-[#A8335A] text-xs font-bold font-mono flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[#1458BA] text-xs font-bold font-mono flex items-center justify-center shrink-0">
                       {i + 1}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-[#2B1F27] font-mono">
+                      <span className="block text-sm font-bold text-[#0E2440] font-mono">
                         {formatHourLabel(b.hour)}
                       </span>
-                      <div className="h-1.5 mt-1.5 rounded-full bg-[#F8E3EB] overflow-hidden">
+                      <div className="h-1.5 mt-1.5 rounded-full bg-[#DCEEFF] overflow-hidden">
                         <div
-                          className="bar-grow-x h-full rounded-full bg-gradient-to-r from-[#A8335A] to-[#F3B9CB]"
+                          className="bar-grow-x h-full rounded-full bg-gradient-to-r from-[#1458BA] to-[#F3B9CB]"
                           style={{ width: `${Math.max(6, pct(b.count))}%`, animationDelay: `${200 + i * 120}ms` }}
                         />
                       </div>
                     </div>
                     <span className="text-right shrink-0">
-                      <span className="block text-sm font-extrabold text-[#2B1F27] font-tabular">
+                      <span className="block text-sm font-extrabold text-[#0E2440] font-tabular">
                         <CountUp value={b.count} /> sessions
                       </span>
-                      <span className="block text-[10px] text-[#9C8792] font-mono">
+                      <span className="block text-[10px] text-[#6C86A6] font-mono">
                         {pct(b.count).toFixed(0)}% of total
                       </span>
                     </span>
@@ -162,7 +162,7 @@ export const FavoriteHours: React.FC<FavoriteHoursProps> = ({ times, year }) => 
                 <Lightbulb className="w-3.5 h-3.5" />
                 <span>Quiet-slot opportunity</span>
               </h4>
-              <p className="text-xs text-[#6F5A66] leading-relaxed">
+              <p className="text-xs text-[#435E7E] leading-relaxed">
                 Least chosen hour in the 06:00–18:00 range:{' '}
                 <strong className="text-emerald-600 font-mono">
                   {stats.quiet.map(b => formatHourLabel(b.hour)).join(', ')}

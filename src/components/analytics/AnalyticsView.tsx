@@ -248,15 +248,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* 1. Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#C23F69]" />
-            <h2 className="text-base font-bold text-[#2B1F27]">
+            <BarChart3 className="w-5 h-5 text-[#1458BA]" />
+            <h2 className="text-base font-bold text-[#0E2440]">
               Business Analytics &amp; Production Performance
             </h2>
           </div>
-          <p className="text-xs text-[#6F5A66]">
+          <p className="text-xs text-[#435E7E]">
             Studio satisfaction summary, photographer leaderboard, package trends &amp; campus distribution.
           </p>
         </div>
@@ -264,7 +264,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <button
           onClick={handleGenerateAiInsights}
           disabled={isGeneratingAi}
-          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] to-[#EE89A8] hover:from-[#EE89A8] hover:to-[#D9577F] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0"
+          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] hover:from-[#4BA3F7] hover:to-[#1C73E8] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0"
         >
           {isGeneratingAi ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
@@ -285,19 +285,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* AI Insights Card if generated */}
       {aiInsightReport && (
-        <div className="p-6 bg-gradient-to-br from-[#FFFFFF] to-[#FCEEF3] border border-[#D9577F]/40 rounded-2xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="p-6 bg-gradient-to-br from-[#FFFFFF] to-[#EAF4FF] border border-[#1C73E8]/40 rounded-2xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#C23F69]" />
-              <h3 className="text-sm font-bold text-[#2B1F27] uppercase tracking-wide">
+              <Sparkles className="w-4 h-4 text-[#1458BA]" />
+              <h3 className="text-sm font-bold text-[#0E2440] uppercase tracking-wide">
                 Analogi Operational AI Insights
               </h3>
             </div>
-            <span className="text-[11px] font-mono text-[#C23F69]">
+            <span className="text-[11px] font-mono text-[#1458BA]">
               {aiModelLabel} · Period Data {selectedYear}
             </span>
           </div>
-          <div className="text-xs text-[#6F5A66] leading-relaxed space-y-2 whitespace-pre-line border-t border-[#F1DDE5] pt-3">
+          <div className="text-xs text-[#435E7E] leading-relaxed space-y-2 whitespace-pre-line border-t border-[#CFE3FA] pt-3">
             {aiInsightReport}
           </div>
         </div>
@@ -305,44 +305,44 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* 2. Business Analytics KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#9C8792] uppercase font-semibold">Total Bookings</span>
-          <div className="text-2xl font-extrabold text-[#2B1F27] font-tabular"><CountUp value={yearClients.length} /></div>
-          <span className="text-[10px] text-[#C23F69]">Year {selectedYear}</span>
+        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#6C86A6] uppercase font-semibold">Total Bookings</span>
+          <div className="text-2xl font-extrabold text-[#0E2440] font-tabular"><CountUp value={yearClients.length} /></div>
+          <span className="text-[10px] text-[#1458BA]">Year {selectedYear}</span>
         </div>
 
-        <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#9C8792] uppercase font-semibold">Total Revenue</span>
+        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#6C86A6] uppercase font-semibold">Total Revenue</span>
           <div className="text-lg sm:text-xl font-extrabold text-emerald-600 font-tabular whitespace-nowrap">
             <CountUp value={totalRevenue} format="rupiah" />
           </div>
-          <span className="text-[10px] text-[#9C8792]">Gross booking value</span>
+          <span className="text-[10px] text-[#6C86A6]">Gross booking value</span>
         </div>
 
-        <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#9C8792] uppercase font-semibold">Average Order Value</span>
-          <div className="text-lg sm:text-xl font-extrabold text-[#A8335A] font-tabular whitespace-nowrap">
+        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#6C86A6] uppercase font-semibold">Average Order Value</span>
+          <div className="text-lg sm:text-xl font-extrabold text-[#1458BA] font-tabular whitespace-nowrap">
             <CountUp value={avgOrderValue} format="rupiah" />
           </div>
-          <span className="text-[10px] text-[#9C8792]">Average per client</span>
+          <span className="text-[10px] text-[#6C86A6]">Average per client</span>
         </div>
 
-        <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-          <span className="text-[11px] text-[#9C8792] uppercase font-semibold">Completed Bookings</span>
-          <div className="text-2xl font-extrabold text-[#2B1F27] font-tabular"><CountUp value={completedCount} /></div>
+        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+          <span className="text-[11px] text-[#6C86A6] uppercase font-semibold">Completed Bookings</span>
+          <div className="text-2xl font-extrabold text-[#0E2440] font-tabular"><CountUp value={completedCount} /></div>
           <span className="text-[10px] text-emerald-600 font-medium">Final access / completed</span>
         </div>
 
-        <div className="col-span-2 lg:col-span-1 p-4 bg-gradient-to-br from-[#FFFFFF] to-[#FCEEF3] border border-[#D9577F]/40 rounded-xl space-y-1">
-          <span className="text-[11px] text-[#A8335A] uppercase font-semibold flex items-center gap-1">
-            <Star className="w-3.5 h-3.5 fill-[#D9577F] text-[#C23F69]" />
+        <div className="col-span-2 lg:col-span-1 p-4 bg-gradient-to-br from-[#FFFFFF] to-[#EAF4FF] border border-[#1C73E8]/40 rounded-xl space-y-1">
+          <span className="text-[11px] text-[#1458BA] uppercase font-semibold flex items-center gap-1">
+            <Star className="w-3.5 h-3.5 fill-[#1C73E8] text-[#1458BA]" />
             <span>Rating Overall Vendor</span>
           </span>
-          <div className="text-2xl font-extrabold text-[#C23F69] font-tabular flex items-baseline gap-1.5">
+          <div className="text-2xl font-extrabold text-[#1458BA] font-tabular flex items-baseline gap-1.5">
             <span>{ratedClients.length > 0 ? <CountUp value={overallVendorAvg} format="decimal" decimals={1} /> : '—'}</span>
-            <span className="text-xs font-mono text-[#6F5A66]">/ 5.0</span>
+            <span className="text-xs font-mono text-[#435E7E]">/ 5.0</span>
           </div>
-          <span className="text-[10px] text-[#6F5A66]">
+          <span className="text-[10px] text-[#435E7E]">
             {ratedClients.length > 0
               ? `From ${ratedClients.length} client ratings (optional)`
               : 'Waiting for optional client ratings'}
@@ -356,17 +356,17 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* 3. PAPAN PERINGKAT FG (RATING TERTINGGI) & REKAP RATING VENDOR */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Papan Peringkat FG */}
-        <div className="lg:col-span-2 p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F1DDE5]">
+        <div className="lg:col-span-2 p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#CFE3FA]">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#D9577F]/15 border border-[#D9577F]/35 flex items-center justify-center text-[#C23F69]">
+              <div className="w-8 h-8 rounded-lg bg-[#1C73E8]/15 border border-[#1C73E8]/35 flex items-center justify-center text-[#1458BA]">
                 <Trophy className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide">
+                <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide">
                   Photographer Leaderboard (Highest Rated)
                 </h3>
-                <p className="text-[11px] text-[#6F5A66]">
+                <p className="text-[11px] text-[#435E7E]">
                   Ranked by average client star rating (Stage 7) &amp; total clients handled by each photographer.
                 </p>
               </div>
@@ -379,14 +379,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {fgLeaderboard.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#9C8792]">
+            <div className="py-10 text-center text-xs text-[#6C86A6]">
               No photographer has been assigned to clients in {selectedYear}.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-[#FFF7FA] border-b border-[#F1DDE5] text-[#9C8792] uppercase tracking-wider text-[10px]">
+                  <tr className="bg-[#F4F9FF] border-b border-[#CFE3FA] text-[#6C86A6] uppercase tracking-wider text-[10px]">
                     <th className="py-2.5 px-3">Rank</th>
                     <th className="py-2.5 px-3">Photographer Name</th>
                     <th className="py-2.5 px-3">Average Rating</th>
@@ -394,20 +394,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <th className="py-2.5 px-3 text-right">Gallery Uploads</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1DDE5]/50">
+                <tbody className="divide-y divide-[#CFE3FA]/50">
                   {fgLeaderboard.map((fg, idx) => {
                     const rank = idx + 1;
                     const rankBadgeClass =
                       rank === 1
-                        ? 'bg-[#D9577F]/20 text-[#A8335A] border-[#D9577F]/60'
+                        ? 'bg-[#1C73E8]/20 text-[#1458BA] border-[#1C73E8]/60'
                         : rank === 2
-                        ? 'bg-[#FCEEF3] text-[#6F5A66] border-[#F1DDE5]'
+                        ? 'bg-[#EAF4FF] text-[#435E7E] border-[#CFE3FA]'
                         : rank === 3
                         ? 'bg-amber-100 text-amber-600 border-amber-300'
-                        : 'bg-[#FFF7FA] text-[#6F5A66] border-[#F1DDE5]';
+                        : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA]';
 
                     return (
-                      <tr key={fg.name} className="hover:bg-[#FCEEF3]/60 transition-colors">
+                      <tr key={fg.name} className="hover:bg-[#EAF4FF]/60 transition-colors">
                         <td className="py-3 px-3">
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono font-bold text-[11px] border ${rankBadgeClass}`}
@@ -417,7 +417,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-[#2B1F27] block">{fg.name}</span>
+                          <span className="font-bold text-[#0E2440] block">{fg.name}</span>
                         </td>
                         <td className="py-3 px-3">
                           {fg.ratedCount > 0 ? (
@@ -428,28 +428,28 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                                     key={s}
                                     className={`w-3.5 h-3.5 ${
                                       s <= Math.round(fg.avgRating)
-                                        ? 'fill-[#D9577F] text-[#C23F69]'
+                                        ? 'fill-[#1C73E8] text-[#1458BA]'
                                         : 'text-[#C7B1BB]'
                                     }`}
                                   />
                                 ))}
                               </div>
-                              <span className="font-mono font-bold text-[#C23F69]">
+                              <span className="font-mono font-bold text-[#1458BA]">
                                 {fg.avgRating.toFixed(1)}
                               </span>
-                              <span className="text-[10px] text-[#9C8792]">
+                              <span className="text-[10px] text-[#6C86A6]">
                                 ({fg.ratedCount} reviews)
                               </span>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-[#9C8792] italic">
+                            <span className="text-[11px] text-[#6C86A6] italic">
                               No client ratings yet
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFF7FA] border border-[#F1DDE5] font-mono font-bold text-[#2B1F27]">
-                            <Users className="w-3 h-3 text-[#C23F69]" />
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F9FF] border border-[#CFE3FA] font-mono font-bold text-[#0E2440]">
+                            <Users className="w-3 h-3 text-[#1458BA]" />
                             <span>{fg.sessions} Client</span>
                           </span>
                         </td>
@@ -466,20 +466,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Rekapan Rating Overall Vendor + Ulasan Terbaru */}
-        <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#F1DDE5]">
-            <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide flex items-center gap-2">
-              <Star className="w-4 h-4 text-[#C23F69] fill-[#D9577F]" />
+        <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
+            <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide flex items-center gap-2">
+              <Star className="w-4 h-4 text-[#1458BA] fill-[#1C73E8]" />
               <span>Studio Star Ratings</span>
             </h3>
-            <span className="text-[11px] font-mono text-[#6F5A66]">
+            <span className="text-[11px] font-mono text-[#435E7E]">
               {ratedClients.length} Review
             </span>
           </div>
 
-          <div className="p-4 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl flex items-center justify-between gap-4">
+          <div className="p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl flex items-center justify-between gap-4">
             <div>
-              <div className="text-3xl font-extrabold text-[#C23F69] font-mono leading-none">
+              <div className="text-3xl font-extrabold text-[#1458BA] font-mono leading-none">
                 {ratedClients.length > 0 ? overallVendorAvg.toFixed(1) : '0.0'}
               </div>
               <div className="flex items-center gap-0.5 mt-1.5">
@@ -488,13 +488,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     key={s}
                     className={`w-3.5 h-3.5 ${
                       s <= Math.round(overallVendorAvg)
-                        ? 'fill-[#D9577F] text-[#C23F69]'
+                        ? 'fill-[#1C73E8] text-[#1458BA]'
                         : 'text-[#C7B1BB]'
                     }`}
                   />
                 ))}
               </div>
-              <span className="text-[10px] text-[#9C8792] block mt-1">
+              <span className="text-[10px] text-[#6C86A6] block mt-1">
                 Analogi Pict average score ({selectedYear})
               </span>
             </div>
@@ -505,14 +505,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 const pct = ratedClients.length > 0 ? Math.round((count / ratedClients.length) * 100) : 0;
                 return (
                   <div key={starVal} className="flex items-center gap-2">
-                    <span className="font-mono text-[#6F5A66] w-6 shrink-0">{starVal}★</span>
-                    <div className="flex-1 h-1.5 bg-[#FCEEF3] rounded-full overflow-hidden">
+                    <span className="font-mono text-[#435E7E] w-6 shrink-0">{starVal}★</span>
+                    <div className="flex-1 h-1.5 bg-[#EAF4FF] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#D9577F] rounded-full transition-all"
+                        className="h-full bg-[#1C73E8] rounded-full transition-all"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="font-mono text-[#9C8792] w-5 text-right">{count}</span>
+                    <span className="font-mono text-[#6C86A6] w-5 text-right">{count}</span>
                   </div>
                 );
               })}
@@ -521,12 +521,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
           {/* Ulasan Klien Terbaru */}
           <div className="space-y-2">
-            <span className="text-[11px] font-semibold text-[#6F5A66] uppercase tracking-wider flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-[#C23F69]" />
+            <span className="text-[11px] font-semibold text-[#435E7E] uppercase tracking-wider flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#1458BA]" />
               <span>Latest Reviews</span>
             </span>
             {ratedClients.length === 0 ? (
-              <p className="text-[11px] text-[#9C8792] p-3 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl">
+              <p className="text-[11px] text-[#6C86A6] p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl">
                 No star ratings have been submitted by clients in Stage 07 yet. Ratings are optional and automatically count toward the studio and the assigned photographer.
               </p>
             ) : (
@@ -534,24 +534,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 {ratedClients.slice(0, 5).map(rc => (
                   <div
                     key={rc.id}
-                    className="p-3 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-1 text-xs"
+                    className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#2B1F27] truncate">{rc.client_name}</span>
-                      <span className="font-mono text-[11px] font-bold text-[#C23F69] shrink-0">
+                      <span className="font-bold text-[#0E2440] truncate">{rc.client_name}</span>
+                      <span className="font-mono text-[11px] font-bold text-[#1458BA] shrink-0">
                         {rc.feedback_rating}★
                       </span>
                     </div>
-                    <div className="text-[10px] text-[#6F5A66]">
+                    <div className="text-[10px] text-[#435E7E]">
                       FG:{' '}
-                      <span className="text-[#A8335A] font-medium">
+                      <span className="text-[#1458BA] font-medium">
                         {rc.photographer?.trim() && rc.photographer !== 'Unassigned'
                           ? rc.photographer
                           : 'Not Set'}
                       </span>
                     </div>
                     {rc.feedback_comment && (
-                      <p className="text-[11px] text-[#6F5A66] italic">"{rc.feedback_comment}"</p>
+                      <p className="text-[11px] text-[#435E7E] italic">"{rc.feedback_comment}"</p>
                     )}
                   </div>
                 ))}
@@ -564,12 +564,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* 4. Breakdown: Popular Packages & Popular Campuses */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Popular Packages */}
-        <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#F1DDE5]">
-            <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide">
+        <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
+            <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide">
               Most Popular Packages
             </h3>
-            <span className="text-[11px] text-[#9C8792]">Year {selectedYear}</span>
+            <span className="text-[11px] text-[#6C86A6]">Year {selectedYear}</span>
           </div>
 
           <div className="space-y-3">
@@ -577,15 +577,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               const pct = Math.round((count / Math.max(1, yearClients.length)) * 100);
               return (
                 <div key={pkgName} className="space-y-1 text-xs">
-                  <div className="flex justify-between text-[#2B1F27]">
+                  <div className="flex justify-between text-[#0E2440]">
                     <span className="font-medium">{pkgName}</span>
-                    <span className="font-mono text-[#C23F69] font-semibold">
+                    <span className="font-mono text-[#1458BA] font-semibold">
                       {count} Clients ({pct}%)
                     </span>
                   </div>
-                  <div className="w-full h-1.5 bg-[#FFF7FA] rounded-full overflow-hidden">
+                  <div className="w-full h-1.5 bg-[#F4F9FF] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#D9577F] to-[#EE89A8] rounded-full"
+                      className="h-full bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] rounded-full"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -596,12 +596,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Popular Campuses */}
-        <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#F1DDE5]">
-            <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide">
+        <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
+            <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide">
               Top Campuses
             </h3>
-            <span className="text-[11px] text-[#9C8792]">Regional Distribution</span>
+            <span className="text-[11px] text-[#6C86A6]">Regional Distribution</span>
           </div>
 
           <div className="space-y-3">
@@ -609,11 +609,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               const pct = Math.round((count / Math.max(1, yearClients.length)) * 100);
               return (
                 <div key={campusName} className="space-y-1 text-xs">
-                  <div className="flex justify-between text-[#2B1F27]">
+                  <div className="flex justify-between text-[#0E2440]">
                     <span className="font-medium">{campusName}</span>
                     <span className="font-mono text-emerald-600 font-semibold">{count} Sessions</span>
                   </div>
-                  <div className="w-full h-1.5 bg-[#FFF7FA] rounded-full overflow-hidden">
+                  <div className="w-full h-1.5 bg-[#F4F9FF] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-emerald-500 rounded-full"
                       style={{ width: `${pct}%` }}
@@ -628,35 +628,35 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* 5. Ringkasan Kartu Performa Tim Fotografer */}
       {fgLeaderboard.length > 0 && (
-        <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#F1DDE5]">
+        <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
             <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#C23F69]" />
-              <h3 className="text-xs font-bold text-[#2B1F27] uppercase tracking-wide">
+              <Camera className="w-4 h-4 text-[#1458BA]" />
+              <h3 className="text-xs font-bold text-[#0E2440] uppercase tracking-wide">
                 Photographer Team Workload Summary
               </h3>
             </div>
-            <span className="text-[11px] text-[#9C8792]">Internal Admin Monitoring</span>
+            <span className="text-[11px] text-[#6C86A6]">Internal Admin Monitoring</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {fgLeaderboard.map(fg => (
               <div
                 key={fg.name}
-                className="p-4 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl space-y-2"
+                className="p-4 bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#2B1F27]">{fg.name}</span>
-                  <Award className="w-3.5 h-3.5 text-[#C23F69]" />
+                  <span className="font-bold text-xs text-[#0E2440]">{fg.name}</span>
+                  <Award className="w-3.5 h-3.5 text-[#1458BA]" />
                 </div>
-                <div className="text-xs text-[#6F5A66] space-y-1">
+                <div className="text-xs text-[#435E7E] space-y-1">
                   <div className="flex justify-between">
                     <span>Clients Handled:</span>
-                    <span className="font-mono text-[#2B1F27] font-bold">{fg.sessions} Client</span>
+                    <span className="font-mono text-[#0E2440] font-bold">{fg.sessions} Client</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Average Rating:</span>
-                    <span className="font-mono text-[#C23F69] font-bold">
+                    <span className="font-mono text-[#1458BA] font-bold">
                       {fg.ratedCount > 0 ? `${fg.avgRating.toFixed(1)} / 5.0` : 'None yet'}
                     </span>
                   </div>

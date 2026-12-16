@@ -421,12 +421,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   };
 
   return (
-    <div className="min-h-screen booking-bg text-[#2B1F27] font-['DM_Sans'] antialiased">
+    <div className="min-h-screen booking-bg text-[#0E2440] font-['DM_Sans'] antialiased">
       {/* Top Bar */}
       <header
         className={
           submittedRequests.length > 0
-            ? 'sticky top-0 z-20 bg-[#FFF9FB]/85 backdrop-blur-md border-b border-[#F1DDE5]'
+            ? 'sticky top-0 z-20 bg-[#F4F9FF]/85 backdrop-blur-md border-b border-[#CFE3FA]'
             : 'absolute top-0 inset-x-0 z-30'
         }
       >
@@ -434,10 +434,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#2B1F27] font-display truncate">
+              <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E2440] font-display truncate">
                 Analogi Pict
               </h1>
-              <p className="text-[11px] text-[#6F5A66] truncate">
+              <p className="text-[11px] text-[#435E7E] truncate">
                 Reservation Form
               </p>
             </div>
@@ -447,15 +447,15 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             <button
               type="button"
               onClick={onOpenClientPortal}
-              className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#A8335A] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#1458BA] flex items-center gap-1.5 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#C23F69]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#1458BA]" />
               <span>Client Portal</span>
             </button>
             <button
               type="button"
               onClick={onExitBooking}
-              className="px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-medium text-[#6F5A66] hover:text-[#2B1F27] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-medium text-[#435E7E] hover:text-[#0E2440] flex items-center gap-1.5 whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Back</span>
@@ -469,36 +469,36 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           <div className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 pt-28 sm:pt-32 pb-10 grid md:grid-cols-[1.1fr_1fr] gap-10 items-center">
             <div>
               <div className="hero-rise flex items-center gap-3" style={{ animationDelay: '0.1s' }}>
-                <span className="h-px w-10 bg-[#D9577F]" />
-                <span className="text-[11px] sm:text-xs font-bold tracking-[0.32em] uppercase text-[#C23F69]">
+                <span className="h-px w-10 bg-[#1C73E8]" />
+                <span className="text-[11px] sm:text-xs font-bold tracking-[0.32em] uppercase text-[#1458BA]">
                   Reservation
                 </span>
               </div>
               <h2
-                className="hero-rise mt-5 font-display font-extrabold leading-[1.02] tracking-[-0.035em] text-[#1F1720] text-[clamp(2.3rem,5vw,3.9rem)]"
+                className="hero-rise mt-5 font-display font-extrabold leading-[1.02] tracking-[-0.035em] text-[#0E2440] text-[clamp(2.3rem,5vw,3.9rem)]"
                 style={{ animationDelay: '0.22s' }}
               >
                 Your big day,
               </h2>
               <p
-                className="hero-rise font-['Playfair_Display'] italic font-medium leading-[1.05] text-[clamp(2.3rem,5vw,3.9rem)] bg-gradient-to-r from-[#D9577F] via-[#E86F96] to-[#B98AE8] bg-clip-text text-transparent pb-2"
+                className="hero-rise font-['Playfair_Display'] italic font-medium leading-[1.05] text-[clamp(2.3rem,5vw,3.9rem)] bg-gradient-to-r from-[#1C73E8] via-[#3898EC] to-[#60A5FA] bg-clip-text text-transparent pb-2"
                 style={{ animationDelay: '0.34s' }}
               >
                 beautifully framed.
               </p>
-              <p className="hero-rise mt-4 max-w-md text-[15px] leading-relaxed text-[#5E4B56]" style={{ animationDelay: '0.46s' }}>
+              <p className="hero-rise mt-4 max-w-md text-[15px] leading-relaxed text-[#435E7E]" style={{ animationDelay: '0.46s' }}>
                 You've dreamed of this day for years. We turn it into portraits that feel real, warm, cinematic, and yours to keep forever.
               </p>
               <div className="hero-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-3" style={{ animationDelay: '0.6s' }}>
                 <a
                   href="#wizard-top"
-                  className="group inline-flex items-center gap-3 px-6 py-3.5 rounded-full bg-gradient-to-r from-[#E2628B] to-[#EE89A8] text-white text-xs font-extrabold uppercase tracking-[0.2em] shadow-[0_14px_30px_-14px_rgba(217,87,127,0.95)] transition-all hover:brightness-105"
+                  className="group inline-flex items-center gap-3 px-6 py-3.5 rounded-full bg-gradient-to-r from-[#E2628B] to-[#4BA3F7] text-white text-xs font-extrabold uppercase tracking-[0.2em] shadow-[0_14px_30px_-14px_rgba(217,87,127,0.95)] transition-all hover:brightness-105"
                 >
                   Start Reservation
                   <span className="transition-transform group-hover:translate-y-0.5">↓</span>
                 </a>
-                <p className="text-xs text-[#6F5A66]">
-                  <span className="font-bold text-[#2B1F27]">Rp 100.000 deposit</span> locks in your date
+                <p className="text-xs text-[#435E7E]">
+                  <span className="font-bold text-[#0E2440]">Rp 100.000 deposit</span> locks in your date
                 </p>
               </div>
             </div>
@@ -519,18 +519,18 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
         {submittedRequests.length > 0 ? (
-          <div className="max-w-xl mx-auto p-6 sm:p-8 bg-[#FFFFFF] border border-[#D9577F]/40 rounded-2xl shadow-2xl space-y-6 text-center">
+          <div className="max-w-xl mx-auto p-6 sm:p-8 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 rounded-2xl shadow-2xl space-y-6 text-center">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <div className="space-y-2">
-              <span className="text-[11px] font-mono uppercase tracking-widest text-[#C23F69]">
+              <span className="text-[11px] font-mono uppercase tracking-widest text-[#1458BA]">
                 Reservation Received
               </span>
-              <h2 className="text-xl font-bold text-[#2B1F27]">
+              <h2 className="text-xl font-bold text-[#0E2440]">
                 Thank you, {submittedRequests[0].client_name}!
               </h2>
-              <p className="text-xs text-[#6F5A66] leading-relaxed">
+              <p className="text-xs text-[#435E7E] leading-relaxed">
                 {submittedRequests.length > 1
                   ? `${submittedRequests.length} session(s) have entered the official Analogi Pict admin queue. `
                   : 'Your reservation has entered the official Analogi Pict admin queue. '}
@@ -540,51 +540,51 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
             <div className="space-y-3 text-left">
               {submittedRequests.map((r, i) => (
-                <div key={r.id} className="p-4 bg-[#FFF9FB] border border-[#F1DDE5] rounded-xl space-y-2 text-xs">
+                <div key={r.id} className="p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2 text-xs">
                   {submittedRequests.length > 1 && (
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#D9577F]/15 border border-[#D9577F]/40 text-[10px] font-mono font-bold text-[#A8335A]">
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[10px] font-mono font-bold text-[#1458BA]">
                       SESSION {i + 1} OF {submittedRequests.length}
                     </span>
                   )}
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6F5A66]">Area & Campus</span>
-                    <span className="font-semibold text-[#2B1F27] text-right">
+                    <span className="text-[#435E7E]">Area & Campus</span>
+                    <span className="font-semibold text-[#0E2440] text-right">
                       {r.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {r.campus}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6F5A66]">Selected Package</span>
-                    <span className="font-semibold text-[#A8335A] text-right">{r.package_name}</span>
+                    <span className="text-[#435E7E]">Selected Package</span>
+                    <span className="font-semibold text-[#1458BA] text-right">{r.package_name}</span>
                   </div>
                   {r.selected_addons && r.selected_addons.length > 0 && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#6F5A66]">Add-On</span>
-                      <span className="text-[#2B1F27] text-right">{r.selected_addons.join(', ')}</span>
+                      <span className="text-[#435E7E]">Add-On</span>
+                      <span className="text-[#0E2440] text-right">{r.selected_addons.join(', ')}</span>
                     </div>
                   )}
                   {r.photo_date && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#6F5A66]">Session Plan</span>
-                      <span className="font-mono text-[#2B1F27] text-right">
+                      <span className="text-[#435E7E]">Session Plan</span>
+                      <span className="font-mono text-[#0E2440] text-right">
                         {formatDateIndo(r.photo_date)} ({r.session_time || '-'})
                       </span>
                     </div>
                   )}
                   {r.photo_location && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#6F5A66]">Location</span>
-                      <span className="text-[#2B1F27] text-right">{r.photo_location}</span>
+                      <span className="text-[#435E7E]">Location</span>
+                      <span className="text-[#0E2440] text-right">{r.photo_location}</span>
                     </div>
                   )}
-                  <div className="flex justify-between gap-2 pt-1.5 border-t border-[#F1DDE5]">
-                    <span className="text-[#6F5A66]">Estimated</span>
-                    <span className="font-mono font-bold text-[#C23F69]">{formatRupiah(r.total_price)}</span>
+                  <div className="flex justify-between gap-2 pt-1.5 border-t border-[#CFE3FA]">
+                    <span className="text-[#435E7E]">Estimated</span>
+                    <span className="font-mono font-bold text-[#1458BA]">{formatRupiah(r.total_price)}</span>
                   </div>
                 </div>
               ))}
-              <div className="px-4 py-3 bg-[#FFF9FB] border border-[#D9577F]/30 rounded-xl flex justify-between items-center">
-                <span className="text-[#6F5A66] font-semibold text-xs">Estimated Total</span>
-                <span className="font-mono text-base font-bold text-[#C23F69]">
+              <div className="px-4 py-3 bg-[#F4F9FF] border border-[#1C73E8]/30 rounded-xl flex justify-between items-center">
+                <span className="text-[#435E7E] font-semibold text-xs">Estimated Total</span>
+                <span className="font-mono text-base font-bold text-[#1458BA]">
                   {formatRupiah(submittedRequests.reduce((sum, r) => sum + (r.total_price || 0), 0))}
                 </span>
               </div>
@@ -594,14 +594,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               <button
                 type="button"
                 onClick={handleResetNewBooking}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#2B1F27]"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440]"
               >
                 Make Another Reservation
               </button>
               <button
                 type="button"
                 onClick={onOpenClientPortal}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-xs font-bold text-[#FFFFFF]"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-xs font-bold text-[#FFFFFF]"
               >
                 Already Have an ID? Open Client Portal
               </button>
@@ -624,12 +624,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       >
                         <span
                           className={`block h-1 rounded-full transition-colors ${
-                            done || current ? 'bg-[#D9577F]' : 'bg-[#2B1F27]/15'
+                            done || current ? 'bg-[#1C73E8]' : 'bg-[#0E2440]/15'
                           } ${current ? '' : done ? 'opacity-60' : ''}`}
                         />
                         <span
                           className={`mt-2 block truncate text-[10px] sm:text-[11px] uppercase tracking-[0.2em] ${
-                            current ? 'text-[#2B1F27] font-bold' : 'text-[#6F5A66] group-hover:text-[#A8335A]'
+                            current ? 'text-[#0E2440] font-bold' : 'text-[#435E7E] group-hover:text-[#1458BA]'
                           }`}
                         >
                           {String(i + 1).padStart(2, '0')} {STEP_LABEL[id]}
@@ -639,7 +639,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   );
                 })}
               </ol>
-              <p className="text-[11px] text-[#6F5A66]">
+              <p className="text-[11px] text-[#435E7E]">
                 Step {safeStepIdx + 1} of {stepIds.length}
               </p>
             </div>
@@ -653,8 +653,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       key={d.key}
                       className={`flex items-center rounded-lg border text-xs transition-colors ${
                         isActive
-                          ? 'bg-[#D9577F]/15 border-[#D9577F] text-[#2B1F27]'
-                          : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 text-[#6F5A66] hover:text-[#2B1F27] hover:border-[#F1DDE5]/40'
+                          ? 'bg-[#1C73E8]/15 border-[#1C73E8] text-[#0E2440]'
+                          : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 text-[#435E7E] hover:text-[#0E2440] hover:border-[#CFE3FA]/40'
                       }`}
                     >
                       <button
@@ -675,7 +675,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           type="button"
                           aria-label={`Remove Session ${i + 1}`}
                           onClick={() => removeSession(i)}
-                          className="px-2.5 py-2 text-[#6F5A66] hover:text-rose-600"
+                          className="px-2.5 py-2 text-[#435E7E] hover:text-rose-600"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -687,16 +687,16 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   type="button"
                   onClick={addSession}
                   disabled={sessions.length >= MAX_SESSIONS}
-                  className="px-4 py-2 rounded-lg border border-dashed border-[#D9577F]/60 text-[#A8335A] hover:bg-[#D9577F]/10 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
+                  className="px-4 py-2 rounded-lg border border-dashed border-[#1C73E8]/60 text-[#1458BA] hover:bg-[#1C73E8]/10 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Session</span>
                 </button>
               </div>
-              <p className="text-[11px] text-[#6F5A66]">
+              <p className="text-[11px] text-[#435E7E]">
                 {multi ? (
                   <>
-                    Currently editing <strong className="text-[#A8335A]">Session {activeIdx + 1}</strong> of {sessions.length}. Each session has its own area, package, time, and location. Click a session tab to change it any time.
+                    Currently editing <strong className="text-[#1458BA]">Session {activeIdx + 1}</strong> of {sessions.length}. Each session has its own area, package, time, and location. Click a session tab to change it any time.
                   </>
                 ) : (
                   'Want more than one shoot, e.g. morning and afternoon? Add another session; each can have a different area, package, and time.'
@@ -707,14 +707,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             <div key={stepId} className="wizard-step">
             <div className="max-w-3xl mx-auto w-full space-y-12">
               {stepId === 'area' && (
-              <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+              <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div className="flex items-end justify-between gap-2">
                   <div id="sec-area" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('area')}</p>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Choose Area</h2>
-                  <p className="text-xs sm:text-sm text-[#6F5A66]">Where would you like to be captured? Prices depend on the area.</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('area')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Area</h2>
+                  <p className="text-xs sm:text-sm text-[#435E7E]">Where would you like to be captured? Prices depend on the area.</p>
                 </div>
-                  <span className="text-[11px] text-[#6F5A66] hidden sm:block">Prices depend on the area</span>
+                  <span className="text-[11px] text-[#435E7E] hidden sm:block">Prices depend on the area</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {(['malang', 'surabaya'] as Region[]).map(r => (
@@ -724,8 +724,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       onClick={() => setRegion(r)}
                       className={`p-5 rounded-lg border text-left transition-all ${
                         region === r
-                          ? 'bg-[#D9577F]/15 border-[#D9577F] text-[#2B1F27]'
-                          : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 text-[#6F5A66] hover:text-[#2B1F27] hover:border-[#F1DDE5]/40'
+                          ? 'bg-[#1C73E8]/15 border-[#1C73E8] text-[#0E2440]'
+                          : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 text-[#435E7E] hover:text-[#0E2440] hover:border-[#CFE3FA]/40'
                       }`}
                     >
                       <span className="block font-['Plus_Jakarta_Sans'] text-lg sm:text-2xl font-extrabold uppercase tracking-tight">
@@ -743,15 +743,15 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               )}
 
               {stepId === 'paket' && (
-              <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+              <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div id="sec-paket" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('paket')}</p>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Choose Package</h2>
-                  <p className="text-xs sm:text-sm text-[#6F5A66]">Choose the package that best fits your story.</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('paket')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Package</h2>
+                  <p className="text-xs sm:text-sm text-[#435E7E]">Choose the package that best fits your story.</p>
                 </div>
                 {isLoadingCatalog ? (
-                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#6F5A66]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#C23F69]" />
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#435E7E]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#1458BA]" />
                     <span>Loading active packages...</span>
                   </div>
                 ) : (
@@ -765,20 +765,20 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           onClick={() => setSelectedPackageId(pkg.id)}
                           className={`p-5 rounded-lg border text-left transition-all flex flex-col justify-between gap-3 ${
                             active
-                              ? 'bg-[#D9577F]/15 border-[#D9577F] shadow-lg'
-                              : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 hover:border-[#F1DDE5]/40'
+                              ? 'bg-[#1C73E8]/15 border-[#1C73E8] shadow-lg'
+                              : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 hover:border-[#CFE3FA]/40'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-sm font-extrabold uppercase tracking-wide text-[#2B1F27]">{pkg.name}</span>
-                            <span className="text-sm font-mono font-bold text-[#C23F69] shrink-0">
+                            <span className="text-sm font-extrabold uppercase tracking-wide text-[#0E2440]">{pkg.name}</span>
+                            <span className="text-sm font-mono font-bold text-[#1458BA] shrink-0">
                               {formatRupiah(pkg.price)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#6F5A66] leading-relaxed">
+                          <p className="text-[11px] text-[#435E7E] leading-relaxed">
                             {pkg.description}
                           </p>
-                          <span className="text-[10px] font-mono text-[#A8335A]">
+                          <span className="text-[10px] font-mono text-[#1458BA]">
                             Edit Quota: {pkg.edit_quota} Photos
                           </span>
                         </button>
@@ -790,11 +790,11 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               )}
 
               {stepId === 'addon' && addons.length > 0 && (
-                <section className="pt-5 border-t border-[#F1DDE5]/15 space-y-5">
+                <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                   <div id="sec-addon" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('addon')}</p>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Add-On</h2>
-                  <p className="text-xs sm:text-sm text-[#6F5A66]">Optional extras for a more complete result.</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('addon')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Add-On</h2>
+                  <p className="text-xs sm:text-sm text-[#435E7E]">Optional extras for a more complete result.</p>
                 </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {addons.map(addon => {
@@ -806,14 +806,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           onClick={() => toggleAddon(addon.name)}
                           className={`p-4 rounded-lg border text-left flex items-start gap-2.5 transition-all ${
                             checked
-                              ? 'bg-[#D9577F]/15 border-[#D9577F]'
-                              : 'bg-[#FFF9FB]/50 border-[#F1DDE5]/15 hover:border-[#F1DDE5]/40'
+                              ? 'bg-[#1C73E8]/15 border-[#1C73E8]'
+                              : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 hover:border-[#CFE3FA]/40'
                           }`}
                         >
                           <div
                             className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center border shrink-0 ${
                               checked
-                                ? 'bg-[#D9577F] border-[#D9577F] text-[#FFFFFF]'
+                                ? 'bg-[#1C73E8] border-[#1C73E8] text-[#FFFFFF]'
                                 : 'border-[#4B5263]'
                             }`}
                           >
@@ -821,14 +821,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#2B1F27] truncate">
+                              <span className="text-xs font-semibold text-[#0E2440] truncate">
                                 {addon.name}
                               </span>
-                              <span className="text-[11px] font-mono text-[#C23F69] shrink-0">
+                              <span className="text-[11px] font-mono text-[#1458BA] shrink-0">
                                 +{formatRupiah(addon.price)}
                               </span>
                             </div>
-                            <p className="text-[10px] text-[#6F5A66] mt-0.5 line-clamp-2">
+                            <p className="text-[10px] text-[#435E7E] mt-0.5 line-clamp-2">
                               {addon.description}
                             </p>
                           </div>
@@ -842,11 +842,11 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
             {stepId === 'data' && (
             <div className="max-w-2xl mx-auto w-full space-y-5">
-              <section className="p-6 bg-[#FFF9FB]/75 backdrop-blur-md border border-[#F1DDE5]/10 rounded-2xl shadow-2xl space-y-5">
+              <section className="p-6 bg-[#F4F9FF]/75 backdrop-blur-md border border-[#CFE3FA]/10 rounded-2xl shadow-2xl space-y-5">
                 <div id="sec-data" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#C23F69]">Step {stepNo('data')}</p>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#2B1F27]">Details & Schedule</h2>
-                  <p className="text-xs sm:text-sm text-[#6F5A66]">Last step. Fill in your details and schedule, then submit.</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('data')}</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Details & Schedule</h2>
+                  <p className="text-xs sm:text-sm text-[#435E7E]">Last step. Fill in your details and schedule, then submit.</p>
                 </div>
 
                 {errorMsg && (
@@ -861,8 +861,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
                 <div className="space-y-3 text-xs">
                   <div className="space-y-1">
-                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-[#1458BA]" />
                       <span>Graduate's Full Name *</span>
                     </label>
                     <input
@@ -871,14 +871,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={clientName}
                       onChange={e => setClientName(e.target.value)}
                       placeholder="e.g. Alya Putri Rahmadani"
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                        <Phone className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-[#1458BA]" />
                         <span>WhatsApp Number *</span>
                       </label>
                       <input
@@ -887,24 +887,24 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         value={phone}
                         onChange={e => setPhone(e.target.value)}
                         placeholder="0812xxxxxxxx"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] block">Instagram</label>
+                      <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">Instagram</label>
                       <input
                         type="text"
                         value={instagram}
                         onChange={e => setInstagram(e.target.value)}
                         placeholder="@username"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                      <GraduationCap className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <GraduationCap className="w-3.5 h-3.5 text-[#1458BA]" />
                       <span>Campus Name *</span>
                     </label>
                     <input
@@ -913,26 +913,26 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={campus}
                       onChange={e => setCampus(e.target.value)}
                       placeholder="e.g. Universitas Brawijaya"
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#1458BA]" />
                         <span>Photo Date</span>
                       </label>
                       <input
                         type="date"
                         value={photoDate}
                         onChange={e => setPhotoDate(e.target.value)}
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#1458BA]" />
                         <span>Session Time</span>
                       </label>
                       <input
@@ -940,14 +940,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         value={sessionTime}
                         onChange={e => setSessionTime(e.target.value)}
                         placeholder="08:30 - 10:00"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#1458BA]" />
                       <span>Location / Photo Spot</span>
                     </label>
                     <input
@@ -955,50 +955,50 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={photoLocation}
                       onChange={e => setPhotoLocation(e.target.value)}
                       placeholder="Rectorate Building, Campus Garden, etc."
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[#A8335A] font-semibold uppercase tracking-wider text-[10px] block">Concept Notes</label>
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">Concept Notes</label>
                     <textarea
                       rows={2}
                       value={notes}
                       onChange={e => setNotes(e.target.value)}
                       placeholder="Pose requests, photos with parents, etc."
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#F1DDE5]/25 rounded-none text-[#2B1F27] focus:outline-none focus:border-[#D9577F] resize-none"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8] resize-none"
                     />
                   </div>
                 </div>
 
-                <div className="p-4 bg-[#FFF9FB]/60 border border-[#F1DDE5]/10 rounded-lg space-y-1.5 text-xs">
+                <div className="p-4 bg-[#F4F9FF]/60 border border-[#CFE3FA]/10 rounded-lg space-y-1.5 text-xs">
                   {sessions.map((d, i) => (
                     <div key={d.key} className="flex justify-between gap-2">
-                      <span className="text-[#6F5A66]">
+                      <span className="text-[#435E7E]">
                         {multi ? `Session ${i + 1} · ` : 'Package · '}
                         {packageOf(d)?.name || '-'}
                         {d.addons.length > 0 ? ` + ${d.addons.length} add-on` : ''}
                       </span>
-                      <span className="font-mono text-[#2B1F27] shrink-0">{formatRupiah(priceOf(d))}</span>
+                      <span className="font-mono text-[#0E2440] shrink-0">{formatRupiah(priceOf(d))}</span>
                     </div>
                   ))}
-                  <div className="pt-2 border-t border-[#F1DDE5] flex justify-between items-center">
-                    <span className="font-bold text-[#A8335A]">Estimated Total</span>
-                    <span className="font-mono text-base font-bold text-[#C23F69]">
+                  <div className="pt-2 border-t border-[#CFE3FA] flex justify-between items-center">
+                    <span className="font-bold text-[#1458BA]">Estimated Total</span>
+                    <span className="font-mono text-base font-bold text-[#1458BA]">
                       {formatRupiah(totalPrice)}
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#6F5A66] pt-1">
+                  <p className="text-[10px] text-[#435E7E] pt-1">
                     The Rp 100.000 schedule-locking deposit is paid after admin confirmation.
                     {multi ? ' The admin will confirm the deposit for each session via WhatsApp.' : ''}
                   </p>
-                  <div className="mt-2 p-3 rounded-lg bg-[#FFFFFF] border border-[#D9577F]/30 space-y-1">
-                    <p className="text-[10px] uppercase tracking-wider text-[#6F5A66] font-semibold">
+                  <div className="mt-2 p-3 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/30 space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider text-[#435E7E] font-semibold">
                       Deposit Payment Account
                     </p>
-                    <p className="text-xs font-bold text-[#A8335A]">{BRAND.bank.name}</p>
+                    <p className="text-xs font-bold text-[#1458BA]">{BRAND.bank.name}</p>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold text-[#2B1F27] tracking-wide">
+                      <span className="font-mono text-sm font-bold text-[#0E2440] tracking-wide">
                         {BRAND.bank.accountNumber}
                       </span>
                       <button
@@ -1006,12 +1006,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         onClick={() => {
                           void navigator.clipboard?.writeText(BRAND.bank.accountNumber).catch(() => {});
                         }}
-                        className="px-2 py-1 text-[10px] font-semibold rounded-md border border-[#D9577F]/40 text-[#C23F69] hover:bg-[#D9577F]/10"
+                        className="px-2 py-1 text-[10px] font-semibold rounded-md border border-[#1C73E8]/40 text-[#1458BA] hover:bg-[#1C73E8]/10"
                       >
                         Copy
                       </button>
                     </div>
-                    <p className="text-[11px] text-[#6F5A66]">a/n {BRAND.bank.accountHolder}</p>
+                    <p className="text-[11px] text-[#435E7E]">a/n {BRAND.bank.accountHolder}</p>
                   </div>
                 </div>
 
@@ -1020,20 +1020,20 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             )}
             </div>
 
-            <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#F1DDE5]/10 bg-[#FFF9FB]/90 backdrop-blur-md">
+            <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#CFE3FA]/10 bg-[#F4F9FF]/90 backdrop-blur-md">
               <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setStepIdx(Math.max(0, safeStepIdx - 1))}
                   disabled={safeStepIdx === 0}
-                  className="px-4 py-3 rounded-lg border border-[#F1DDE5]/20 text-xs font-bold uppercase tracking-widest text-[#2B1F27] hover:border-[#F1DDE5]/50 disabled:opacity-30 disabled:cursor-not-allowed"
+                  className="px-4 py-3 rounded-lg border border-[#CFE3FA]/20 text-xs font-bold uppercase tracking-widest text-[#0E2440] hover:border-[#CFE3FA]/50 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
                   <ArrowLeft className="w-4 h-4 sm:hidden" />
                   <span className="hidden sm:inline">Previous</span>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] uppercase tracking-widest text-[#6F5A66]">Estimated Total</p>
-                  <p className="font-mono text-base sm:text-lg font-bold text-[#C23F69] truncate">
+                  <p className="text-[10px] uppercase tracking-widest text-[#435E7E]">Estimated Total</p>
+                  <p className="font-mono text-base sm:text-lg font-bold text-[#1458BA] truncate">
                     {formatRupiah(totalPrice)}
                   </p>
                 </div>
@@ -1042,7 +1042,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     key="submit-booking"
                     type="submit"
                     disabled={isSubmitting || isLoadingCatalog || !activePackage}
-                    className="px-5 sm:px-8 py-3 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                    className="px-5 sm:px-8 py-3 bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
                   >
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>
@@ -1059,7 +1059,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     type="button"
                     onClick={() => setStepIdx(safeStepIdx + 1)}
                     disabled={stepId === 'paket' && !activePackage}
-                    className="px-5 sm:px-8 py-3 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-5 sm:px-8 py-3 bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Next →
                   </button>

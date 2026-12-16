@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import 'dotenv/config';
+import { isTransactionOfClient } from './src/utils/transactions.ts';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -14,6 +15,7 @@ import type {
   DriveConfigSettings,
   MessageTemplates,
   PackagePlan,
+  PhotographerProfiles,
   SystemNotification,
   Transaction
 } from './src/types/index.ts';
@@ -29,6 +31,7 @@ interface PersistedBestariState {
   notifications: SystemNotification[];
   selectedYear: number;
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
   updatedAt: string;
@@ -464,6 +467,10 @@ const PORT = Number(process.env.PORT) || 3000;
         notifications: Array.isArray(body.notifications) ? body.notifications : [],
         selectedYear: typeof body.selectedYear === 'number' ? body.selectedYear : 2027,
         photographers: Array.isArray(body.photographers) ? body.photographers : [],
+        photographerProfiles:
+          body.photographerProfiles && typeof body.photographerProfiles === 'object'
+            ? (body.photographerProfiles as PhotographerProfiles)
+            : {},
         messageTemplates: body.messageTemplates as MessageTemplates,
         driveConfig: body.driveConfig as DriveConfigSettings,
         updatedAt: new Date().toISOString()
@@ -704,7 +711,7 @@ const PORT = Number(process.env.PORT) || 3000;
         buildCookieString(req, PORTAL_COOKIE_NAME, portalToken, 4 * 60 * 60)
       );
       const clientTransactions = state.transactions.filter(
-        t => t.client_id === matched.id || t.order_id === matched.order_id
+        t => isTransactionOfClient(t, matched)
       );
 
       res.json({
@@ -951,7 +958,18 @@ const PORT = Number(process.env.PORT) || 3000;
           drive_jpg_folder_url: c.drive_jpg_folder_url,
           drive_edited_folder_url: c.drive_edited_folder_url,
           selected_photo_ids: c.selected_photo_ids || [],
-          editing_deadline: c.editing_deadline
+          editing_deadline: c.editing_deadline,
+          fg_detail: {
+            phone: c.phone,
+            instagram: c.instagram,
+            addons: (c.selected_addons || []).map(
+              id => (state.addons || []).find(a => a.id === id)?.name || id
+            ),
+            drive_raw_folder_url: c.drive_raw_folder_url,
+            selection_submitted_at: c.selection_submitted_at,
+            selected_photos_count: c.selected_photos_count,
+            raw: c.fg_workflow?.raw
+          }
         }));
 
       res.json({
@@ -1013,6 +1031,30 @@ const PORT = Number(process.env.PORT) || 3000;
         logDetails = `${fgName || current.photographer} uploaded raw JPG files for ${current.client_name}.`;
         notifTitle = `Raw JPGs Uploaded · ${current.client_name}`;
         notifMsg = `${fgName || current.photographer} reported the JPG folder ${current.order_id} ready for selection.`;
+      } else if (
+        action === 'mark_raw_uploaded' &&
+        (current.status === 'editing' || current.status === 'selection_submitted')
+      ) {
+        const prevRaw = current.fg_workflow?.raw;
+        updated = {
+          ...updated,
+          fg_workflow: {
+            ...(current.fg_workflow || {}),
+            raw: {
+              status: prevRaw?.status || 'waiting',
+              expected: prevRaw?.expected ?? (current.selected_photo_ids?.length || 0),
+              found: prevRaw?.found || 0,
+              missing: prevRaw?.missing || (current.selected_photo_ids || []).slice(0, 100),
+              ...prevRaw,
+              fg_reported_at: nowIso,
+              fg_reported_by: fgName || current.photographer
+            }
+          }
+        };
+        logAction = 'FG Lapor RAW Diunggah';
+        logDetails = `${fgName || current.photographer} menandai RAW pilihan ${current.client_name} sudah diunggah.`;
+        notifTitle = `RAW Dilaporkan · ${current.client_name}`;
+        notifMsg = `${fgName || current.photographer} melaporkan RAW pilihan ${current.order_id} sudah diunggah.`;
       } else {
         res.status(400).json({ error: 'This field stage transition does not apply to the current session status.' });
         return;

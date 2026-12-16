@@ -175,15 +175,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <CalendarDays className="w-5 h-5 text-[#C23F69]" />
-            <h2 className="text-base font-bold text-[#2B1F27]">
+            <CalendarDays className="w-5 h-5 text-[#1458BA]" />
+            <h2 className="text-base font-bold text-[#0E2440]">
               Session Schedule Matrix &amp; Photographer Conflict Guard ({selectedYear})
             </h2>
           </div>
-          <p className="text-xs text-[#6F5A66]">
+          <p className="text-xs text-[#435E7E]">
             Monitor shoot schedules by date, automatically detect photographer time conflicts, and reassign photographers from one screen.
           </p>
         </div>
@@ -201,12 +201,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               setCopiedFgLink(true);
               setTimeout(() => setCopiedFgLink(false), 2500);
             }}
-            className="px-3.5 py-2 text-xs font-semibold rounded-xl border bg-[#FFF7FA] text-[#A8335A] border-[#F1DDE5] hover:bg-[#FCEEF3] transition-all flex items-center gap-1.5"
+            className="px-3.5 py-2 text-xs font-semibold rounded-xl border bg-[#F4F9FF] text-[#1458BA] border-[#CFE3FA] hover:bg-[#EAF4FF] transition-all flex items-center gap-1.5"
           >
             {copiedFgLink ? (
               <Check className="w-3.5 h-3.5 text-emerald-600" />
             ) : (
-              <Copy className="w-3.5 h-3.5 text-[#C23F69]" />
+              <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
             )}
             <span>{copiedFgLink ? 'Photographer Portal Link Copied!' : 'Copy Photographer Portal Link'}</span>
           </button>
@@ -216,8 +216,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             onClick={() => setOnlyIssues(prev => !prev)}
             className={`px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center gap-1.5 ${
               onlyIssues
-                ? 'bg-[#D9577F] text-[#FFFFFF] border-[#D9577F]'
-                : 'bg-[#FFF7FA] text-[#A8335A] border-[#F1DDE5] hover:bg-[#FCEEF3]'
+                ? 'bg-[#1C73E8] text-[#FFFFFF] border-[#1C73E8]'
+                : 'bg-[#F4F9FF] text-[#1458BA] border-[#CFE3FA] hover:bg-[#EAF4FF]'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
@@ -228,19 +228,19 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-1">
-          <span className="text-[11px] font-semibold uppercase text-[#6F5A66] block">
+        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-1">
+          <span className="text-[11px] font-semibold uppercase text-[#435E7E] block">
             Total Scheduled Sessions
           </span>
-          <div className="text-2xl font-extrabold text-[#2B1F27] font-tabular">
+          <div className="text-2xl font-extrabold text-[#0E2440] font-tabular">
             {activeClients.length}
           </div>
-          <p className="text-xs text-[#9C8792]">Active sessions in {selectedYear}</p>
+          <p className="text-xs text-[#6C86A6]">Active sessions in {selectedYear}</p>
         </div>
 
         <div
-          className={`p-4 bg-[#FFFFFF] border rounded-2xl space-y-1 ${
-            unassignedCount > 0 ? 'border-amber-200' : 'border-[#F1DDE5]'
+          className={`p-4 bg-white/84 backdrop-blur-xl border rounded-2xl space-y-1 ${
+            unassignedCount > 0 ? 'border-amber-200' : 'border-[#CFE3FA]'
           }`}
         >
           <span className="text-[11px] font-semibold uppercase text-amber-600 block">
@@ -249,11 +249,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           <div className="text-2xl font-extrabold text-amber-600 font-tabular">
             {unassignedCount}
           </div>
-          <p className="text-xs text-[#9C8792]">Needs a photographer before the day</p>
+          <p className="text-xs text-[#6C86A6]">Needs a photographer before the day</p>
         </div>
 
         <div
-          className={`p-4 bg-[#FFFFFF] border rounded-2xl space-y-1 ${
+          className={`p-4 bg-white/84 backdrop-blur-xl border rounded-2xl space-y-1 ${
             conflictClientCount > 0 ? 'border-rose-200' : 'border-emerald-200'
           }`}
         >
@@ -278,7 +278,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           >
             {conflictClientCount}
           </div>
-          <p className="text-xs text-[#9C8792]">
+          <p className="text-xs text-[#6C86A6]">
             {conflictClientCount > 0
               ? 'Some photographer schedules overlap at the same time'
               : 'All photographer schedules are conflict-free'}
@@ -287,13 +287,13 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
       </div>
 
       {/* FG Workload Chips + Filters */}
-      <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-3">
+      <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={regionFilter}
               onChange={e => setRegionFilter(e.target.value as 'all' | 'malang' | 'surabaya')}
-              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-xs text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+              className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
             >
               <option value="all">All Areas</option>
               <option value="malang">Area Malang</option>
@@ -303,7 +303,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <select
               value={fgFilter}
               onChange={e => setFgFilter(e.target.value)}
-              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-xs text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+              className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
             >
               <option value="all">All Photographers</option>
               <option value="unassigned">No Photographer ({unassignedCount})</option>
@@ -323,11 +323,11 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 onClick={() => setFgFilter(prev => (prev === name ? 'all' : name))}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
                   fgFilter === name
-                    ? 'bg-[#D9577F]/20 border-[#D9577F] text-[#A8335A]'
-                    : 'bg-[#FFF7FA] border-[#F1DDE5] text-[#6F5A66] hover:text-[#2B1F27]'
+                    ? 'bg-[#1C73E8]/20 border-[#1C73E8] text-[#1458BA]'
+                    : 'bg-[#F4F9FF] border-[#CFE3FA] text-[#435E7E] hover:text-[#0E2440]'
                 }`}
               >
-                {name}: <strong className="text-[#2B1F27] font-mono">{count}</strong>
+                {name}: <strong className="text-[#0E2440] font-mono">{count}</strong>
               </button>
             ))}
           </div>
@@ -336,12 +336,12 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
       {/* Grouped Schedule Timeline */}
       {groupedByDate.length === 0 ? (
-        <div className="p-12 text-center bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-2">
-          <CalendarDays className="w-8 h-8 text-[#C23F69] mx-auto opacity-70" />
-          <h3 className="text-sm font-bold text-[#2B1F27]">
+        <div className="p-12 text-center bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-2">
+          <CalendarDays className="w-8 h-8 text-[#1458BA] mx-auto opacity-70" />
+          <h3 className="text-sm font-bold text-[#0E2440]">
             No sessions match the filter.
           </h3>
-          <p className="text-xs text-[#9C8792]">
+          <p className="text-xs text-[#6C86A6]">
             Change the area or photographer filter to see all shoot sessions.
           </p>
         </div>
@@ -350,21 +350,21 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           {groupedByDate.map(([dateKey, sessions]) => (
             <section
               key={dateKey}
-              className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl overflow-hidden"
+              className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl overflow-hidden"
             >
-              <div className="px-5 py-3 bg-[#FFF7FA] border-b border-[#F1DDE5] flex items-center justify-between gap-2">
+              <div className="px-5 py-3 bg-[#F4F9FF] border-b border-[#CFE3FA] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-[#C23F69]" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#2B1F27]">
+                  <CalendarDays className="w-4 h-4 text-[#1458BA]" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#0E2440]">
                     {formatDateIndo(dateKey)}
                   </h3>
                 </div>
-                <span className="text-[11px] font-mono text-[#6F5A66]">
+                <span className="text-[11px] font-mono text-[#435E7E]">
                   {sessions.length} Sessions
                 </span>
               </div>
 
-              <div className="divide-y divide-[#F1DDE5]">
+              <div className="divide-y divide-[#CFE3FA]">
                 {sessions.map(session => {
                   const conflicts = conflictMap.get(session.id);
                   const isUnassigned = !isAssignedPhotographer(session.photographer);
@@ -378,16 +378,16 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           ? 'bg-rose-50'
                           : isUnassigned
                           ? 'bg-amber-50'
-                          : 'hover:bg-[#FCEEF3]/60'
+                          : 'hover:bg-[#EAF4FF]/60'
                       }`}
                     >
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFF7FA] border border-[#F1DDE5] font-mono text-[11px] font-bold text-[#A8335A]">
-                            <Clock className="w-3 h-3 text-[#C23F69]" />
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F4F9FF] border border-[#CFE3FA] font-mono text-[11px] font-bold text-[#1458BA]">
+                            <Clock className="w-3 h-3 text-[#1458BA]" />
                             {session.session_time || 'Time not set'}
                           </span>
-                          <span className="font-mono text-[11px] text-[#6F5A66]">
+                          <span className="font-mono text-[11px] text-[#435E7E]">
                             {session.order_id}
                           </span>
                           <span
@@ -395,23 +395,23 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                           >
                             {statusMeta.label}
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-[#FCEEF3] text-[10px] uppercase font-mono text-[#6F5A66]">
+                          <span className="px-2 py-0.5 rounded-md bg-[#EAF4FF] text-[10px] uppercase font-mono text-[#435E7E]">
                             {session.region_id}
                           </span>
                         </div>
 
                         <div className="flex flex-wrap items-baseline gap-2">
-                          <span className="text-sm font-bold text-[#2B1F27]">
+                          <span className="text-sm font-bold text-[#0E2440]">
                             {session.client_name}
                           </span>
-                          <span className="text-xs text-[#6F5A66]">
+                          <span className="text-xs text-[#435E7E]">
                             · {session.package_name}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6F5A66]">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#435E7E]">
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#C23F69]" />
+                            <MapPin className="w-3.5 h-3.5 text-[#1458BA]" />
                             {session.campus}
                             {session.photo_location ? ` (${session.photo_location})` : ''}
                           </span>
@@ -429,19 +429,19 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <div className="flex items-center gap-1.5">
-                          <Camera className="w-3.5 h-3.5 text-[#C23F69]" />
+                          <Camera className="w-3.5 h-3.5 text-[#1458BA]" />
                           <select
                             value={session.photographer || 'Unassigned'}
                             onChange={e =>
                               onUpdateClient(session.id, { photographer: e.target.value })
                             }
                             aria-label={`Choose photographer for ${session.client_name}`}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs border focus:outline-none focus:border-[#D9577F] ${
+                            className={`px-2.5 py-1.5 rounded-lg text-xs border focus:outline-none focus:border-[#1C73E8] ${
                               conflicts
                                 ? 'bg-rose-50 border-rose-200 text-rose-700'
                                 : isUnassigned
                                 ? 'bg-amber-50 border-amber-200 text-amber-700'
-                                : 'bg-[#FFF7FA] border-[#F1DDE5] text-[#2B1F27]'
+                                : 'bg-[#F4F9FF] border-[#CFE3FA] text-[#0E2440]'
                             }`}
                           >
                             {photographerOptions.map(fg => (
@@ -455,9 +455,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectClient(session)}
-                          className="px-3 py-1.5 rounded-lg bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#A8335A] flex items-center gap-1"
+                          className="px-3 py-1.5 rounded-lg bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#1458BA] flex items-center gap-1"
                         >
-                          <UserCheck className="w-3.5 h-3.5 text-[#C23F69]" />
+                          <UserCheck className="w-3.5 h-3.5 text-[#1458BA]" />
                           <span>Detail</span>
                           <ArrowUpRight className="w-3 h-3" />
                         </button>

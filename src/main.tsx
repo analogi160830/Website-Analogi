@@ -17,7 +17,7 @@ createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
     {IS_PREVIEW && (
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[100] px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur border border-[#F1DDE5] shadow-lg text-[11px] font-semibold text-[#6F5A66] pointer-events-none whitespace-nowrap">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[100] px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur border border-[#CFE3FA] shadow-lg text-[11px] font-semibold text-[#435E7E] pointer-events-none whitespace-nowrap">
       Preview · sample data, saved only in this browser
       </div>
     )}

@@ -44,11 +44,15 @@ import {
 } from '../../utils/adminContact';
 import { BRAND, CUSTOM_IMAGE_SPECS } from '../../config/brand';
 import { ImageCropUploader } from './ImageCropUploader';
+import { PhotographerTeamPanel, type FgAutomationStatusView } from './PhotographerTeamPanel';
+import type { PhotographerProfile, PhotographerProfiles } from '../../types';
 
 interface SettingsViewProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
+  fgAutomationStatus?: FgAutomationStatusView;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
   isDriveConnected: boolean;
@@ -62,9 +66,12 @@ interface SettingsViewProps {
   onAddAddon: (addon: Omit<AddOnItem, 'id'>) => AddOnItem;
   onUpdateAddon: (addonId: string, updates: Partial<AddOnItem>) => void;
   onDeleteAddon: (addonId: string) => void;
-  onAddPhotographer: (name: string) => boolean;
+  onAddPhotographer: (name: string, profile?: PhotographerProfile) => boolean;
   onUpdatePhotographer: (oldName: string, newName: string) => boolean;
+  onUpdatePhotographerProfile?: (name: string, profile: PhotographerProfile) => void;
   onDeletePhotographer: (name: string) => void;
+  onReconnectGoogle?: () => void;
+  onRunFgAutomationNow?: () => void;
   onUpdateMessageTemplates: (updates: Partial<MessageTemplates>) => void;
   onResetMessageTemplates: () => void;
   onUpdateDriveConfig: (updates: Partial<DriveConfigSettings>) => void;
@@ -91,6 +98,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   packages,
   addons,
   photographers,
+  photographerProfiles = {},
+  fgAutomationStatus,
   messageTemplates,
   driveConfig,
   isDriveConnected,
@@ -106,7 +115,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onDeleteAddon,
   onAddPhotographer,
   onUpdatePhotographer,
+  onUpdatePhotographerProfile,
   onDeletePhotographer,
+  onReconnectGoogle,
+  onRunFgAutomationNow,
   onUpdateMessageTemplates,
   onResetMessageTemplates,
   onUpdateDriveConfig,
@@ -521,15 +533,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="space-y-5 max-w-6xl mx-auto">
       {/* Compact Top Bar */}
-      <div className="p-4 sm:p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-4 sm:p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Settings className="w-4 h-4 text-[#C23F69]" />
-            <h2 className="text-base font-bold text-[#2B1F27]">
+            <Settings className="w-4 h-4 text-[#1458BA]" />
+            <h2 className="text-base font-bold text-[#0E2440]">
               System Settings
             </h2>
           </div>
-          <p className="text-xs text-[#6F5A66]">
+          <p className="text-xs text-[#435E7E]">
             Choose a configuration folder below to manage packages, team, templates, or the Drive connection.
           </p>
         </div>
@@ -538,7 +550,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={handleExportBackup}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl shadow-md whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl shadow-md whitespace-nowrap shrink-0"
           >
             {downloadSuccess ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
             <span>{downloadSuccess ? 'Backup Terunduh' : 'Export Backup'}</span>
@@ -556,23 +568,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={folder.id}
                 type="button"
                 onClick={() => setActiveFolder(folder.id)}
-                className="group p-4 bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] hover:border-[#D9577F]/50 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors"
+                className="group p-4 bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] hover:border-[#1C73E8]/50 rounded-2xl text-left flex items-center justify-between gap-3 transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#FFF7FA] border border-[#F1DDE5] group-hover:border-[#D9577F]/40 flex items-center justify-center shrink-0 relative">
-                    <Folder className="w-4 h-4 text-[#C23F69]/80 group-hover:hidden" />
-                    <Icon className="w-4 h-4 text-[#C23F69] hidden group-hover:block" />
+                  <div className="w-10 h-10 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] group-hover:border-[#1C73E8]/40 flex items-center justify-center shrink-0 relative">
+                    <Folder className="w-4 h-4 text-[#1458BA]/80 group-hover:hidden" />
+                    <Icon className="w-4 h-4 text-[#1458BA] hidden group-hover:block" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <h3 className="text-sm font-semibold text-[#2B1F27] truncate">
+                    <h3 className="text-sm font-semibold text-[#0E2440] truncate">
                       {folder.title}
                     </h3>
-                    <p className="text-xs text-[#6F5A66] truncate tabular-nums">
+                    <p className="text-xs text-[#435E7E] truncate tabular-nums">
                       {folder.meta}
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#9C8792] group-hover:text-[#C23F69] shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#6C86A6] group-hover:text-[#1458BA] shrink-0" />
               </button>
             );
           })}
@@ -580,23 +592,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : (
         /* LEVEL 2: Opened Subfolder View with Breadcrumb */
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl">
             <div className="flex items-center gap-2.5 text-xs">
               <button
                 type="button"
                 onClick={() => setActiveFolder(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#FCEEF3] text-[#A8335A] border border-[#F1DDE5] font-semibold whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] text-[#1458BA] border border-[#CFE3FA] font-semibold whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-[#C23F69]" />
+                <ArrowLeft className="w-3.5 h-3.5 text-[#1458BA]" />
                 <span>All Folders</span>
               </button>
-              <span className="text-[#9C8792]">/</span>
-              <span className="font-bold text-[#2B1F27] truncate">
+              <span className="text-[#6C86A6]">/</span>
+              <span className="font-bold text-[#0E2440] truncate">
                 {activeFolderMeta?.title}
               </span>
             </div>
 
-            <span className="text-xs text-[#6F5A66] tabular-nums">
+            <span className="text-xs text-[#435E7E] tabular-nums">
               {activeFolderMeta?.meta}
             </span>
           </div>
@@ -605,7 +617,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {activeFolder === 'packages' && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl">
+                <div className="flex items-center gap-1 p-1 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl">
                   {(['malang', 'surabaya'] as Region[]).map(r => (
                     <button
                       key={r}
@@ -617,8 +629,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${
                         activeRegion === r
-                          ? 'bg-[#D9577F] text-[#FFFFFF]'
-                          : 'text-[#6F5A66] hover:text-[#2B1F27]'
+                          ? 'bg-[#1C73E8] text-[#FFFFFF]'
+                          : 'text-[#435E7E] hover:text-[#0E2440]'
                       }`}
                     >
                       {r}
@@ -633,7 +645,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setPkgFormError('');
                     setIsCreatingPkg(!isCreatingPkg);
                   }}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   {isCreatingPkg ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{isCreatingPkg ? 'Close Form' : 'New Package'}</span>
@@ -649,10 +661,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {isCreatingPkg && (
                 <form
                   onSubmit={handleCreatePackageSubmit}
-                  className="p-4 bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl space-y-3 text-xs"
+                  className="p-4 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl space-y-3 text-xs"
                 >
-                  <div className="flex items-center justify-between border-b border-[#F1DDE5] pb-2">
-                    <span className="font-bold text-sm text-[#C23F69]">
+                  <div className="flex items-center justify-between border-b border-[#CFE3FA] pb-2">
+                    <span className="font-bold text-sm text-[#1458BA]">
                       Add New Photography Package
                     </span>
                     <button
@@ -661,7 +673,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setIsCreatingPkg(false);
                         setPkgFormError('');
                       }}
-                      className="text-[#6F5A66] hover:text-[#2B1F27] p-1"
+                      className="text-[#435E7E] hover:text-[#0E2440] p-1"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -669,23 +681,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Package Name *</label>
+                      <label className="text-[#435E7E] font-semibold block">Package Name *</label>
                       <input
                         type="text"
                         placeholder="e.g. Signature Gold"
                         value={newPkgName}
                         onChange={e => setNewPkgName(e.target.value)}
                         required
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Region</label>
+                      <label className="text-[#435E7E] font-semibold block">Region</label>
                       <select
                         value={newPkgRegion}
                         onChange={e => setNewPkgRegion(e.target.value as Region)}
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       >
                         <option value="malang">Malang</option>
                         <option value="surabaya">Surabaya</option>
@@ -693,37 +705,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Price (Rp)</label>
+                      <label className="text-[#435E7E] font-semibold block">Price (Rp)</label>
                       <input
                         type="number"
                         min={0}
                         step={5000}
                         value={newPkgPrice}
                         onChange={e => setNewPkgPrice(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Edit Quota</label>
+                      <label className="text-[#435E7E] font-semibold block">Edit Quota</label>
                       <input
                         type="number"
                         min={0}
                         value={newPkgQuota}
                         onChange={e => setNewPkgQuota(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[#6F5A66] font-semibold block">Description</label>
+                    <label className="text-[#435E7E] font-semibold block">Description</label>
                     <input
                       type="text"
                       placeholder="e.g. 25 edited photos, raw JPG preview, 1.5-hour session"
                       value={newPkgDesc}
                       onChange={e => setNewPkgDesc(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                      className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
@@ -734,13 +746,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setIsCreatingPkg(false);
                         setPkgFormError('');
                       }}
-                      className="px-3.5 py-2 rounded-xl text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                      className="px-3.5 py-2 rounded-xl text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Save Package</span>
@@ -750,11 +762,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               {regionPackages.length === 0 ? (
-                <div className="p-8 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl text-center text-xs text-[#6F5A66]">
+                <div className="p-8 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl text-center text-xs text-[#435E7E]">
                   No packages yet for region {activeRegion.toUpperCase()}.
                 </div>
               ) : (
-                <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] overflow-hidden">
+                <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] overflow-hidden">
                   {regionPackages.map(pkg => {
                     const isEditing = editingPkgId === pkg.id;
                     const isJustSaved = pkgSavedId === pkg.id;
@@ -770,7 +782,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 value={pkgNameInput}
                                 onChange={e => setPkgNameInput(e.target.value)}
                                 placeholder="Package Name"
-                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-semibold focus:outline-none focus:border-[#D9577F]"
+                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-semibold focus:outline-none focus:border-[#1C73E8]"
                               />
                               <input
                                 type="number"
@@ -779,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 value={pkgPriceInput}
                                 onChange={e => setPkgPriceInput(e.target.value)}
                                 placeholder="Price (Rp)"
-                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                               />
                               <input
                                 type="number"
@@ -787,28 +799,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 value={pkgQuotaInput}
                                 onChange={e => setPkgQuotaInput(e.target.value)}
                                 placeholder="Edit Quota"
-                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                               />
                               <input
                                 type="text"
                                 value={pkgDescInput}
                                 onChange={e => setPkgDescInput(e.target.value)}
                                 placeholder="Short description"
-                                className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                               />
                             </div>
                             <div className="flex items-center justify-end gap-2">
                               <button
                                 type="button"
                                 onClick={() => setEditingPkgId(null)}
-                                className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                                className="px-3 py-1.5 rounded-lg text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
                               >
                                 Cancel
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleSavePackage(pkg.id)}
-                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
                               >
                                 <Save className="w-3.5 h-3.5" />
                                 <span>Save</span>
@@ -819,16 +831,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="font-bold text-sm text-[#2B1F27]">
+                                <span className="font-bold text-sm text-[#0E2440]">
                                   {pkg.name}
                                 </span>
-                                <span className="text-[#9C8792]">·</span>
-                                <span className="text-[#C23F69] font-mono tabular-nums">
+                                <span className="text-[#6C86A6]">·</span>
+                                <span className="text-[#1458BA] font-mono tabular-nums">
                                   {pkg.edit_quota} Edited Photos
                                 </span>
                                 {isJustSaved && (
                                   <>
-                                    <span className="text-[#9C8792]">·</span>
+                                    <span className="text-[#6C86A6]">·</span>
                                     <span className="text-emerald-600 font-semibold flex items-center gap-1">
                                       <Check className="w-3 h-3" />
                                       Saved
@@ -836,13 +848,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   </>
                                 )}
                               </div>
-                              <p className="text-[#6F5A66] truncate max-w-2xl">
+                              <p className="text-[#435E7E] truncate max-w-2xl">
                                 {pkg.description}
                               </p>
                             </div>
 
                             <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                              <span className="font-bold text-sm text-[#2B1F27] font-tabular">
+                              <span className="font-bold text-sm text-[#0E2440] font-tabular">
                                 {formatRupiah(pkg.price)}
                               </span>
 
@@ -861,7 +873,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeletePkgId(null)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
+                                    className="px-2.5 py-1 rounded-lg bg-[#F4F9FF] text-[#435E7E] border border-[#CFE3FA]"
                                   >
                                     Cancel
                                   </button>
@@ -871,15 +883,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleStartEditPackage(pkg)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border border-[#CFE3FA] font-semibold flex items-center gap-1 whitespace-nowrap"
                                   >
-                                    <Edit3 className="w-3 h-3 text-[#C23F69]" />
+                                    <Edit3 className="w-3 h-3 text-[#1458BA]" />
                                     <span>Edit</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeletePkgId(pkg.id)}
-                                    className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
+                                    className="p-1.5 rounded-lg bg-[#F4F9FF] hover:bg-rose-50 text-[#435E7E] hover:text-rose-600 border border-[#CFE3FA]"
                                     title="Delete package"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -901,7 +913,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {activeFolder === 'addons' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-[#6F5A66]">
+                <span className="text-xs text-[#435E7E]">
                   {addons.length} add-on services registered
                 </span>
                 <button
@@ -910,7 +922,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setAddonFormError('');
                     setIsCreatingAddon(!isCreatingAddon);
                   }}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   {isCreatingAddon ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{isCreatingAddon ? 'Close Form' : 'New Add-on'}</span>
@@ -926,39 +938,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {isCreatingAddon && (
                 <form
                   onSubmit={handleCreateAddonSubmit}
-                  className="p-4 bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl space-y-3 text-xs"
+                  className="p-4 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl space-y-3 text-xs"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Add-on Name *</label>
+                      <label className="text-[#435E7E] font-semibold block">Add-on Name *</label>
                       <input
                         type="text"
                         placeholder="e.g. Extra Edit 10 Photos"
                         value={newAddonName}
                         onChange={e => setNewAddonName(e.target.value)}
                         required
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Price (Rp)</label>
+                      <label className="text-[#435E7E] font-semibold block">Price (Rp)</label>
                       <input
                         type="number"
                         min={0}
                         step={5000}
                         value={newAddonPrice}
                         onChange={e => setNewAddonPrice(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[#6F5A66] font-semibold block">Extra Edits</label>
+                      <label className="text-[#435E7E] font-semibold block">Extra Edits</label>
                       <input
                         type="number"
                         min={0}
                         value={newAddonQuota}
                         onChange={e => setNewAddonQuota(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                        className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                   </div>
@@ -967,15 +979,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     placeholder="Add-on description..."
                     value={newAddonDesc}
                     onChange={e => setNewAddonDesc(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <label className="flex items-center gap-2 text-[#A8335A] cursor-pointer">
+                    <label className="flex items-center gap-2 text-[#1458BA] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={newAddonApproval}
                         onChange={e => setNewAddonApproval(e.target.checked)}
-                        className="rounded bg-[#FFF7FA] border-[#F1DDE5] text-[#C23F69]"
+                        className="rounded bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA]"
                       />
                       <span>Requires photographer/editor confirmation before activation</span>
                     </label>
@@ -986,13 +998,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           setIsCreatingAddon(false);
                           setAddonFormError('');
                         }}
-                        className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                        className="px-3 py-1.5 rounded-lg text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                        className="px-4 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>Save Add-on</span>
@@ -1002,7 +1014,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </form>
               )}
 
-              <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] overflow-hidden">
+              <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] overflow-hidden">
                 {addons.map(add => {
                   const isEditing = editingAddonId === add.id;
                   const isJustSaved = addonSavedId === add.id;
@@ -1017,7 +1029,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               type="text"
                               value={addonNameInput}
                               onChange={e => setAddonNameInput(e.target.value)}
-                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-semibold focus:outline-none focus:border-[#D9577F]"
+                              className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-semibold focus:outline-none focus:border-[#1C73E8]"
                             />
                             <input
                               type="number"
@@ -1025,29 +1037,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               step={5000}
                               value={addonPriceInput}
                               onChange={e => setAddonPriceInput(e.target.value)}
-                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                              className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                             />
                             <input
                               type="number"
                               min={0}
                               value={addonQuotaInput}
                               onChange={e => setAddonQuotaInput(e.target.value)}
-                              className="px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                              className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                             />
                           </div>
                           <input
                             type="text"
                             value={addonDescInput}
                             onChange={e => setAddonDescInput(e.target.value)}
-                            className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                            className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                           />
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="flex items-center gap-2 text-[#A8335A] cursor-pointer">
+                            <label className="flex items-center gap-2 text-[#1458BA] cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={addonApprovalInput}
                                 onChange={e => setAddonApprovalInput(e.target.checked)}
-                                className="rounded bg-[#FFF7FA] border-[#F1DDE5] text-[#C23F69]"
+                                className="rounded bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA]"
                               />
                               <span>Requires photographer/editor confirmation</span>
                             </label>
@@ -1055,14 +1067,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setEditingAddonId(null)}
-                                className="px-3 py-1.5 rounded-lg text-[#6F5A66] bg-[#FFF7FA] border border-[#F1DDE5]"
+                                className="px-3 py-1.5 rounded-lg text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
                               >
                                 Cancel
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleSaveAddon(add.id)}
-                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
                               >
                                 <Save className="w-3.5 h-3.5" />
                                 <span>Save</span>
@@ -1074,27 +1086,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center gap-2.5 flex-wrap">
-                              <span className="font-bold text-sm text-[#2B1F27]">{add.name}</span>
+                              <span className="font-bold text-sm text-[#0E2440]">{add.name}</span>
                               {(add.edit_quota_addition ?? 0) > 0 && (
                                 <>
-                                  <span className="text-[#9C8792]">·</span>
-                                  <span className="text-[#C23F69] font-mono tabular-nums">
+                                  <span className="text-[#6C86A6]">·</span>
+                                  <span className="text-[#1458BA] font-mono tabular-nums">
                                     +{add.edit_quota_addition} Edited Photos
                                   </span>
                                 </>
                               )}
-                              <span className="text-[#9C8792]">·</span>
-                              <span className="text-[#6F5A66]">
+                              <span className="text-[#6C86A6]">·</span>
+                              <span className="text-[#435E7E]">
                                 {add.requires_approval ? 'Requires approval' : 'Auto active'}
                               </span>
                               {isJustSaved && (
                                 <>
-                                  <span className="text-[#9C8792]">·</span>
+                                  <span className="text-[#6C86A6]">·</span>
                                   <span className="text-emerald-600 font-semibold">Saved</span>
                                 </>
                               )}
                             </div>
-                            <p className="text-[#6F5A66] truncate max-w-2xl">{add.description}</p>
+                            <p className="text-[#435E7E] truncate max-w-2xl">{add.description}</p>
                           </div>
 
                           <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
@@ -1117,7 +1129,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteAddonId(null)}
-                                  className="px-2.5 py-1 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
+                                  className="px-2.5 py-1 rounded-lg bg-[#F4F9FF] text-[#435E7E] border border-[#CFE3FA]"
                                 >
                                   Cancel
                                 </button>
@@ -1127,15 +1139,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditAddon(add)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border border-[#CFE3FA] font-semibold flex items-center gap-1 whitespace-nowrap"
                                 >
-                                  <Edit3 className="w-3 h-3 text-[#C23F69]" />
+                                  <Edit3 className="w-3 h-3 text-[#1458BA]" />
                                   <span>Edit</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteAddonId(add.id)}
-                                  className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
+                                  className="p-1.5 rounded-lg bg-[#F4F9FF] hover:bg-rose-50 text-[#435E7E] hover:text-rose-600 border border-[#CFE3FA]"
                                   title="Delete add-on"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1154,135 +1166,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Subfolder 3: Tim Fotografer */}
           {activeFolder === 'photographers' && (
-            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
-              {fgError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl">
-                  {fgError}
-                </div>
-              )}
-
-              <form onSubmit={handleAddFgSubmit} className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  type="text"
-                  value={newFgName}
-                  onChange={e => setNewFgName(e.target.value)}
-                  placeholder="Type a new photographer name..."
-                  className="flex-1 px-3.5 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] placeholder-[#9C8792] focus:outline-none focus:border-[#D9577F]"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Photographer</span>
-                </button>
-              </form>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {photographers.map((fg, idx) => {
-                  const isEditing = editingFgOriginal === fg;
-                  return (
-                    <div
-                      key={fg}
-                      className="px-3.5 py-2.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl flex items-center justify-between gap-3"
-                    >
-                      {isEditing ? (
-                        <div className="flex-1 flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={editingFgValue}
-                            onChange={e => setEditingFgValue(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 bg-[#FFF7FA] border border-[#D9577F] rounded-lg text-[#2B1F27] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveFgEdit(fg)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#D9577F] text-[#FFFFFF] font-bold"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingFgOriginal(null);
-                              setEditingFgValue('');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#FFF7FA] text-[#6F5A66] border border-[#F1DDE5]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="text-[#C23F69] font-mono tabular-nums shrink-0">
-                              {String(idx + 1).padStart(2, '0')}.
-                            </span>
-                            <span className="font-semibold text-[#2B1F27] truncate">{fg}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingFgOriginal(fg);
-                                setEditingFgValue(fg);
-                                setFgError('');
-                              }}
-                              className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-[#F8E3EB] text-[#A8335A] border border-[#F1DDE5]"
-                              title="Edit photographer name"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeletePhotographer(fg)}
-                              className="p-1.5 rounded-lg bg-[#FFF7FA] hover:bg-rose-50 text-[#6F5A66] hover:text-rose-600 border border-[#F1DDE5]"
-                              title="Delete Photographer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <PhotographerTeamPanel
+              photographers={photographers}
+              profiles={photographerProfiles}
+              isDriveConnected={isDriveConnected}
+              driveUserEmail={driveUserEmail}
+              automationStatus={
+                fgAutomationStatus || {
+                  running: false,
+                  lastRunAt: null,
+                  authExpired: false,
+                  calendarScopeMissing: false,
+                  calendarError: null
+                }
+              }
+              onAddPhotographer={onAddPhotographer}
+              onUpdatePhotographer={onUpdatePhotographer}
+              onUpdatePhotographerProfile={onUpdatePhotographerProfile || (() => {})}
+              onDeletePhotographer={onDeletePhotographer}
+              onReconnectGoogle={onReconnectGoogle || onDriveSignIn}
+              onRunAutomationNow={onRunFgAutomationNow || (() => {})}
+            />
           )}
 
           {/* Subfolder 4: Operational Rules */}
           {activeFolder === 'rules' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-                <span className="font-bold text-[#C23F69] block">
+              <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+                <span className="font-bold text-[#1458BA] block">
                   1. Booking Request Expiry (3 Days)
                 </span>
-                <p className="text-[#6F5A66] leading-relaxed">
+                <p className="text-[#435E7E] leading-relaxed">
                   Valid for 3 days after the form is submitted. Expires automatically if the Rp100.000 deposit is not verified.
                 </p>
               </div>
-              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-                <span className="font-bold text-[#C23F69] block">
+              <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+                <span className="font-bold text-[#1458BA] block">
                   2. Client Selection Deadline (Max D+5)
                 </span>
-                <p className="text-[#6F5A66] leading-relaxed">
+                <p className="text-[#435E7E] leading-relaxed">
                   Clients choose photos to edit, up to their package quota, within D+5 after raw photos are available.
                 </p>
               </div>
-              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-                <span className="font-bold text-[#C23F69] block">
+              <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+                <span className="font-bold text-[#1458BA] block">
                   3. Photo Editing Deadline (Max D+10)
                 </span>
-                <p className="text-[#6F5A66] leading-relaxed">
+                <p className="text-[#435E7E] leading-relaxed">
                   Counted from when the client submits their selection. The portal shows a live countdown.
                 </p>
               </div>
-              <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl space-y-1">
-                <span className="font-bold text-[#C23F69] block">
+              <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl space-y-1">
+                <span className="font-bold text-[#1458BA] block">
                   4. Final Access Expiration (7 Calendar Days)
                 </span>
-                <p className="text-[#6F5A66] leading-relaxed">
+                <p className="text-[#435E7E] leading-relaxed">
                   Download access is active for 7 calendar days before closing automatically and moving to 07 Completed.
                 </p>
               </div>
@@ -1293,11 +1231,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {activeFolder === 'whatsapp' && (
             <div className="space-y-4 text-xs">
               {/* Card 1: Brand Appearance */}
-              <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1DDE5] pb-3">
+              <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#CFE3FA] pb-3">
                   <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-[#2B1F27]">Brand Appearance</h3>
-                    <p className="text-[#6F5A66] leading-relaxed">
+                    <h3 className="text-sm font-bold text-[#0E2440]">Brand Appearance</h3>
+                    <p className="text-[#435E7E] leading-relaxed">
                       Ubah logo vendor, tagline, dan foto placeholder utama di halaman Home. Gambar otomatis di-crop &amp; dikompres agar website tetap ringan.
                     </p>
                   </div>
@@ -1305,7 +1243,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={handleResetBrandCustomization}
-                      className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                      className="px-3 py-2 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#435E7E] hover:text-[#0E2440] border border-[#CFE3FA] font-medium flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reset Default</span>
@@ -1313,7 +1251,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={handleSaveBrandCustomization}
-                      className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] font-bold flex items-center gap-1.5"
                     >
                       {customSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                       <span>{customSavedToast ? 'Saved!' : 'Save Customization'}</span>
@@ -1323,7 +1261,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 {/* Tagline */}
                 <div className="space-y-1.5">
-                  <label htmlFor="brand-tagline-input" className="text-[#6F5A66] font-semibold block">
+                  <label htmlFor="brand-tagline-input" className="text-[#435E7E] font-semibold block">
                     Tagline Vendor
                   </label>
                   <input
@@ -1332,7 +1270,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={taglineDraft}
                     onChange={e => setTaglineDraft(e.target.value)}
                     placeholder={BRAND.tagline}
-                    className="w-full sm:max-w-md px-3.5 py-2.5 rounded-xl bg-[#FFF7FA] border border-[#F1DDE5] text-[#2B1F27] text-sm focus:outline-none focus:border-[#D9577F]"
+                    className="w-full sm:max-w-md px-3.5 py-2.5 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] text-sm focus:outline-none focus:border-[#1C73E8]"
                   />
                   <p className="text-[11px] text-[#8A7480]">
                     Tampil di bawah nama brand pada Sidebar dan header halaman Home.
@@ -1371,10 +1309,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* Card 2: Admin WhatsApp Number */}
-              <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4">
+              <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-[#2B1F27]">Admin WhatsApp Number</h3>
-                  <p className="text-[#6F5A66] leading-relaxed">
+                  <h3 className="text-sm font-bold text-[#0E2440]">Admin WhatsApp Number</h3>
+                  <p className="text-[#435E7E] leading-relaxed">
                     This one number is used by every "Contact Admin" button: booking form, FAQ, Client Portal, and confirmation messages. Change it here, no code changes needed.
                   </p>
                 </div>
@@ -1388,7 +1326,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <label htmlFor="admin-wa-input" className="text-[#6F5A66] font-semibold block">
+                  <label htmlFor="admin-wa-input" className="text-[#435E7E] font-semibold block">
                     WhatsApp number (format 08xx or +62xx)
                   </label>
                   <input
@@ -1398,8 +1336,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={waDraft}
                     onChange={e => setWaDraft(e.target.value)}
                     placeholder="0812-3456-7890"
-                    className={`w-full sm:max-w-sm px-3 py-2.5 rounded-xl bg-[#FCEEF3] border text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F] ${
-                      waDraft && !waIsValid ? 'border-red-300' : 'border-[#F1DDE5]'
+                    className={`w-full sm:max-w-sm px-3 py-2.5 rounded-xl bg-[#EAF4FF] border text-[#0E2440] font-mono text-sm focus:outline-none focus:border-[#1C73E8] ${
+                      waDraft && !waIsValid ? 'border-red-300' : 'border-[#CFE3FA]'
                     }`}
                   />
                   {waDraft && !waIsValid && (
@@ -1408,8 +1346,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </p>
                   )}
                   {waIsValid && (
-                    <p className="text-[#6F5A66]">
-                      Will appear as <span className="text-[#A8335A] font-mono">{formatWhatsappDisplay(waDraft)}</span>
+                    <p className="text-[#435E7E]">
+                      Will appear as <span className="text-[#1458BA] font-mono">{formatWhatsappDisplay(waDraft)}</span>
                       {' '}and opens wa.me/62{normalizeWhatsapp(waDraft).slice(1)}
                     </p>
                   )}
@@ -1419,7 +1357,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     onClick={handleSaveWa}
                     disabled={!waIsValid || (waIsSaved && !waSavedToast)}
-                    className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] disabled:opacity-40 disabled:cursor-not-allowed text-[#FFFFFF] font-bold flex items-center gap-1.5"
                   >
                     {waSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                     <span>{waSavedToast ? 'Saved!' : 'Save number'}</span>
@@ -1429,10 +1367,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     target="_blank"
                     rel="noreferrer"
                     aria-disabled={!waIsValid}
-                    className={`px-4 py-2 rounded-xl border border-[#F1DDE5] font-medium flex items-center gap-1.5 ${
+                    className={`px-4 py-2 rounded-xl border border-[#CFE3FA] font-medium flex items-center gap-1.5 ${
                       waIsValid
-                        ? 'bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#2B1F27]'
-                        : 'opacity-40 pointer-events-none text-[#6F5A66]'
+                        ? 'bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#0E2440]'
+                        : 'opacity-40 pointer-events-none text-[#435E7E]'
                     }`}
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1445,9 +1383,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Subfolder 5: Message Templates (Focused 1-at-a-time Editor) */}
           {activeFolder === 'templates' && (
-            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F1DDE5]">
-                <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl">
+            <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#CFE3FA]">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl">
                   {[
                     { id: 'dp_followup', label: '1. Follow Up DP' },
                     { id: 'booking_confirmed_copy', label: '2. Portal Confirmation' },
@@ -1459,8 +1397,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onClick={() => setActiveTemplateKey(item.id as any)}
                       className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap ${
                         activeTemplateKey === item.id
-                          ? 'bg-[#D9577F] text-[#FFFFFF]'
-                          : 'text-[#6F5A66] hover:text-[#2B1F27]'
+                          ? 'bg-[#1C73E8] text-[#FFFFFF]'
+                          : 'text-[#435E7E] hover:text-[#0E2440]'
                       }`}
                     >
                       {item.label}
@@ -1472,7 +1410,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={onResetMessageTemplates}
-                    className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#435E7E] hover:text-[#0E2440] border border-[#CFE3FA] font-medium flex items-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Default</span>
@@ -1480,7 +1418,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveTemplates}
-                    className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] font-bold flex items-center gap-1.5"
                   >
                     {templateSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                     <span>{templateSavedToast ? 'Saved!' : 'Save'}</span>
@@ -1490,21 +1428,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {activeTemplateKey === 'dp_followup' && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                  <div className="text-[11px] font-mono text-[#435E7E]">
                     Variables: {'{client_name}'}, {'{package_name}'}, {'{campus}'}, {'{total_price}'}
                   </div>
                   <textarea
                     rows={8}
                     value={templateDraft.dp_followup}
                     onChange={e => setTemplateDraft({ ...templateDraft, dp_followup: e.target.value })}
-                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                    className="w-full p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl font-mono text-[11px] text-[#0E2440] leading-relaxed focus:outline-none focus:border-[#1C73E8]"
                   />
                 </div>
               )}
 
               {activeTemplateKey === 'booking_confirmed_copy' && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                  <div className="text-[11px] font-mono text-[#435E7E]">
                     Variables: {'{client_name}'}, {'{portal_url}'}, {'{client_id}'}, {'{pin}'}, {'{order_id}'}
                   </div>
                   <textarea
@@ -1513,14 +1451,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={e =>
                       setTemplateDraft({ ...templateDraft, booking_confirmed_copy: e.target.value })
                     }
-                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                    className="w-full p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl font-mono text-[11px] text-[#0E2440] leading-relaxed focus:outline-none focus:border-[#1C73E8]"
                   />
                 </div>
               )}
 
               {activeTemplateKey === 'pelunasan_fg_reminder' && (
                 <div className="space-y-2">
-                  <div className="text-[11px] font-mono text-[#6F5A66]">
+                  <div className="text-[11px] font-mono text-[#435E7E]">
                     Variables: {'{client_name}'}, {'{photo_date}'}, {'{session_time}'}, {'{photo_location}'},{' '}
                     {'{photographer}'}, {'{remaining_balance}'}, {'{order_id}'}, {'{campus}'}
                   </div>
@@ -1530,7 +1468,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={e =>
                       setTemplateDraft({ ...templateDraft, pelunasan_fg_reminder: e.target.value })
                     }
-                    className="w-full p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#2B1F27] leading-relaxed focus:outline-none focus:border-[#D9577F]"
+                    className="w-full p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl font-mono text-[11px] text-[#0E2440] leading-relaxed focus:outline-none focus:border-[#1C73E8]"
                   />
                 </div>
               )}
@@ -1539,18 +1477,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Subfolder 6: Backup, Panduan & Reset */}
           {activeFolder === 'backup' && (
-            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl divide-y divide-[#F1DDE5] text-xs">
+            <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] text-xs">
               <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-bold text-sm text-[#2B1F27]">JSON Backup Archive</h4>
-                  <p className="text-[#6F5A66] mt-0.5">
+                  <h4 className="font-bold text-sm text-[#0E2440]">JSON Backup Archive</h4>
+                  <p className="text-[#435E7E] mt-0.5">
                     Download all client, transaction, package, template, and audit log data.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleExportBackup}
-                  className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                  className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download JSON</span>
@@ -1559,11 +1497,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <h4 className="font-bold text-sm text-[#2B1F27]">Weekly Backup to Google Drive</h4>
-                  <p className="text-[#6F5A66]">
+                  <h4 className="font-bold text-sm text-[#0E2440]">Weekly Backup to Google Drive</h4>
+                  <p className="text-[#435E7E]">
                     Automatic every 7 days when you open the app with Google Drive connected. Saves CSV &amp; JSON files with the backup date in the file name.
                   </p>
-                  <p className="text-[#C23F69] font-mono">
+                  <p className="text-[#1458BA] font-mono">
                     Last:{' '}
                     {lastDriveBackup
                       ? lastDriveBackup.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })
@@ -1580,16 +1518,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     href={getBackupFolderUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3 py-2 font-bold text-[#A8335A] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/40 rounded-xl flex items-center gap-1.5 whitespace-nowrap"
+                    className="px-3 py-2 font-bold text-[#1458BA] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/40 rounded-xl flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <ExternalLink className="w-4 h-4 text-[#C23F69]" />
+                    <ExternalLink className="w-4 h-4 text-[#1458BA]" />
                     <span>Open Folder</span>
                   </a>
                   <button
                     type="button"
                     disabled={driveBackupBusy}
                     onClick={handleDriveBackupNow}
-                    className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#F9CAD8] rounded-xl flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
+                    className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#F9CAD8] rounded-xl flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
                   >
                     <Upload className="w-4 h-4" />
                     <span>{driveBackupBusy ? 'Uploading...' : 'Back Up Now'}</span>
@@ -1600,8 +1538,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {onImportBackup && (
                 <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <h4 className="font-bold text-sm text-[#2B1F27]">Restore Backup JSON</h4>
-                    <p className="text-[#6F5A66]">
+                    <h4 className="font-bold text-sm text-[#0E2440]">Restore Backup JSON</h4>
+                    <p className="text-[#435E7E]">
                       Restore a previous JSON archive into the database.
                     </p>
                     {importStatus && (
@@ -1614,8 +1552,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </p>
                     )}
                   </div>
-                  <label className="btn-interactive cursor-pointer px-4 py-2 font-bold text-[#A8335A] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/40 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0">
-                    <Upload className="w-4 h-4 text-[#C23F69]" />
+                  <label className="btn-interactive cursor-pointer px-4 py-2 font-bold text-[#1458BA] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/40 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0">
+                    <Upload className="w-4 h-4 text-[#1458BA]" />
                     <span>Import JSON</span>
                     <input
                       type="file"
@@ -1629,8 +1567,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-bold text-sm text-[#2B1F27]">Reset Sample Data</h4>
-                  <p className="text-[#6F5A66] mt-0.5">
+                  <h4 className="font-bold text-sm text-[#0E2440]">Reset Sample Data</h4>
+                  <p className="text-[#435E7E] mt-0.5">
                     Restore the database to the original sample data.
                   </p>
                 </div>
@@ -1649,7 +1587,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmReset(false)}
-                      className="px-3.5 py-2 font-medium text-[#6F5A66] hover:text-[#2B1F27] bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl"
+                      className="px-3.5 py-2 font-medium text-[#435E7E] hover:text-[#0E2440] bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl"
                     >
                       Cancel
                     </button>
@@ -1658,7 +1596,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmReset(true)}
-                    className="px-4 py-2 font-medium text-[#6F5A66] hover:text-rose-600 bg-[#FCEEF3] hover:bg-rose-50 border border-[#F1DDE5] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 font-medium text-[#435E7E] hover:text-rose-600 bg-[#EAF4FF] hover:bg-rose-50 border border-[#CFE3FA] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>Reset Sample Data</span>
@@ -1669,8 +1607,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {onClearAllData && (
                 <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h4 className="font-bold text-sm text-[#2B1F27]">Clear All Data (Start Fresh)</h4>
-                    <p className="text-[#6F5A66] mt-0.5">
+                    <h4 className="font-bold text-sm text-[#0E2440]">Clear All Data (Start Fresh)</h4>
+                    <p className="text-[#435E7E] mt-0.5">
                       Deletes every client, booking request, transaction, and notification (including the
                       sample data). Packages, add-ons, photographers, templates, and Drive settings are kept.
                       Download a JSON backup first if you need one.
@@ -1691,7 +1629,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmClear(false)}
-                        className="px-3.5 py-2 font-medium text-[#6F5A66] hover:text-[#2B1F27] bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl"
+                        className="px-3.5 py-2 font-medium text-[#435E7E] hover:text-[#0E2440] bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl"
                       >
                         Cancel
                       </button>
@@ -1700,7 +1638,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmClear(true)}
-                      className="px-4 py-2 font-medium text-rose-600 bg-[#FCEEF3] hover:bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                      className="px-4 py-2 font-medium text-rose-600 bg-[#EAF4FF] hover:bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>Clear All Data</span>
@@ -1713,13 +1651,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Subfolder 7: Google Drive & Folder */}
           {activeFolder === 'drive' && (
-            <div className="p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4 text-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F1DDE5]">
+            <div className="p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#CFE3FA]">
                 <div>
-                  <h3 className="text-sm font-bold text-[#2B1F27]">
+                  <h3 className="text-sm font-bold text-[#0E2440]">
                     Google Drive Account &amp; Root Folder Connection
                   </h3>
-                  <p className="text-[#6F5A66] mt-0.5">
+                  <p className="text-[#435E7E] mt-0.5">
                     Client folders and Announcement contents are created automatically when a booking is confirmed.
                   </p>
                 </div>
@@ -1741,7 +1679,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <form onSubmit={handleSaveDriveConfig} className="space-y-3.5">
                 <div className="space-y-1">
-                  <label className="text-[#A8335A] font-bold block">
+                  <label className="text-[#1458BA] font-bold block">
                     Link Main Drive Root
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1752,13 +1690,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={e =>
                         setDriveConfigDraft({ ...driveConfigDraft, main_drive_url: e.target.value })
                       }
-                      className="flex-1 px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      className="flex-1 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                     />
                     <a
                       href={driveConfigDraft.main_drive_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3.5 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#C23F69] font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                      className="px-3.5 py-2 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#1458BA] font-semibold flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <span>Open</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -1767,7 +1705,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[#A8335A] font-bold block">
+                  <label className="text-[#1458BA] font-bold block">
                     Announcement Template Folder Link
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1781,13 +1719,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           announcement_template_url: e.target.value
                         })
                       }
-                      className="flex-1 px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                      className="flex-1 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                     />
                     <a
                       href={driveConfigDraft.announcement_template_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-3.5 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#C23F69] font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                      className="px-3.5 py-2 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#1458BA] font-semibold flex items-center justify-center gap-1.5 shrink-0"
                     >
                       <span>Open</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -1799,7 +1737,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowDriveBlueprint(prev => !prev)}
-                    className="px-3 py-2 rounded-xl bg-[#FFF7FA] hover:bg-[#FCEEF3] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] text-[#435E7E] hover:text-[#0E2440] border border-[#CFE3FA] flex items-center gap-1.5"
                   >
                     <ChevronDown
                       className={`w-3.5 h-3.5 transition-transform ${
@@ -1813,14 +1751,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={onResetDriveConfig}
-                      className="px-3 py-2 rounded-xl bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#6F5A66] hover:text-[#2B1F27] border border-[#F1DDE5] font-medium flex items-center gap-1.5"
+                      className="px-3 py-2 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#435E7E] hover:text-[#0E2440] border border-[#CFE3FA] font-medium flex items-center gap-1.5"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reset Default</span>
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] font-bold flex items-center gap-1.5"
                     >
                       {driveSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                       <span>{driveSavedToast ? 'Saved!' : 'Save'}</span>
@@ -1830,11 +1768,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </form>
 
               {showDriveBlueprint && (
-                <div className="p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl font-mono text-[11px] text-[#A8335A] space-y-1">
+                <div className="p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl font-mono text-[11px] text-[#1458BA] space-y-1">
                   <div>Main Drive Root</div>
                   <div className="pl-4">└─ 2027 / 2. February / 08 February / Graduate Name // Campus</div>
-                  <div className="pl-8 text-[#2B1F27]">├─ JPG</div>
-                  <div className="pl-8 text-[#2B1F27]">├─ Edited Files</div>
+                  <div className="pl-8 text-[#0E2440]">├─ JPG</div>
+                  <div className="pl-8 text-[#0E2440]">├─ Edited Files</div>
                   <div className="pl-8 text-emerald-600">└─ Announcement (Auto-mirror template)</div>
                 </div>
               )}

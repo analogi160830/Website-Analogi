@@ -22,11 +22,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           void install();
         }}
         title="Install Analogi Pict as a desktop/phone app"
-        className={`flex items-center gap-1.5 rounded-xl bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#D9577F]/45 text-[#A8335A] font-semibold transition-all whitespace-nowrap shrink-0 ${
+        className={`flex items-center gap-1.5 rounded-xl bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#1C73E8]/45 text-[#1458BA] font-semibold transition-all whitespace-nowrap shrink-0 ${
           compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
         }`}
       >
-        <Download className="w-3.5 h-3.5 text-[#C23F69]" />
+        <Download className="w-3.5 h-3.5 text-[#1458BA]" />
         <span>Install App</span>
       </button>
     );
@@ -38,44 +38,44 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`flex items-center gap-1.5 rounded-xl bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#D9577F]/45 text-[#A8335A] font-semibold transition-all whitespace-nowrap shrink-0 ${
+          className={`flex items-center gap-1.5 rounded-xl bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#1C73E8]/45 text-[#1458BA] font-semibold transition-all whitespace-nowrap shrink-0 ${
             compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
           }`}
         >
-          <Smartphone className="w-3.5 h-3.5 text-[#C23F69]" />
+          <Smartphone className="w-3.5 h-3.5 text-[#1458BA]" />
           <span>Install on iOS</span>
         </button>
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/37 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-[#FFFFFF] border border-[#F1DDE5] p-6 shadow-2xl space-y-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white/84 backdrop-blur-xl border border-[#CFE3FA] p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#2B1F27]">
+                <h3 className="text-sm font-bold text-[#0E2440]">
                   Add to iPhone / iPad Home Screen
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1 text-[#6F5A66] hover:text-[#2B1F27] rounded-lg"
+                  className="p-1 text-[#435E7E] hover:text-[#0E2440] rounded-lg"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <ol className="text-xs text-[#6F5A66] space-y-2 list-decimal list-inside leading-relaxed">
+              <ol className="text-xs text-[#435E7E] space-y-2 list-decimal list-inside leading-relaxed">
                 <li>
-                  Tap the <strong className="text-[#2B1F27]">Share</strong> button (square with up arrow) in the Safari toolbar.
+                  Tap the <strong className="text-[#0E2440]">Share</strong> button (square with up arrow) in the Safari toolbar.
                 </li>
                 <li>
-                  Scroll down and choose <strong className="text-[#A8335A]">Add to Home Screen</strong>.
+                  Scroll down and choose <strong className="text-[#1458BA]">Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Tap <strong className="text-[#2B1F27]">Add</strong> to open Analogi Pict like a native app.
+                  Tap <strong className="text-[#0E2440]">Add</strong> to open Analogi Pict like a native app.
                 </li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2.5 rounded-xl bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-xs font-bold"
+                className="w-full py-2.5 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] text-xs font-bold"
               >
                 Got it
               </button>

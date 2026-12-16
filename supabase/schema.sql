@@ -90,6 +90,7 @@ create table if not exists public.clients (
   invoice_drive_file_id text,
   invoice_drive_file_url text,
   invoice_drive_error text,
+  fg_workflow jsonb,
   created_at text,
   updated_at text
 );
@@ -186,6 +187,7 @@ create table if not exists public.studio_settings (
   id text primary key,
   selected_year integer,
   photographers jsonb default '[]'::jsonb,
+  photographer_profiles jsonb not null default '{}'::jsonb,
   message_templates jsonb,
   drive_config jsonb,
   updated_at text
@@ -257,7 +259,8 @@ create table if not exists public.fg_sessions (
   drive_jpg_folder_url text,
   drive_edited_folder_url text,
   selected_photo_ids jsonb default '[]'::jsonb,
-  editing_deadline text
+  editing_deadline text,
+  fg_detail jsonb
 );
 create index if not exists fg_sessions_board_hash_idx on public.fg_sessions (board_hash);
 

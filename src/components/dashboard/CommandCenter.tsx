@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { EmberSparks } from '../common/EmberSparks';
 import {
-  Users,
   Calendar,
   Clock,
   AlertCircle,
@@ -20,9 +20,9 @@ import {
   Phone,
   UserX,
   Image as ImageIcon,
-  CalendarCheck,
-  CreditCard,
-  Brush
+  PenLine,
+  ExternalLink,
+  Inbox
 } from 'lucide-react';
 import {
   ClientBooking,
@@ -38,8 +38,7 @@ import {
   buildWhatsAppLink
 } from '../../utils/formatters';
 import { CountUp } from '../common/CountUp';
-
-import { BRAND, BANK_LINE } from '../../config/brand';
+import { LiveWeatherMapCard } from './LiveWeatherMapCard';
 
 interface CommandCenterProps {
   clients: ClientBooking[];
@@ -52,6 +51,9 @@ interface CommandCenterProps {
   onOpenNewBookingModal: () => void;
   onOpenNewTransactionModal: () => void;
   onFinishEditingAndOpenFinalAccess: (clientId: string) => void;
+  onOpenClientPortal?: () => void;
+  onOpenFgPortal?: () => void;
+  customHeroImage?: string;
 }
 
 type AttentionCategory =
@@ -98,7 +100,10 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
   onSelectClient,
   onOpenNewBookingModal,
   onOpenNewTransactionModal,
-  onFinishEditingAndOpenFinalAccess
+  onFinishEditingAndOpenFinalAccess,
+  onOpenClientPortal,
+  onOpenFgPortal,
+  customHeroImage
 }) => {
   // Audit Log filter states
   const [auditSearch, setAuditSearch] = useState('');
@@ -120,16 +125,17 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
   );
   const pendingPaymentsClients = yearClients.filter(c => c.payment_status === 'DP');
   const activeEditing = yearClients.filter(c => c.status === 'editing');
+  const finalAccessClients = yearClients.filter(c => c.status === 'final_access');
 
   const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Operational anchor date = today's local date
-  const todayStr = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
+  // Operational anchor date (2027-02-12 while system clock is pre-2027, or today otherwise)
+  const todayStr =
+    selectedYear === 2027 && new Date().getFullYear() < 2027
+      ? '2027-02-12'
+      : new Date().toISOString().split('T')[0];
   const anchorDate = useMemo(() => parseYmdLocal(todayStr) || new Date(), [todayStr]);
 
   const sessionsToday = yearClients.filter(c => c.photo_date === todayStr);
@@ -150,7 +156,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
       if (c.status === 'cancelled') return;
 
       const hasNoFg =
-        !c.photographer || c.photographer.trim() === '' || c.photographer === 'Unassigned';
+        !c.photographer || c.photographer.trim() === '' || (c.photographer === 'Belum Ditugaskan' || c.photographer.toLowerCase() === 'unassigned');
 
       // 1. Belum dapat fotografer (FG kosong)
       if (hasNoFg) {
@@ -161,9 +167,9 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           id: `${c.id}-no-fg`,
           category: 'no_fg',
           severity: isUrgentSession ? 'critical' : 'high',
-          badgeLabel: 'No Photographer',
-          title: `${c.client_name} has no photographer assigned`,
-          description: `${c.order_id} · ${c.campus} · Photo date ${formatDateIndo(
+          badgeLabel: 'Belum Ada FG',
+          title: `${c.client_name} belum memiliki fotografer (FG)`,
+          description: `${c.order_id} · ${c.campus} · Jadwal foto ${formatDateIndo(
             c.photo_date
           )} (${getStatusDetails(c.status).label})`,
           client: c
@@ -179,11 +185,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             id: `${c.id}-edit-overdue`,
             category: 'editing_overdue',
             severity: 'critical',
-            badgeLabel: `Past Deadline +${overdueDays} Days`,
-            title: `Editing ${c.client_name} is past the deadline`,
-            description: `${c.order_id} · Target date ${formatDateIndo(
+            badgeLabel: `Lewat Deadline +${overdueDays} Hari`,
+            title: `Editing ${c.client_name} melewati deadline`,
+            description: `${c.order_id} · Target selesai ${formatDateIndo(
               c.editing_deadline
-            )} (${c.package_name}, ${c.edit_quota} photos)`,
+            )} (${c.package_name}, ${c.edit_quota} foto)`,
             client: c
           });
         } else if (editDiff !== null && editDiff >= 0 && editDiff <= 3) {
@@ -191,11 +197,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             id: `${c.id}-edit-near`,
             category: 'editing_near',
             severity: editDiff === 0 ? 'critical' : 'high',
-            badgeLabel: editDiff === 0 ? 'Deadline Today' : `Deadline H-${editDiff}`,
-            title: `Editing ${c.client_name} is close to the deadline`,
-            description: `${c.order_id} · Target date ${formatDateIndo(
+            badgeLabel: editDiff === 0 ? 'Deadline Hari Ini' : `Deadline H-${editDiff}`,
+            title: `Editing ${c.client_name} mendekati deadline`,
+            description: `${c.order_id} · Target selesai ${formatDateIndo(
               c.editing_deadline
-            )} (${c.package_name}, ${c.edit_quota} photos)`,
+            )} (${c.package_name}, ${c.edit_quota} foto)`,
             client: c
           });
         }
@@ -204,13 +210,13 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
       // 4. Klien belum melakukan pemilihan foto edit
       if (c.status === 'selection_pending' || c.status === 'file_uploaded') {
         const selDiff = getDiffDaysFromAnchor(c.selection_deadline, anchorDate);
-        let badge = 'Photos Not Selected';
+        let badge = 'Belum Pilih Foto';
         let sev: 'critical' | 'high' | 'medium' = 'medium';
         if (selDiff !== null && selDiff < 0) {
-          badge = `Selection Overdue +${Math.abs(selDiff)} Days`;
+          badge = `Seleksi Lewat +${Math.abs(selDiff)} Hari`;
           sev = 'high';
         } else if (selDiff !== null && selDiff <= 2) {
-          badge = selDiff === 0 ? 'Selection Due Today' : `Selection Due D-${selDiff}`;
+          badge = selDiff === 0 ? 'Batas Pilih Hari Ini' : `Batas Pilih H-${selDiff}`;
           sev = 'high';
         }
         items.push({
@@ -218,12 +224,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           category: 'selection_waiting',
           severity: sev,
           badgeLabel: badge,
-          title: `${c.client_name} has not submitted their edit selection`,
-          description: `${c.order_id} · ${c.campus} · Quota ${c.edit_quota} photos${
-            c.selection_deadline ? ` · Due ${formatDateIndo(c.selection_deadline)}` : ''
+          title: `${c.client_name} belum mengirim pilihan foto edit`,
+          description: `${c.order_id} · ${c.campus} · Kuota ${c.edit_quota} foto${
+            c.selection_deadline ? ` · Batas ${formatDateIndo(c.selection_deadline)}` : ''
           }`,
           client: c,
-          waMessage: `Hi ${c.client_name}, greetings from Analogi Pict. Just a reminder to choose your ${c.edit_quota} favorite photos via the Client Portal (${c.order_id}) so our editors can start processing them. Thank you!`
+          waMessage: `Halo Kak ${c.client_name}, salam dari Analogi Pict. Mengingatkan untuk memilih ${c.edit_quota} foto favorit melalui Client Portal (${c.order_id}) agar tim editor kami dapat segera memprosesnya ya Kak. Terima kasih!`
         });
       }
 
@@ -243,15 +249,15 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           id: `${c.id}-pay-due`,
           category: 'other',
           severity: c.status === 'photo_session' || c.status === 'final_access' ? 'high' : 'medium',
-          badgeLabel: 'Not Fully Paid (Deposit)',
-          title: `Final payment for ${c.client_name} not verified yet`,
-          description: `${c.order_id} · Balance ${formatRupiah(remaining)} · Stage ${
+          badgeLabel: 'Belum Lunas (DP)',
+          title: `Tagihan pelunasan ${c.client_name} belum diverifikasi`,
+          description: `${c.order_id} · Sisa tagihan ${formatRupiah(remaining)} · Tahap ${
             getStatusDetails(c.status).label
           }`,
           client: c,
-          waMessage: `Hi ${c.client_name}, this is a note that the remaining balance for package ${c.package_name} of ${formatRupiah(
+          waMessage: `Halo Kak ${c.client_name}, menginformasikan sisa pelunasan paket ${c.package_name} sebesar ${formatRupiah(
             remaining
-          )} for order ${c.order_id} can be transferred to ${BANK_LINE}. Thank you!`
+          )} untuk pesanan ${c.order_id} dapat ditransfer ke rekening studio Analogi Pict ya Kak. Terima kasih!`
         });
       }
 
@@ -262,15 +268,15 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             id: `${c.id}-final-exp`,
             category: 'other',
             severity: 'high',
-            badgeLabel: expDiff === 0 ? 'Access Ends Today' : `Access Left ${expDiff} Days`,
-            title: `Final Delivery download period ${c.client_name} almost expired`,
-            description: `${c.order_id} · Access ends ${formatDateIndo(
+            badgeLabel: expDiff === 0 ? 'Akses Habis Hari Ini' : `Akses Sisa ${expDiff} Hari`,
+            title: `Masa unduh Final Delivery ${c.client_name} hampir habis`,
+            description: `${c.order_id} · Akses berakhir ${formatDateIndo(
               c.final_access_expires_at
-            )}. Remind the client to download their files.`,
+            )}. Ingatkan klien segera download file.`,
             client: c,
-            waMessage: `Hi ${c.client_name}, your Analogi Pict final file download access (${c.order_id}) remains open until ${formatDateIndo(
+            waMessage: `Halo Kak ${c.client_name}, akses unduh file final Analogi Pict (${c.order_id}) tersisa hingga ${formatDateIndo(
               c.final_access_expires_at
-            )}. Please download & back up all JPG and Edited Files before the link closes automatically!`
+            )}. Segera unduh & amankan seluruh file JPG dan Edited Files sebelum link otomatis ditutup ya Kak!`
           });
         }
       }
@@ -385,687 +391,1168 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  // Combined compact timeline for "Aktivitas Terbaru & Jadwal Hari Ini"
+  const compactFeedItems = useMemo(() => {
+    const sessionEntries = sessionsToday.slice(0, 3).map(s => ({
+      id: `today-${s.id}`,
+      kind: 'session' as const,
+      title: `${s.client_name} (${s.campus || '-'})`,
+      meta: `${s.session_time} · FG ${s.photographer?.trim() || 'Belum Diisi'}`,
+      client: s
+    }));
+
+    const logEntries = logs.slice(0, Math.max(2, 4 - sessionEntries.length)).map(log => {
+      const matched = clients.find(c => c.id === log.client_id || c.order_id === log.order_id);
+      return {
+        id: `log-${log.id}`,
+        kind: 'log' as const,
+        title: log.order_id ? `${log.order_id} · ${log.client_name || log.action}` : log.action,
+        meta: `${log.details} (${log.timestamp})`,
+        client: matched
+      };
+    });
+
+    return [...sessionEntries, ...logEntries].slice(0, 4);
+  }, [sessionsToday, logs, clients]);
+
+  // Recent client previews for Upcoming & Editing cards
+  const upcomingPreview = useMemo(() => {
+    return [...upcomingSessions]
+      .sort((a, b) => (a.photo_date || '').localeCompare(b.photo_date || ''))
+      .slice(0, 3);
+  }, [upcomingSessions]);
+
+  const editingPreview = useMemo(() => {
+    return [...activeEditing]
+      .sort((a, b) => (a.editing_deadline || '').localeCompare(b.editing_deadline || ''))
+      .slice(0, 3);
+  }, [activeEditing]);
+
+  const formatShortDate = (dateStr?: string) => {
+    const d = parseYmdLocal(dateStr);
+    if (!d) return '-';
+    return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(d);
+  };
+
+  const formatDeadlineTag = (dateStr?: string) => {
+    const diff = getDiffDaysFromAnchor(dateStr, anchorDate);
+    if (diff === null) return '-';
+    if (diff < 0) return `+${Math.abs(diff)} hari`;
+    if (diff === 0) return 'Hari ini';
+    return `H-${diff}`;
+  };
+
+  // Full 12-month photo session trend (Jan-Des) for selectedYear based strictly on photo_date
+  const bookingTrend = useMemo(() => {
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const counts = new Array(12).fill(0) as number[];
+    clients.forEach(c => {
+      if (c.status === 'cancelled') return;
+      const src = String(c.photo_date || '').trim();
+      const match = /^(\d{4})-(\d{2})-\d{2}/.exec(src);
+      if (!match) return;
+      const y = Number(match[1]);
+      const m = Number(match[2]) - 1;
+      if (y === selectedYear && m >= 0 && m < 12) {
+        counts[m] += 1;
+      }
+    });
+    return monthNames.map((label, idx) => ({ label, value: counts[idx] }));
+  }, [clients, selectedYear]);
+
+  const trendChart = useMemo(() => {
+    const width = 360;
+    const top = 20;
+    const bottom = 96;
+    const n = bookingTrend.length;
+    const maxVal = Math.max(1, ...bookingTrend.map(p => p.value));
+    const step = n > 1 ? (width - 32) / (n - 1) : 0;
+    const coords = bookingTrend.map((p, i) => ({
+      x: 16 + i * step,
+      y: bottom - (p.value / maxVal) * (bottom - top),
+      ...p
+    }));
+    let line = '';
+    coords.forEach((c, i) => {
+      if (i === 0) {
+        line = `M ${c.x} ${c.y}`;
+      } else {
+        const prev = coords[i - 1];
+        const midX = (prev.x + c.x) / 2;
+        line += ` C ${midX} ${prev.y}, ${midX} ${c.y}, ${c.x} ${c.y}`;
+      }
+    });
+    const area = coords.length
+      ? `${line} L ${coords[coords.length - 1].x} ${bottom} L ${coords[0].x} ${bottom} Z`
+      : '';
+    const peakIndex = coords.reduce((best, c, i) => (c.value > coords[best].value ? i : best), 0);
+    return { coords, line, area, bottom, maxVal, peakIndex };
+  }, [bookingTrend]);
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* 1. Welcome banner with photo collage */}
-      <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-gradient-to-br from-[#E6F0FB] via-[#F7EEF6] to-[#FCE4EC] shadow-[0_24px_60px_-34px_rgba(150,60,95,0.45)]">
-        <div className="relative grid lg:grid-cols-[1.15fr_1fr] min-h-[260px] lg:min-h-[330px]">
-          <div className="relative z-10 flex flex-col justify-center px-6 sm:px-10 py-9 lg:py-12">
-            <span className="inline-flex w-fit items-center gap-2 px-3 py-1 mb-4 rounded-full bg-white/70 border border-white text-[11px] font-semibold tracking-[0.14em] uppercase text-[#C23F69]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D9577F]" /> {BRAND.name} Studio
-            </span>
-            <h1 className="font-display text-[26px] sm:text-[34px] lg:text-[40px] font-extrabold text-[#1F1720] leading-[1.12] tracking-tight max-w-xl">
-              Behind every iconic graduation portrait is a solid team making it happen.
-            </h1>
-            <p className="mt-4 text-[15px] sm:text-base text-[#4A3A43]">
-              Let&apos;s manage the chaos and deliver magic today.
-            </p>
+    <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
+      {/* ABOVE THE FOLD: Hero + Need Attention + Live Map (8 cols) and Trend Chart + Upcoming + Editing (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-164px)]">
+        {/* HERO CARD */}
+        <section className="lg:col-span-8 lg:row-start-1 bestari-hero-glass relative overflow-hidden rounded-[20px] p-4 sm:p-6 lg:px-8 lg:py-7 flex flex-col justify-between gap-4 sm:gap-6">
+          <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-55">
+            <EmberSparks count={12} rise="-260px" />
           </div>
 
-          {/* Collage (ganti foto di public/images/analogi/) */}
-          <div className="relative h-56 sm:h-72 lg:h-auto" aria-hidden="true">
-            <div
-              className="absolute inset-0 lg:right-[34%] bg-cover banner-kenburns"
-              style={{
-                backgroundImage: `url('${BRAND.images.banner}')`,
-                backgroundPosition: '50% 30%',
-                WebkitMaskImage: 'linear-gradient(to right, transparent 0%, #000 30%)',
-                maskImage: 'linear-gradient(to right, transparent 0%, #000 30%)'
-              }}
-            />
-            <div className="hidden lg:block absolute top-4 right-4 w-[38%] h-[52%] rounded-[22px] overflow-hidden ring-4 ring-white/80 shadow-xl rotate-[2deg]">
-              <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide1}')` }} />
+          <div className="relative z-10 flex items-center gap-3 sm:gap-6">
+            <div className="flex-1 min-w-0 space-y-2 sm:space-y-3.5">
+              <div className="flex items-center gap-2 text-[9.5px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#1C73E8]">
+                <span className="hidden sm:block h-px w-6 bg-[#1C73E8]" aria-hidden="true" />
+                <span>Command Center</span>
+              </div>
+
+              <h1 className="font-display-figtree text-[20px] sm:text-[30px] lg:text-[36px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0E2440]">
+                Capture Every Moment,{' '}
+                <span className="text-[#1C73E8] whitespace-nowrap">Frame It!</span>
+              </h1>
+
+              <blockquote className="sm:border-l-2 sm:border-[#1C73E8]/50 sm:pl-4">
+                <p className="text-[11.5px] sm:text-[15px] italic text-[#435E7E] leading-relaxed max-w-[54ch]">
+                  “Your time is limited, so don't waste it living someone else's life.”
+                </p>
+                <footer className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[13px] font-semibold not-italic text-[#1C73E8]">
+                  — Steve Jobs.
+                </footer>
+              </blockquote>
             </div>
-            <div className="hidden lg:block absolute bottom-4 right-6 w-[40%] h-[40%] rounded-[22px] overflow-hidden ring-4 ring-white/80 shadow-xl -rotate-[2deg]">
-              <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide2}')` }} />
+
+            {/* Single lightweight portrait */}
+            <div className="w-[88px] h-[124px] sm:w-[150px] sm:h-[210px] lg:w-[166px] lg:h-[234px] rounded-xl sm:rounded-2xl overflow-hidden border border-white bg-[#EAF4FF] shadow-[0_18px_36px_-14px_rgba(14,52,102,0.32)] shrink-0">
+              <img
+                src={customHeroImage?.trim() || "/images/analogi/hero.jpg"}
+                alt="Potret wisudawan Analogi Pict"
+                width={166}
+                height={234}
+                fetchPriority="high"
+                className="w-full h-full object-cover object-[center_20%]"
+              />
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Quick actions */}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={onOpenNewBookingModal}
-          className="flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#E2628B] to-[#EE89A8] rounded-2xl shadow-[0_14px_28px_-14px_rgba(217,87,127,0.9)] hover:brightness-105 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Booking</span>
-        </button>
-        <button
-          onClick={() => onNavigateTab('requests')}
-          className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-2xl shadow-sm transition-colors"
-        >
-          <CalendarCheck className="w-4 h-4 text-[#6F5A66]" />
-          <span>Booking Requests ({requests.length})</span>
-        </button>
-        <button
-          onClick={onOpenNewTransactionModal}
-          className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-2xl shadow-sm transition-colors"
-        >
-          <CreditCard className="w-4 h-4 text-[#6F5A66]" />
-          <span>Record Transaction</span>
-        </button>
-        <button
-          onClick={() => onNavigateTab('database')}
-          className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-2xl shadow-sm transition-colors"
-        >
-          <Search className="w-4 h-4 text-[#6F5A66]" />
-          <span>Find Client</span>
-        </button>
-      </div>
-
-      {/* 2. Overview metric cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
-        {[
-          {
-            key: 'clients',
-            label: 'Total Clients',
-            value: totalClients,
-            caption: `Operational year ${selectedYear} · 100% Active`,
-            icon: Users,
-            tile: 'bg-[#FDE4EC] text-[#D9577F]',
-            onClick: () => onNavigateTab('database')
-          },
-          {
-            key: 'sessions',
-            label: 'Upcoming Sessions',
-            value: upcomingSessions.length,
-            caption: `${sessionsToday.length} sessions today · All regions`,
-            icon: Calendar,
-            tile: 'bg-[#ECE7FB] text-[#7C6BD6]',
-            onClick: () => scrollToSection('upcoming-sessions')
-          },
-          {
-            key: 'payments',
-            label: 'Pending Payments',
-            value: pendingPaymentsClients.length,
-            caption: 'Awaiting final payment',
-            icon: CreditCard,
-            tile: 'bg-[#FDF1D6] text-[#D49A1E]',
-            onClick: () => scrollToSection('dp-clients')
-          },
-          {
-            key: 'editing',
-            label: 'Active Editing',
-            value: activeEditing.length,
-            caption: 'Max 10-day deadline',
-            icon: Brush,
-            tile: 'bg-[#E3EFFC] text-[#4A8BD6]',
-            onClick: () => scrollToSection('editing-monitor')
-          }
-        ].map(card => {
-          const Icon = card.icon;
-          return (
+          {/* Quick Actions */}
+          <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
             <button
               type="button"
-              key={card.key}
-              onClick={card.onClick}
-              className="soft-card text-left w-full cursor-pointer bg-white/90 border border-[#F3E3EA] p-6 rounded-3xl hover:-translate-y-0.5 hover:border-[#EBC3D2] transition-all"
+              onClick={onOpenNewBookingModal}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full text-[13px] font-bold text-white bg-gradient-to-br from-[#2B86F5] to-[#1662CC] hover:from-[#1C73E8] hover:to-[#1252B0] shadow-[0_10px_24px_-10px_rgba(28,115,232,0.55)] transition-colors cursor-pointer whitespace-nowrap"
             >
-              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${card.tile}`}>
-                <Icon className="w-6 h-6" />
-              </div>
-              <p className="mt-7 text-[13px] font-bold uppercase tracking-[0.04em] text-[#2B1F27]">{card.label}</p>
-              <div className="mt-1 text-[40px] leading-none font-extrabold text-[#1F1720] font-display tabular-nums">
-                <CountUp value={card.value} />
-              </div>
-              <p className="mt-3 text-[13px] text-[#4A3A43]">{card.caption}</p>
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Tambah Booking</span>
             </button>
-          );
-        })}
-      </div>
 
-      {/* 2B. NEED ATTENTION PANEL */}
-      <section className="bg-[#FFFFFF] border border-amber-200 rounded-2xl p-5 shadow-lg space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F1DDE5]">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                  Need Attention
-                </h2>
-                <span className="px-2 py-0.5 text-[11px] font-mono font-bold rounded-full bg-rose-50 text-rose-600 border border-rose-200">
-                  {attentionCounts.all} Need Action
-                </span>
-              </div>
-              <p className="text-xs text-[#6F5A66] mt-0.5">
-                Priority list: clients without a photographer, editing past/near deadline, photos not yet selected, and other important follow-ups.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('database')}
-            className="text-xs font-semibold text-[#C23F69] hover:underline flex items-center gap-1 shrink-0"
-          >
-            <span>Open Main Database</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Category Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {[
-            { id: 'all' as AttentionCategory, label: `All (${attentionCounts.all})` },
-            { id: 'no_fg' as AttentionCategory, label: `No Photographer (${attentionCounts.no_fg})` },
-            {
-              id: 'editing_overdue' as AttentionCategory,
-              label: `Editing Past Deadline (${attentionCounts.editing_overdue})`
-            },
-            {
-              id: 'editing_near' as AttentionCategory,
-              label: `Editing Near Deadline (${attentionCounts.editing_near})`
-            },
-            {
-              id: 'selection_waiting' as AttentionCategory,
-              label: `Photos Not Selected (${attentionCounts.selection_waiting})`
-            },
-            { id: 'other' as AttentionCategory, label: `Other (${attentionCounts.other})` }
-          ].map(tab => (
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setAttentionFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors border cursor-pointer ${
-                attentionFilter === tab.id
-                  ? 'bg-[#D9577F] text-[#FFFFFF] border-[#D9577F]'
-                  : 'bg-[#FFF7FA] text-[#6F5A66] border-[#F1DDE5] hover:text-[#2B1F27]'
-              }`}
+              onClick={() => onNavigateTab('requests')}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
             >
-              {tab.label}
+              <Inbox className="w-4 h-4 text-[#1C73E8] shrink-0" aria-hidden="true" />
+              <span>Requests ({requests.length})</span>
             </button>
-          ))}
-        </div>
 
-        {/* Alerts List */}
-        {visibleAttentionItems.length === 0 ? (
-          <div className="py-8 text-center bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-1">
-            <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
-            <p className="text-xs font-semibold text-[#2B1F27]">
-              No Need Attention items in this category!
-            </p>
-            <p className="text-[11px] text-[#9C8792]">
-              All schedules, photographers, and deadlines are on track.
-            </p>
+            <button
+              type="button"
+              onClick={onOpenNewTransactionModal}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <DollarSign className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+              <span>Catat Transaksi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('database')}
+              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Search className="w-4 h-4 text-[#547294] shrink-0" aria-hidden="true" />
+              <span>Cari Klien</span>
+            </button>
           </div>
-        ) : (
-          <div className="max-h-[360px] overflow-y-auto space-y-2 pr-1">
-            {visibleAttentionItems.map(item => {
-              const sevStyles =
-                item.severity === 'critical'
-                  ? 'border-l-rose-500 bg-rose-50'
-                  : item.severity === 'high'
-                  ? 'border-l-amber-400 bg-amber-50'
-                  : 'border-l-blue-400 bg-[#FCEEF3]';
+        </section>
 
-              const badgeStyles =
-                item.severity === 'critical'
-                  ? 'bg-rose-50 text-rose-600 border-rose-200'
-                  : item.severity === 'high'
-                  ? 'bg-amber-50 text-amber-600 border-amber-200'
-                  : 'bg-blue-50 text-blue-600 border-blue-200';
-
-              const IconComp =
-                item.category === 'no_fg'
-                  ? UserX
-                  : item.category === 'editing_overdue' || item.category === 'editing_near'
-                  ? Clock
-                  : item.category === 'selection_waiting'
-                  ? ImageIcon
-                  : AlertCircle;
-
-              return (
-                <div
-                  key={item.id}
-                  className={`p-3.5 rounded-xl border border-[#F1DDE5] border-l-4 ${sevStyles} flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#D9577F]/40 transition-colors`}
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="p-2 rounded-lg bg-[#FFF7FA] border border-[#F1DDE5] text-[#C23F69] shrink-0 mt-0.5">
-                      <IconComp className="w-4 h-4" />
-                    </div>
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-bold rounded border ${badgeStyles}`}
-                        >
-                          {item.badgeLabel}
-                        </span>
-                        <span className="text-xs font-bold text-[#2B1F27] truncate">
-                          {item.title}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#6F5A66]">{item.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {item.waMessage && (
-                      <a
-                        href={buildWhatsAppLink(item.client.phone, item.waMessage)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-1.5 text-[11px] font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors flex items-center gap-1"
-                      >
-                        <Phone className="w-3 h-3" />
-                        <span>Send WA</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onSelectClient(item.client)}
-                      className="px-3 py-1.5 text-[11px] font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-lg transition-colors cursor-pointer"
-                    >
-                      {item.category === 'no_fg' ? 'Assign Photographer' : 'Open Details'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 2C. EDITING MONITOR (di bawah Need Attention, di atas Today's Tasks) */}
-      <section
-        id="editing-monitor"
-        className="scroll-mt-24 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5"
-      >
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F1DDE5]">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#C23F69]" />
-            <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-              Editing Monitor
-            </h2>
-          </div>
-          <span className="text-xs font-mono text-[#A8335A] font-bold">
-            {activeEditing.length} in Queue
-          </span>
-        </div>
-
-        {activeEditing.length === 0 ? (
-          <p className="text-xs text-[#9C8792] text-center py-6">
-            No active editing queue at the moment.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {activeEditing.map(client => {
-              const hasFg =
-                client.photographer?.trim() && client.photographer !== 'Unassigned';
-              const pickedCount = client.selected_photo_ids?.length || 0;
-              return (
-                <div
-                  key={client.id}
-                  className="p-3.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl space-y-2.5 flex flex-col"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => onSelectClient(client)}
-                        className="text-xs font-bold text-[#2B1F27] hover:text-[#C23F69] hover:underline text-left cursor-pointer"
-                        title="Open client data"
-                      >
-                        {client.client_name}
-                      </button>
-                      <div className="text-[11px] text-[#6F5A66] font-mono">
-                        {client.order_id} · {client.package_name} ({client.edit_quota} Photos)
-                      </div>
-                    </div>
-                    <span className="shrink-0 px-2 py-0.5 text-[10px] font-mono font-bold bg-amber-50 text-amber-600 border border-amber-200 rounded">
-                      Target: {formatDateIndo(client.editing_deadline)}
-                    </span>
-                  </div>
-
-                  <div className="text-[11px] text-[#6F5A66] space-y-0.5">
-                    <div>Campus: <span className="text-[#2B1F27]">{client.campus || '-'}</span></div>
-                    <div>
-                      FG:{' '}
-                      <span className={hasFg ? 'text-[#2B1F27]' : 'text-amber-600'}>
-                        {hasFg ? client.photographer : 'Not Set'}
-                      </span>
-                    </div>
-                    <div>
-                      List edit:{' '}
-                      <span className="text-[#2B1F27]">
-                        {pickedCount > 0 ? `${pickedCount} photos` : 'None yet'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectClient(client)}
-                    className="text-[11px] text-[#C23F69] font-semibold hover:underline self-start cursor-pointer"
-                  >
-                    View Drive link &amp; photo numbers &rarr;
-                  </button>
-
-                  {/* Single-Click "EDITING SELESAI & BUKA FINAL ACCESS" Button */}
-                  <button
-                    onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
-                    className="mt-auto w-full flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] to-[#EE89A8] hover:from-[#EE89A8] hover:to-[#D9577F] rounded-lg transition-all shadow-sm active:scale-98"
-                    title="One button: sets status to Final Access, opens the Edited Files folder, issues the invoice, and starts the 7-calendar-day access period"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>EDITING DONE &amp; OPEN FINAL ACCESS</span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 3. Two-Column Operational Command Split: Today's Tasks & Smart Reminders */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Today's Tasks & Upcoming Sessions */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Today's Tasks (Section 17.4 & 5.2) */}
-          <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F1DDE5]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-2 h-2 rounded-full bg-[#D9577F]" />
-                <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                  Today's Tasks &amp; Operational Priorities
+        {/* RIGHT COLUMN: Trend Chart + Upcoming + Editing */}
+        <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3.5 sm:gap-[18px] min-w-0">
+          {/* Booking Trend Chart (replaces Total Clients) */}
+          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-[18px] flex flex-col gap-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[10px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">
+                  Tren Sesi Foto {selectedYear}
                 </h2>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[24px] sm:text-[30px] font-bold leading-none text-[#0E2440]">
+                    <CountUp value={totalClients} />
+                  </span>
+                  <span className="text-[11px] sm:text-[12.5px] font-semibold text-emerald-600">
+                    Total Klien · Aktif
+                  </span>
+                </div>
               </div>
-              <span className="text-xs font-mono text-[#9C8792]">
-                Target Due Today
-              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('database')}
+                className="inline-flex items-center gap-1 text-[11px] sm:text-[12.5px] font-semibold text-[#1C73E8] hover:underline cursor-pointer min-h-[32px] shrink-0"
+              >
+                <span>Main Database</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
 
-            <div className="space-y-2.5">
-              {/* Task 1: Sesi foto hari ini */}
-              <div className="flex items-center justify-between p-3.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl hover:border-[#D9577F]/30 transition-colors">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0 mt-0.5">
-                    <Camera className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-[#2B1F27]">
-                      Today's Graduation Photo Sessions ({sessionsToday.length} Booking)
-                    </h3>
-                    <p className="text-xs text-[#6F5A66] mt-0.5">
-                      {sessionsToday.length > 0
-                        ? sessionsToday
-                            .slice(0, 2)
-                            .map(
-                              s =>
-                                `${s.client_name} (${s.campus} · FG ${
-                                  s.photographer?.trim() || 'Not Set'
-                                }) ${s.session_time}`
-                            )
-                            .join('; ')
-                        : 'No photo sessions scheduled today.'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    if (sessionsToday[0]) {
-                      onSelectClient(sessionsToday[0]);
-                    } else {
-                      onNavigateTab('database');
+            <button
+              type="button"
+              data-no-scale
+              onClick={() => onNavigateTab('database')}
+              aria-label="Buka Main Database dari grafik tren booking"
+              className="block w-full cursor-pointer"
+            >
+              <svg viewBox="0 0 360 120" className="block w-full h-auto">
+                <defs>
+                  <linearGradient id="analogiTrendArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#1C73E8" stopOpacity="0.34" />
+                    <stop offset="100%" stopColor="#1C73E8" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <line x1="8" y1="96" x2="352" y2="96" stroke="rgba(28,115,232,0.14)" />
+                {trendChart.coords.map((c, i) => (
+                  <rect
+                    key={`bar-${c.label}`}
+                    x={c.x - 6}
+                    y={c.y}
+                    width="12"
+                    height={Math.max(2, trendChart.bottom - c.y)}
+                    rx="3"
+                    fill={
+                      c.value > 0 && i === trendChart.peakIndex
+                        ? 'rgba(28,115,232,0.42)'
+                        : c.value > 0
+                        ? 'rgba(28,115,232,0.20)'
+                        : 'rgba(28,115,232,0.06)'
                     }
-                  }}
-                  className="px-3 py-1.5 text-xs font-medium text-[#C23F69] hover:text-[#A8335A] hover:bg-[#D9577F]/10 rounded-lg transition-colors shrink-0"
-                >
-                  Open Details
-                </button>
-              </div>
-
-              {/* Task 2: Upload JPG Fotografer */}
-              <div className="flex items-center justify-between p-3.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl hover:border-[#D9577F]/30 transition-colors">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-purple-50 text-purple-600 rounded-lg shrink-0 mt-0.5">
-                    <FolderOpen className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-[#2B1F27]">
-                      Photographer Drive JPG Folder Check ({jpgUploadsPending.length} in Queue)
-                    </h3>
-                    <p className="text-xs text-[#6F5A66] mt-0.5">
-                      Check that the RAW/JPG files uploaded by photographers for ongoing sessions are complete.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => onNavigateTab('database')}
-                  className="px-3 py-1.5 text-xs font-medium text-[#6F5A66] hover:text-[#2B1F27] hover:bg-[#F8E3EB] rounded-lg transition-colors shrink-0"
-                >
-                  Check Drive
-                </button>
-              </div>
-
-              {/* Task 3: Klien belum seleksi foto */}
-              <div className="flex items-center justify-between p-3.5 bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl hover:border-amber-300 transition-colors">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-amber-50 text-amber-600 rounded-lg shrink-0 mt-0.5">
-                    <Hourglass className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-[#2B1F27]">
-                      Client Photo Selection Reminder ({selectionPending.length} Clients Waiting)
-                    </h3>
-                    <p className="text-xs text-[#6F5A66] mt-0.5">
-                      {selectionPending.length > 0
-                        ? `${selectionPending[0].client_name} (${selectionPending[0].campus}) and ${Math.max(
-                            0,
-                            selectionPending.length - 1
-                          )} other clients have not submitted their edit list.`
-                        : 'All gallery clients have submitted their edit selection.'}
-                    </p>
-                  </div>
-                </div>
-                {selectionPending[0] ? (
-                  <a
-                    href={buildWhatsAppLink(
-                      selectionPending[0].phone,
-                      `Hi ${selectionPending[0].client_name}, this is Analogi Pict. Just a reminder that your graduation photo gallery for ${selectionPending[0].campus} is ready to be selected in the Client Portal. Thank you!`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3 py-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors shrink-0"
+                  />
+                ))}
+                {trendChart.area && <path d={trendChart.area} fill="url(#analogiTrendArea)" />}
+                {trendChart.line && (
+                  <path d={trendChart.line} fill="none" stroke="#1C73E8" strokeWidth="2.2" strokeLinecap="round" />
+                )}
+                {trendChart.coords.map((c, i) =>
+                  c.value > 0 ? (
+                    <g key={`pt-${c.label}`}>
+                      <circle
+                        cx={c.x}
+                        cy={c.y}
+                        r={i === trendChart.peakIndex ? 4.5 : 3}
+                        fill="#1C73E8"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.6"
+                      />
+                      <text
+                        x={c.x}
+                        y={Math.max(10, c.y - 8)}
+                        textAnchor="middle"
+                        fill={i === trendChart.peakIndex ? '#1458BA' : '#435E7E'}
+                        fontSize="9.5"
+                        fontWeight={i === trendChart.peakIndex ? 700 : 600}
+                      >
+                        {c.value}
+                      </text>
+                    </g>
+                  ) : null
+                )}
+                {trendChart.coords.map((c, i) => (
+                  <text
+                    key={`lbl-${c.label}`}
+                    x={c.x}
+                    y="114"
+                    textAnchor="middle"
+                    fill={c.value > 0 && i === trendChart.peakIndex ? '#1C73E8' : c.value > 0 ? '#435E7E' : '#8AA2BE'}
+                    fontSize="9.5"
+                    fontWeight={c.value > 0 && i === trendChart.peakIndex ? 700 : 400}
                   >
-                    Send WA
-                  </a>
+                    {c.label}
+                  </text>
+                ))}
+              </svg>
+            </button>
+          </section>
+
+          {/* Upcoming */}
+          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
+            <div className="hidden sm:flex items-center justify-between">
+              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Upcoming</h2>
+              <button
+                type="button"
+                onClick={() => scrollToSection('upcoming-sessions')}
+                aria-label="Lihat semua sesi upcoming"
+                className="w-8 h-8 rounded-[10px] bg-[#EAF4FF] border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('upcoming-sessions')}
+                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
+              >
+                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Upcoming</span>
+                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#0E2440] mt-1 sm:mt-0">
+                  <CountUp value={upcomingSessions.length} />
+                </span>
+                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#547294] whitespace-nowrap">
+                  <span className="text-[#1C73E8] font-semibold">{sessionsToday.length} hari ini</span>
+                  <span className="hidden sm:inline"> · Semua wilayah</span>
+                </span>
+              </button>
+              <div className="flex-1 min-w-0 self-stretch border-l border-[#DCEBFA] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
+                {upcomingPreview.length === 0 ? (
+                  <span className="text-[12px] text-[#647F9F]">Belum ada sesi terjadwal.</span>
                 ) : (
-                  <button
-                    onClick={() => onNavigateTab('database')}
-                    className="px-3 py-1.5 text-xs font-medium text-[#6F5A66] hover:text-[#2B1F27] hover:bg-[#F8E3EB] rounded-lg transition-colors shrink-0"
-                  >
-                    View Data
-                  </button>
+                  upcomingPreview.map((c, i) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-no-scale
+                      onClick={() => onSelectClient(c)}
+                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#1A3960] hover:text-[#0E2440] cursor-pointer group ${
+                        i === 2 ? 'hidden sm:flex' : ''
+                      }`}
+                    >
+                      <span className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="truncate">{c.client_name}</span>
+                        <span className="text-[11px] text-[#647F9F] whitespace-nowrap shrink-0">· {formatShortDate(c.photo_date)}</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                    </button>
+                  ))
                 )}
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Upcoming Sessions List */}
-          <div id="upcoming-sessions" className="scroll-mt-24 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F1DDE5]">
-              <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                Upcoming Photo Sessions ({upcomingSessions.length})
-              </h2>
+          {/* Editing */}
+          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
+            <div className="hidden sm:flex items-center justify-between">
+              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Editing</h2>
               <button
-                onClick={() => onNavigateTab('database')}
-                className="text-xs font-medium text-[#C23F69] hover:underline flex items-center gap-1"
+                type="button"
+                onClick={() => scrollToSection('editing-monitor')}
+                aria-label="Lihat semua progres editing"
+                className="w-8 h-8 rounded-[10px] bg-[#EAF4FF] border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] cursor-pointer"
               >
-                <span>View All</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <PenLine className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-
-            <div className="divide-y divide-[#F1DDE5]/50">
-              {upcomingSessions.map(c => {
-                const statusInfo = getStatusDetails(c.status);
-                return (
-                  <div
-                    key={c.id}
-                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FCEEF3]/40 px-2 rounded-lg transition-colors cursor-pointer"
-                    onClick={() => onSelectClient(c)}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono font-bold text-[#C23F69]">
-                          {c.order_id}
-                        </span>
-                        <span className="text-xs font-semibold text-[#2B1F27]">
-                          {c.client_name}
-                        </span>
-                        <span className="text-[11px] text-[#9C8792]">·</span>
-                        <span className="text-xs text-[#6F5A66]">{c.campus}</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9C8792]">
-                        <span>Date: {formatDateIndo(c.photo_date)}</span>
-                        <span>Time: {c.session_time}</span>
-                        <span
-                          className={
-                            c.photographer?.trim() && c.photographer !== 'Unassigned'
-                              ? ''
-                              : 'text-amber-600 font-medium'
-                          }
-                        >
-                          FG:{' '}
-                          {c.photographer?.trim() && c.photographer !== 'Unassigned'
-                            ? c.photographer
-                            : 'Not Set'}
-                        </span>
-                        <span>Package: {c.package_name}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
-                      >
-                        {statusInfo.label}
+            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('editing-monitor')}
+                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
+              >
+                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Editing</span>
+                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#0E2440] mt-1 sm:mt-0">
+                  <CountUp value={activeEditing.length} />
+                </span>
+                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#547294] whitespace-nowrap">
+                  <span className="hidden sm:inline">{editingDeadlinesNear.length} dekat SLA · </span>
+                  <span className="text-[#1C73E8] font-semibold">Max 10 hari</span>
+                </span>
+              </button>
+              <div className="flex-1 min-w-0 self-stretch border-l border-[#DCEBFA] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
+                {editingPreview.length === 0 ? (
+                  <span className="text-[12px] text-[#647F9F]">Tidak ada antrean editing.</span>
+                ) : (
+                  editingPreview.map((c, i) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-no-scale
+                      onClick={() => onSelectClient(c)}
+                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#1A3960] hover:text-[#0E2440] cursor-pointer group ${
+                        i === 2 ? 'hidden sm:flex' : ''
+                      }`}
+                    >
+                      <span className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="truncate">{c.client_name}</span>
+                        <span className="text-[11px] text-[#647F9F] whitespace-nowrap shrink-0">· {formatDeadlineTag(c.editing_deadline)}</span>
                       </span>
-                    </div>
-                  </div>
-                );
-              })}
+                      <ArrowRight className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* MIDDLE PAIR: Need Attention + Live Weather Map (replaces Pending DP) */}
+        <div className="lg:col-span-8 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-[18px] min-w-0">
+          <div className="order-1 md:order-2 flex">
+            <div className="w-full flex flex-col [&>section]:flex-1">
+              <LiveWeatherMapCard />
             </div>
           </div>
 
-          {/* Klien yang sudah bayar DP */}
-          <div id="dp-clients" className="scroll-mt-24 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F1DDE5]">
-              <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                Clients Who Paid a Deposit ({pendingPaymentsClients.length})
-              </h2>
+          <section className="order-2 md:order-1 bestari-attention-glass rounded-[20px] p-4 sm:px-[22px] sm:py-5 flex flex-col justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-rose-700">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+                  <h2 className="text-[11.5px] sm:text-[12px] font-bold uppercase tracking-[0.08em]">
+                    Need Attention ({attentionCounts.all})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('need-attention-panel')}
+                  className="text-[12px] font-medium text-rose-700 hover:text-[#0E2440] underline underline-offset-4 cursor-pointer min-h-[32px]"
+                >
+                  Lihat daftar
+                </button>
+              </div>
+              <p className="text-[12px] sm:text-[13px] text-rose-800/85 leading-snug">
+                Prioritas tindakan: FG kosong, deadline editing, dan seleksi foto klien.
+              </p>
+            </div>
+
+            {attentionItems.length === 0 ? (
+              <div className="rounded-xl bg-white/75 border border-[#DCEBFA] px-3.5 py-3 flex items-center gap-2.5 text-xs text-emerald-700">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Semua jadwal, FG, dan deadline dalam kondisi aman.</span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {attentionItems.slice(0, 3).map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-no-scale
+                    onClick={() => onSelectClient(item.client)}
+                    className="w-full text-left rounded-xl bg-white/82 hover:bg-white border border-[#DCEBFA] px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <span className="mt-1.5 w-[7px] h-[7px] rounded-full bg-[#F4647B] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-semibold text-[#0E2440] line-clamp-2">{item.title}</div>
+                      <div className="text-[11px] text-rose-700/85 truncate mt-0.5">
+                        {item.badgeLabel} · {item.client.order_id}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* ROW 3: Reference Bottom Split (8 cols Aktivitas & Jadwal Hari Ini + 4 cols Portal Quick Access) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch">
+        {/* Left 8 Cols: Aktivitas Terbaru & Jadwal Hari Ini */}
+        <div className="lg:col-span-8 cd-tray flex">
+          <div className="cd-card w-full p-4 sm:p-6 flex flex-col justify-between gap-3.5 sm:gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DCEBFA]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Clock className="w-4 h-4 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <h2 className="text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.06em] text-[#0E2440]">
+                    Aktivitas &amp; Jadwal Hari Ini
+                  </h2>
+                  <p className="text-xs text-[#547294] mt-0.5">
+                    {sessionsToday.length} sesi foto hari ini dan log terbaru.
+                  </p>
+                </div>
+              </div>
               <button
-                onClick={() => onNavigateTab('finance')}
-                className="text-xs font-medium text-[#C23F69] hover:underline flex items-center gap-1"
+                type="button"
+                onClick={() => scrollToSection('audit-log-section')}
+                className="text-xs font-medium text-[#1C73E8] hover:underline cursor-pointer shrink-0"
               >
-                <span>Open Finance</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                Lihat Audit Log
               </button>
             </div>
 
-            {pendingPaymentsClients.length === 0 ? (
-              <p className="text-xs text-[#9C8792] text-center py-6">
-                No clients with deposit status yet.
-              </p>
+            {compactFeedItems.length === 0 ? (
+              <div className="py-5 text-center text-xs text-[#547294]">
+                Belum ada sesi hari ini atau aktivitas terbaru yang tercatat.
+              </div>
             ) : (
-              <div className="divide-y divide-[#F1DDE5]/50">
-                {pendingPaymentsClients.map(c => (
-                  <button
-                    type="button"
-                    key={c.id}
-                    onClick={() => onSelectClient(c)}
-                    className="w-full text-left py-3 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#FCEEF3]/40 rounded-lg transition-colors cursor-pointer"
+              <div className="space-y-2">
+                {compactFeedItems.map(entry => (
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-3 py-1.5 px-2 rounded-xl hover:bg-[#EAF4FF]/70 transition-colors"
                   >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-mono font-bold text-[#C23F69]">{c.order_id}</span>
-                        <span className="text-xs font-semibold text-[#2B1F27]">{c.client_name}</span>
-                        <span className="text-[11px] text-[#9C8792]">·</span>
-                        <span className="text-xs text-[#6F5A66]">{c.campus}</span>
-                      </div>
-                      <div className="text-xs text-[#9C8792]">
-                        Photo date: {formatDateIndo(c.photo_date)} · Package: {c.package_name}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                          entry.kind === 'session' ? 'bg-[#1C73E8]' : 'bg-[#9EC5ED]'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-[#0E2440] truncate">
+                          {entry.title}
+                        </div>
+                        <p className="text-xs text-[#547294] truncate mt-0.5">{entry.meta}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 px-2.5 py-1 text-[11px] font-medium rounded-lg border bg-amber-50 text-amber-600 border-amber-200">
-                      Deposit · awaiting final payment
-                    </span>
-                  </button>
+                    {entry.client && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectClient(entry.client!)}
+                        className="shrink-0 text-xs font-medium text-[#1C73E8] hover:underline cursor-pointer py-0.5"
+                      >
+                        Detail
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
           </div>
         </div>
 
-        {/* Right 1 Col: Smart Reminders & Recent Activity */}
-        <div className="space-y-6">
-          {/* Smart Reminders Feed (Section 17.2) */}
-          <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F1DDE5]">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-[#C23F69]" />
-                <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                  Smart Reminders
-                </h2>
+        {/* Right 4 Cols: Client & FG Portal Quick Access */}
+        <div className="lg:col-span-4 cd-tray flex">
+          <div className="cd-card w-full p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5">
+            <div className="space-y-1.5">
+              <h2 className="text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.06em] text-[#0E2440]">
+                Client &amp; FG Portal Quick Access
+              </h2>
+              <p className="text-[12px] sm:text-[13px] text-[#547294] leading-relaxed">
+                Buka portal wisudawan atau Portal Tim FG lapangan secara langsung.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => (onOpenClientPortal ? onOpenClientPortal() : onNavigateTab('database'))}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 rounded-full text-xs font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#D8ECFF] border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                <span>Portal Klien</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => (onOpenFgPortal ? onOpenFgPortal() : onNavigateTab('schedule'))}
+                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 rounded-full text-xs font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#D8ECFF] border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                <span>Portal FG</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 2B: FULL NEED ATTENTION PANEL (All Filters & Quick Actions Preserved) */}
+      <section
+        id="need-attention-panel"
+        className="scroll-mt-28 cd-tray"
+      >
+        <div className="cd-card p-4 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#DCEBFA]">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[10px] bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-display-figtree text-base font-semibold text-[#0E2440]">
+                    Need Attention
+                  </h2>
+                  <span className="px-2.5 py-0.5 text-[11px] font-figure-inter font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                    {attentionCounts.all} Perlu Tindakan
+                  </span>
+                </div>
+                <p className="text-xs text-[#547294] mt-0.5">
+                  Daftar prioritas klien tanpa fotografer (FG), editing melewati/mendekati deadline, belum memilih foto edit, dan tindak lanjut penting lainnya.
+                </p>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-xs">
-              <div className="p-3 bg-[#FCEEF3] border-l-2 border-[#D9577F] rounded-r-lg space-y-1">
-                <span className="font-bold text-[#2B1F27] block">Deposits Not Yet Confirmed</span>
-                <p className="text-[#6F5A66] leading-snug">
-                  There are {requests.length} prospective graduates in the Booking Requests queue awaiting verification.
-                </p>
-                <button
-                  onClick={() => onNavigateTab('requests')}
-                  className="text-[11px] text-[#C23F69] font-semibold hover:underline inline-block mt-1"
-                >
-                  Open Queue &rarr;
-                </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('database')}
+              className="text-xs font-semibold text-[#1C73E8] hover:underline flex items-center gap-1 shrink-0 cursor-pointer self-start sm:self-auto"
+            >
+              <span>Buka Main Database</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Category Filter Tabs (Swipeable on iPhone, Wrapped on sm+) */}
+          <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 text-xs pb-0.5 sm:pb-0">
+            {[
+              { id: 'all' as AttentionCategory, label: `Semua (${attentionCounts.all})` },
+              { id: 'no_fg' as AttentionCategory, label: `Belum Dapat FG (${attentionCounts.no_fg})` },
+              {
+                id: 'editing_overdue' as AttentionCategory,
+                label: `Editing Overdue (${attentionCounts.editing_overdue})`
+              },
+              {
+                id: 'editing_near' as AttentionCategory,
+                label: `Dekat Deadline (${attentionCounts.editing_near})`
+              },
+              {
+                id: 'selection_waiting' as AttentionCategory,
+                label: `Belum Pilih Foto (${attentionCounts.selection_waiting})`
+              },
+              { id: 'other' as AttentionCategory, label: `Lainnya (${attentionCounts.other})` }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                data-no-scale
+                onClick={() => setAttentionFilter(tab.id)}
+                className={`shrink-0 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors border cursor-pointer whitespace-nowrap ${
+                  attentionFilter === tab.id
+                    ? 'bg-[#1C73E8] text-white border-[#1C73E8] font-semibold'
+                    : 'bg-[#F4F9FF]/90 text-[#547294] border-[#DCEBFA] hover:text-[#0E2440]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Alerts List */}
+          {visibleAttentionItems.length === 0 ? (
+            <div className="py-8 text-center bg-[#F4F9FF]/90 border border-[#DCEBFA] rounded-2xl space-y-1">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" aria-hidden="true" />
+              <p className="text-xs font-semibold text-[#0E2440]">
+                Tidak ada item Need Attention pada kategori ini!
+              </p>
+              <p className="text-[11px] text-[#547294]">
+                Seluruh jadwal, FG, dan deadline berada dalam kondisi aman.
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[380px] overflow-y-auto space-y-2.5 pr-0.5">
+              {visibleAttentionItems.map(item => {
+                const sevStyles =
+                  item.severity === 'critical'
+                    ? 'border-l-rose-500 bg-rose-50/75'
+                    : item.severity === 'high'
+                    ? 'border-l-amber-400 bg-amber-50/75'
+                    : 'border-l-sky-400 bg-[#F4F9FF]';
+
+                const badgeStyles =
+                  item.severity === 'critical'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : item.severity === 'high'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-[#EAF4FF] text-sky-800 border-[#BFDDFB]';
+
+                const IconComp =
+                  item.category === 'no_fg'
+                    ? UserX
+                    : item.category === 'editing_overdue' || item.category === 'editing_near'
+                    ? Clock
+                    : item.category === 'selection_waiting'
+                    ? ImageIcon
+                    : AlertCircle;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-xl border border-[#DCEBFA] border-l-4 ${sevStyles} flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#BFDDFB] transition-colors`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[#1C73E8] shrink-0 mt-0.5">
+                        <IconComp className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 text-[10px] font-semibold rounded-full border ${badgeStyles}`}
+                          >
+                            {item.badgeLabel}
+                          </span>
+                          <span className="text-xs font-semibold text-[#0E2440]">
+                            {item.title}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#547294] leading-relaxed">{item.description}</p>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`shrink-0 gap-2 ${
+                        item.waMessage
+                          ? 'grid grid-cols-2 sm:flex sm:items-center w-full sm:w-auto'
+                          : 'flex w-full sm:w-auto'
+                      }`}
+                    >
+                      {item.waMessage && (
+                        <a
+                          href={buildWhatsAppLink(item.client.phone, item.waMessage)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-[44px] sm:min-h-0 px-3 py-1.5 text-xs sm:text-[11px] font-semibold text-emerald-700 bg-emerald-950/50 hover:bg-emerald-950 border border-emerald-200 rounded-full transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <Phone className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
+                          <span>Kirim WA</span>
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSelectClient(item.client)}
+                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-1.5 text-xs sm:text-[11px] font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-full transition-colors cursor-pointer"
+                      >
+                        {item.category === 'no_fg' ? 'Isi Nama FG' : 'Buka Detail'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 2C: EDITING MONITOR */}
+      <section id="editing-monitor" className="scroll-mt-28 cd-tray">
+        <div className="cd-card p-4 sm:p-6">
+          <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#DCEBFA]">
+            <div className="flex items-center gap-2.5">
+              <Clock className="w-4 h-4 text-[#1C73E8]" aria-hidden="true" />
+              <h2 className="font-display-figtree text-base font-semibold text-[#0E2440]">
+                Editing Monitor
+              </h2>
+            </div>
+            <span className="text-xs font-figure-inter text-[#1C73E8] font-semibold">
+              {activeEditing.length} Antrean
+            </span>
+          </div>
+
+          {activeEditing.length === 0 ? (
+            <p className="text-xs text-[#547294] text-center py-6">
+              Tidak ada antrean editing yang aktif saat ini.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {activeEditing.map(client => {
+                const hasFg =
+                  client.photographer?.trim() && client.photographer !== 'Belum Ditugaskan';
+                const pickedCount = client.selected_photo_ids?.length || 0;
+                return (
+                  <div
+                    key={client.id}
+                    className="p-4 bg-[#F4F9FF] border border-[#DCEBFA] rounded-2xl space-y-2.5 flex flex-col"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onSelectClient(client)}
+                          className="text-xs font-semibold text-[#0E2440] hover:text-[#1C73E8] hover:underline text-left cursor-pointer"
+                          title="Buka data klien"
+                        >
+                          {client.client_name}
+                        </button>
+                        <div className="text-[11px] text-[#547294] font-figure-inter">
+                          {client.order_id} · {client.package_name} ({client.edit_quota} Foto)
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-2.5 py-0.5 text-[10px] font-figure-inter font-semibold bg-amber-50 text-amber-800 border border-amber-800/60 rounded-full">
+                        Target: {formatDateIndo(client.editing_deadline)}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-[#547294] space-y-0.5">
+                      <div>Kampus: <span className="text-[#0E2440]">{client.campus || '-'}</span></div>
+                      <div>
+                        FG:{' '}
+                        <span className={hasFg ? 'text-[#0E2440]' : 'text-amber-700'}>
+                          {hasFg ? client.photographer : 'Belum Diisi'}
+                        </span>
+                      </div>
+                      <div>
+                        List edit:{' '}
+                        <span className="text-[#0E2440]">
+                          {pickedCount > 0 ? `${pickedCount} foto` : 'Belum ada'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectClient(client)}
+                      className="text-xs sm:text-[11px] text-[#1C73E8] font-semibold hover:underline self-start cursor-pointer py-0.5"
+                    >
+                      Lihat link Drive &amp; nomor foto &rarr;
+                    </button>
+
+                    {/* Single-Click "EDITING SELESAI & BUKA FINAL ACCESS" Button */}
+                    <button
+                      type="button"
+                      onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
+                      className="mt-auto w-full min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 py-2.5 px-3 text-xs font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-full transition-colors cursor-pointer"
+                      title="Satu tombol: mengubah status jadi Final Access, membuka folder Edited Files, menerbitkan invoice, dan masa akses 7 hari kalender"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>EDITING SELESAI &amp; BUKA FINAL ACCESS</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* SECTION 3: Two-Column Operational Command Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+        {/* Left 8 Cols: Today's Tasks, Upcoming Sessions & DP Clients */}
+        <div className="lg:col-span-8 space-y-4 sm:space-y-5">
+          {/* Today's Tasks */}
+          <div className="cd-tray">
+            <div className="cd-card p-4 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-[#DCEBFA]">
+                <h2 className="font-display-figtree text-base font-semibold text-[#0E2440]">
+                  Today&apos;s Tasks &amp; Operational Priorities
+                </h2>
+                <span className="text-xs font-figure-inter text-[#547294]">
+                  Target Selesai Hari Ini
+                </span>
               </div>
 
-              <div className="p-3 bg-[#FCEEF3] border-l-2 border-emerald-500 rounded-r-lg space-y-1">
-                <span className="font-bold text-[#2B1F27] block">Final Access Active</span>
-                <p className="text-[#6F5A66] leading-snug">
-                  Clients in Final Delivery have an active download period. Remind them to back up their files.
-                </p>
+              <div className="space-y-2.5">
+                {/* Task 1: Sesi foto hari ini */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[#F4F9FF] border border-[#DCEBFA] rounded-xl hover:border-[#1C73E8]/35 transition-colors">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 bg-[#EAF4FF] text-[#1C73E8] rounded-lg shrink-0 mt-0.5">
+                      <Camera className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#0E2440]">
+                        Sesi Foto Wisuda Hari Ini ({sessionsToday.length} Booking)
+                      </h3>
+                      <p className="text-xs text-[#547294] mt-0.5 leading-relaxed">
+                        {sessionsToday.length > 0
+                          ? sessionsToday
+                              .slice(0, 2)
+                              .map(
+                                s =>
+                                  `${s.client_name} (${s.campus} · FG ${
+                                    s.photographer?.trim() || 'Belum Diisi'
+                                  }) ${s.session_time}`
+                              )
+                              .join('; ')
+                          : 'Tidak ada sesi foto terjadwal hari ini.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sessionsToday[0]) {
+                        onSelectClient(sessionsToday[0]);
+                      } else {
+                        onNavigateTab('database');
+                      }
+                    }}
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#1C73E8] bg-[#1C73E8]/10 sm:bg-transparent hover:bg-[#1C73E8]/15 rounded-full transition-colors shrink-0 cursor-pointer text-center"
+                  >
+                    Buka Detail
+                  </button>
+                </div>
+
+                {/* Task 2: Upload JPG Fotografer */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[#F4F9FF] border border-[#DCEBFA] rounded-xl hover:border-[#1C73E8]/35 transition-colors">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 bg-[#1C73E8]/12 text-[#1C73E8] rounded-lg shrink-0 mt-0.5">
+                      <FolderOpen className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#0E2440]">
+                        Pemeriksaan Folder JPG Drive Fotografer ({jpgUploadsPending.length} Antrean)
+                      </h3>
+                      <p className="text-xs text-[#547294] mt-0.5 leading-relaxed">
+                        Periksa kelengkapan file RAW/JPG yang telah diunggah fotografer untuk sesi foto berjalan.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('database')}
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#D6D8DF] bg-white/[0.05] sm:bg-transparent hover:text-[#0E2440] hover:bg-white/[0.08] rounded-full transition-colors shrink-0 cursor-pointer text-center"
+                  >
+                    Cek Drive
+                  </button>
+                </div>
+
+                {/* Task 3: Klien belum seleksi foto */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-[#F4F9FF] border border-[#DCEBFA] rounded-xl hover:border-amber-400/35 transition-colors">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 bg-amber-50 text-amber-700 rounded-lg shrink-0 mt-0.5">
+                      <Hourglass className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#0E2440]">
+                        Reminder Seleksi Foto Klien ({selectionPending.length} Klien Menunggu)
+                      </h3>
+                      <p className="text-xs text-[#547294] mt-0.5 leading-relaxed">
+                        {selectionPending.length > 0
+                          ? `${selectionPending[0].client_name} (${selectionPending[0].campus}) dan ${Math.max(
+                              0,
+                              selectionPending.length - 1
+                            )} klien lainnya belum mengirim list foto edit.`
+                          : 'Seluruh klien galeri sudah mengirimkan list pilihan foto edit.'}
+                      </p>
+                    </div>
+                  </div>
+                  {selectionPending[0] ? (
+                    <a
+                      href={buildWhatsAppLink(
+                        selectionPending[0].phone,
+                        `Halo Kak ${selectionPending[0].client_name}, ini dari Analogi Pict. Mengingatkan kembali bahwa galeri foto wisuda kakak di ${selectionPending[0].campus} sudah siap untuk dipilih di Client Portal ya kak. Terima kasih!`
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center px-3.5 py-2 sm:py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50/90 sm:bg-transparent hover:bg-emerald-50 rounded-full transition-colors shrink-0"
+                    >
+                      Kirim WA
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('database')}
+                      className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#D6D8DF] bg-white/[0.05] sm:bg-transparent hover:text-[#0E2440] hover:bg-white/[0.08] rounded-full transition-colors shrink-0 cursor-pointer text-center"
+                    >
+                      Lihat Data
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Recent Activity Stream (Section 5.2) */}
-          <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5">
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#F1DDE5]">
-              <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                Recent State Transitions
-              </h2>
-              <a
-                href="#audit-log-section"
-                className="text-[11px] font-semibold text-[#C23F69] hover:underline"
-              >
-                View All &darr;
-              </a>
-            </div>
-            <div className="space-y-3">
-              {logs.slice(0, 4).map(log => (
-                <div key={log.id} className="text-xs space-y-1 pb-2.5 border-b border-[#F1DDE5]/40 last:border-b-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2 text-[#9C8792]">
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#FFF7FA] border border-[#F1DDE5] text-[#C23F69]">
-                      {log.admin_user_id || 'ADM-001'}
-                    </span>
-                    <span className="text-[10px] font-mono">{log.timestamp}</span>
-                  </div>
-                  <div className="font-semibold text-[#2B1F27] text-[11px]">
-                    {log.order_id ? `${log.order_id} · ${log.client_name}` : log.action}
-                  </div>
-                  <p className="text-[#6F5A66] text-[11px] leading-relaxed">{log.details}</p>
+          {/* Upcoming Sessions List */}
+          <div id="upcoming-sessions" className="scroll-mt-28 cd-tray">
+            <div className="cd-card p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-[#DCEBFA]">
+                <h2 className="font-display-figtree text-sm sm:text-base font-semibold text-[#0E2440]">
+                  Jadwal Sesi Foto Mendatang ({upcomingSessions.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('database')}
+                  className="text-xs font-medium text-[#1C73E8] hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <span>Lihat Semua</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {upcomingSessions.length === 0 ? (
+                <p className="text-xs text-[#547294] text-center py-6">
+                  Belum ada jadwal sesi foto mendatang untuk tahun {selectedYear}.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#E4F0FC]">
+                  {upcomingSessions.map(c => {
+                    const statusInfo = getStatusDetails(c.status);
+                    return (
+                      <button
+                        type="button"
+                        data-no-scale
+                        key={c.id}
+                        className="w-full text-left py-3 px-2 sm:px-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 hover:bg-[#EAF4FF]/70 rounded-xl transition-colors cursor-pointer"
+                        onClick={() => onSelectClient(c)}
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-figure-inter font-semibold text-[#1C73E8]">
+                              {c.order_id}
+                            </span>
+                            <span className="text-xs font-semibold text-[#0E2440]">
+                              {c.client_name}
+                            </span>
+                            <span className="text-[11px] text-[#547294]">·</span>
+                            <span className="text-xs text-[#547294]">{c.campus}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#547294]">
+                            <span>Tgl: {formatDateIndo(c.photo_date)}</span>
+                            <span>Jam: {c.session_time}</span>
+                            <span
+                              className={
+                                c.photographer?.trim() && c.photographer !== 'Belum Ditugaskan'
+                                  ? ''
+                                  : 'text-amber-700 font-medium'
+                              }
+                            >
+                              FG:{' '}
+                              {c.photographer?.trim() && c.photographer !== 'Belum Ditugaskan'
+                                ? c.photographer
+                                : 'Belum Diisi'}
+                            </span>
+                            <span>Paket: {c.package_name}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2.5 py-1 text-[11px] font-medium rounded-full border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
+                          >
+                            {statusInfo.label}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
+            </div>
+          </div>
+
+          {/* Klien yang sudah bayar DP */}
+          <div id="dp-clients" className="scroll-mt-28 cd-tray">
+            <div className="cd-card p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-[#DCEBFA]">
+                <h2 className="font-display-figtree text-sm sm:text-base font-semibold text-[#0E2440]">
+                  Klien Sudah Bayar DP ({pendingPaymentsClients.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('finance')}
+                  className="text-xs font-medium text-[#1C73E8] hover:underline flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <span>Buka Finance</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {pendingPaymentsClients.length === 0 ? (
+                <p className="text-xs text-[#547294] text-center py-6">
+                  Belum ada klien dengan status DP.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#E4F0FC]">
+                  {pendingPaymentsClients.map(c => (
+                    <button
+                      type="button"
+                      data-no-scale
+                      key={c.id}
+                      onClick={() => onSelectClient(c)}
+                      className="w-full text-left py-3 px-2 sm:px-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#EAF4FF]/70 rounded-xl transition-colors cursor-pointer"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-figure-inter font-semibold text-[#1C73E8]">{c.order_id}</span>
+                          <span className="text-xs font-semibold text-[#0E2440]">{c.client_name}</span>
+                          <span className="text-[11px] text-[#547294]">·</span>
+                          <span className="text-xs text-[#547294]">{c.campus}</span>
+                        </div>
+                        <div className="text-xs text-[#547294]">
+                          Tgl foto: {formatDateIndo(c.photo_date)} · Paket: {c.package_name}
+                        </div>
+                      </div>
+                      <span className="self-start sm:self-auto shrink-0 px-2.5 py-1 text-[11px] font-medium rounded-full border bg-amber-50 text-amber-800 border-amber-800/60">
+                        DP · menunggu pelunasan
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right 4 Cols: Smart Reminders & Recent State Transitions */}
+        <div className="lg:col-span-4 space-y-5">
+          {/* Smart Reminders Feed */}
+          <div className="cd-tray">
+            <div className="cd-card p-4 sm:p-6">
+              <div className="flex items-center gap-2 mb-4 pb-3 border-b border-[#DCEBFA]">
+                <AlertCircle className="w-4 h-4 text-[#1C73E8]" aria-hidden="true" />
+                <h2 className="font-display-figtree text-sm sm:text-base font-semibold text-[#0E2440]">
+                  Smart Reminders
+                </h2>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="p-3.5 bg-[#F4F9FF] border border-[#DCEBFA] rounded-xl space-y-1">
+                  <span className="font-semibold text-[#0E2440] block">DP Masuk Belum Dikonfirmasi</span>
+                  <p className="text-[#547294] leading-snug">
+                    Ada {requests.length} calon wisudawan di antrean Booking Requests menunggu verifikasi.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('requests')}
+                    className="text-[11px] text-[#1C73E8] font-semibold hover:underline inline-block mt-1 cursor-pointer"
+                  >
+                    Buka Antrean &rarr;
+                  </button>
+                </div>
+
+                <div className="p-3.5 bg-[#F4F9FF] border border-[#DCEBFA] rounded-xl space-y-1">
+                  <span className="font-semibold text-[#0E2440] block">
+                    Final Access Aktif ({finalAccessClients.length})
+                  </span>
+                  {finalAccessClients.length > 0 ? (
+                    <p className="text-[#547294] leading-snug">
+                      {finalAccessClients[0].client_name} ({finalAccessClients[0].order_id})
+                      {finalAccessClients[0].final_access_expires_at
+                        ? ` memiliki akses unduh hingga ${formatDateIndo(finalAccessClients[0].final_access_expires_at)}.`
+                        : ' sedang dalam tahap Final Delivery.'}
+                    </p>
+                  ) : (
+                    <p className="text-[#547294] leading-snug">
+                      Belum ada klien yang sedang aktif di tahap Final Access saat ini.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent State Transitions */}
+          <div className="cd-tray">
+            <div className="cd-card p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-[#DCEBFA]">
+                <h2 className="font-display-figtree text-sm sm:text-base font-semibold text-[#0E2440]">
+                  Recent State Transitions
+                </h2>
+                <a
+                  href="#audit-log-section"
+                  className="text-[11px] font-semibold text-[#1C73E8] hover:underline shrink-0"
+                >
+                  Lihat Semua &darr;
+                </a>
+              </div>
+              {logs.length === 0 ? (
+                <p className="text-xs text-[#547294] py-4 text-center">
+                  Belum ada log transisi status.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {logs.slice(0, 4).map(log => (
+                    <div
+                      key={log.id}
+                      className="text-xs space-y-1 pb-2.5 border-b border-white/[0.06] last:border-b-0 last:pb-0"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[#547294]">
+                        <span className="font-figure-inter text-[10px] px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[#1C73E8]">
+                          {log.admin_user_id || 'ADM-001'}
+                        </span>
+                        <span className="text-[10px] font-figure-inter">{log.timestamp}</span>
+                      </div>
+                      <div className="font-semibold text-[#0E2440] text-[11px]">
+                        {log.order_id ? `${log.order_id} · ${log.client_name}` : log.action}
+                      </div>
+                      <p className="text-[#547294] text-[11px] leading-relaxed">{log.details}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1074,244 +1561,333 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
       {/* 4. DETAILED AUDIT LOG & PROJECT PROGRESSION SYSTEM */}
       <section
         id="audit-log-section"
-        className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl overflow-hidden"
+        className="scroll-mt-28 cd-tray"
       >
-        {/* Audit Log Header */}
-        <div className="p-5 border-b border-[#F1DDE5] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#FCEEF3] border border-[#D9577F]/30 flex items-center justify-center text-[#C23F69] shrink-0">
-              <History className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-bold text-[#2B1F27] tracking-wide uppercase">
-                  Detailed Audit Log &amp; Project Progression
-                </h2>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#D9577F]/15 text-[#A8335A] border border-[#D9577F]/30 rounded">
-                  {stateTransitionCount} State Transitions · {logs.length} Total Logs
-                </span>
+        <div className="cd-card overflow-hidden">
+          {/* Audit Log Header */}
+          <div className="p-4 sm:p-5 border-b border-[#DCEBFA] flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#F4F9FF] border border-[#1C73E8]/30 flex items-center justify-center text-[#1C73E8] shrink-0">
+                <History className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
               </div>
-              <p className="text-xs text-[#6F5A66] mt-0.5">
-                Automatic record of every project stage change, with precise timestamps and the person responsible.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={handleExportAuditCsv}
-              className="px-3 py-1.5 text-xs font-semibold text-[#2B1F27] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] rounded-xl transition-colors flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5 text-[#C23F69]" />
-              <span>Export CSV</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Audit Log Filters */}
-        <div className="p-4 bg-[#FFF7FA]/70 border-b border-[#F1DDE5] space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
-            {/* Search Box */}
-            <div className="relative md:col-span-5">
-              <Search className="w-3.5 h-3.5 text-[#9C8792] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={auditSearch}
-                onChange={e => setAuditSearch(e.target.value)}
-                placeholder="Search Order ID, Client, Admin ID (ADM-001), or status transition..."
-                className="w-full pl-9 pr-3 py-2 bg-[#FFFFFF] border border-[#F1DDE5] rounded-lg text-[#2B1F27] placeholder-[#9C8792] focus:outline-none focus:border-[#D9577F]"
-              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-display-figtree text-sm sm:text-base font-semibold text-[#0E2440]">
+                    Detailed Audit Log &amp; Project Progression
+                  </h2>
+                  <span className="px-2 py-0.5 text-[10px] font-figure-inter font-semibold bg-[#1C73E8]/15 text-[#1458BA] border border-[#1C73E8]/30 rounded-full">
+                    {stateTransitionCount} Transisi · {logs.length} Log
+                  </span>
+                </div>
+                <p className="text-xs text-[#547294] mt-0.5">
+                  Rekam jejak otomatis setiap perpindahan tahap proyek, timestamp presisi, dan penanggung jawab.
+                </p>
+              </div>
             </div>
 
-            {/* Client Progression Filter */}
-            <div className="md:col-span-4">
-              <select
-                value={auditClientFilter}
-                onChange={e => setAuditClientFilter(e.target.value)}
-                className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
-              >
-                <option value="all">All Client Projects (Progression Timeline)</option>
-                {clients.map(c => (
-                  <option key={c.id} value={c.order_id}>
-                    {c.order_id} · {c.client_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Admin Operator Filter */}
-            <div className="md:col-span-3">
-              <select
-                value={auditAdminFilter}
-                onChange={e => setAuditAdminFilter(e.target.value)}
-                className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F] font-mono"
-              >
-                <option value="all">All Admin / Actor IDs</option>
-                {uniqueAdminIds.map(id => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Event Category Tabs */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] text-[#9C8792] font-semibold flex items-center gap-1 mr-1">
-              <Filter className="w-3 h-3" />
-              <span>Category:</span>
-            </span>
-            {[
-              { id: 'all', label: `All Activities (${logs.length})` },
-              { id: 'state_transition', label: `State Transitions (${stateTransitionCount})` },
-              { id: 'payment', label: 'Payments' },
-              { id: 'data_update', label: 'Edit Client Data' },
-              { id: 'portal_action', label: 'Client Portal' }
-            ].map(tab => (
+            <div className="flex items-center gap-2 shrink-0">
               <button
-                key={tab.id}
-                onClick={() => setAuditTypeFilter(tab.id)}
-                className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors border ${
-                  auditTypeFilter === tab.id
-                    ? 'bg-[#D9577F] text-[#FFFFFF] border-[#D9577F]'
-                    : 'bg-[#FFFFFF] text-[#6F5A66] border-[#F1DDE5] hover:text-[#2B1F27]'
-                }`}
+                type="button"
+                onClick={handleExportAuditCsv}
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#D8ECFF] border border-[#CFE3FA] rounded-full transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {tab.label}
+                <Download className="w-3.5 h-3.5 text-[#1C73E8]" aria-hidden="true" />
+                <span>Export CSV</span>
               </button>
-            ))}
+            </div>
           </div>
-        </div>
 
-        {/* Audit Log Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-[#FFF7FA] border-b border-[#F1DDE5] text-[#9C8792] font-semibold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-4 font-mono">Timestamp</th>
-                <th className="py-3 px-4">Admin User ID</th>
-                <th className="py-3 px-4">Project / Client</th>
-                <th className="py-3 px-4">Stage Transition (Progression)</th>
-                <th className="py-3 px-4">Audit Detail</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1DDE5]/50">
-              {visibleAuditLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-10 text-center text-[#9C8792]">
-                    No audit records match the current filter.
-                  </td>
-                </tr>
-              ) : (
-                visibleAuditLogs.map(log => {
-                  const matchedClient = clients.find(
-                    c => c.id === log.client_id || c.order_id === log.order_id
-                  );
-                  const isTransition = Boolean(log.from_status && log.to_status);
+          {/* Audit Log Filters */}
+          <div className="p-3.5 sm:p-4 bg-[#F4F9FF]/90/80 border-b border-[#DCEBFA] space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+              {/* Search Box */}
+              <div className="relative md:col-span-5">
+                <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#547294] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label="Cari catatan audit"
+                  value={auditSearch}
+                  onChange={e => setAuditSearch(e.target.value)}
+                  placeholder="Cari Order ID, Klien, Admin ID..."
+                  className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-base sm:text-xs text-[#0E2440] placeholder-[#7F98B5] focus:outline-none focus:border-[#1C73E8]"
+                />
+              </div>
 
-                  return (
-                    <tr
-                      key={log.id}
-                      className="hover:bg-[#FCEEF3]/60 transition-colors align-top"
-                    >
-                      {/* Timestamp */}
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-[#6F5A66] whitespace-nowrap">
+              {/* Client Progression Filter */}
+              <div className="md:col-span-4">
+                <select
+                  aria-label="Filter proyek klien"
+                  value={auditClientFilter}
+                  onChange={e => setAuditClientFilter(e.target.value)}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-base sm:text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8] cursor-pointer"
+                >
+                  <option value="all">Semua Proyek Klien</option>
+                  {clients.map(c => (
+                    <option key={c.id} value={c.order_id}>
+                      {c.order_id} · {c.client_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Admin Operator Filter */}
+              <div className="md:col-span-3">
+                <select
+                  aria-label="Filter operator admin"
+                  value={auditAdminFilter}
+                  onChange={e => setAuditAdminFilter(e.target.value)}
+                  className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-base sm:text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8] font-figure-inter cursor-pointer"
+                >
+                  <option value="all">Semua Admin / Actor ID</option>
+                  {uniqueAdminIds.map(id => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Event Category Tabs (Swipeable on iPhone) */}
+            <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 text-xs pb-0.5 sm:pb-0">
+              <span className="shrink-0 text-[11px] text-[#547294] font-semibold flex items-center gap-1 mr-1">
+                <Filter className="w-3 h-3" aria-hidden="true" />
+                <span>Kategori:</span>
+              </span>
+              {[
+                { id: 'all', label: `Semua (${logs.length})` },
+                { id: 'state_transition', label: `Transisi (${stateTransitionCount})` },
+                { id: 'payment', label: 'Pembayaran' },
+                { id: 'data_update', label: 'Edit Data' },
+                { id: 'portal_action', label: 'Portal Klien' }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-no-scale
+                  onClick={() => setAuditTypeFilter(tab.id)}
+                  className={`shrink-0 min-h-[44px] sm:min-h-[36px] px-3.5 sm:px-3 py-1.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold transition-colors border cursor-pointer whitespace-nowrap ${
+                    auditTypeFilter === tab.id
+                      ? 'bg-[#1C73E8] text-white border-[#1C73E8]'
+                      : 'bg-[#F4F9FF] text-[#547294] border-[#DCEBFA] hover:text-[#0E2440]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Mobile Audit Log Card List (iPhone 14 Pro friendly, zero sideways table scroll) */}
+          <div className="md:hidden divide-y divide-white/[0.07]">
+            {visibleAuditLogs.length === 0 ? (
+              <div className="py-10 px-4 text-center text-xs text-[#547294]">
+                Belum ada catatan audit yang cocok dengan filter saat ini.
+              </div>
+            ) : (
+              visibleAuditLogs.map(log => {
+                const matchedClient = clients.find(
+                  c => c.id === log.client_id || c.order_id === log.order_id
+                );
+                const isTransition = Boolean(log.from_status && log.to_status);
+
+                return (
+                  <div key={log.id} className="p-3.5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#1C73E8]/30 font-figure-inter text-[10px] font-semibold text-[#1C73E8]">
+                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                        <span>{log.admin_user_id || 'ADM-001'}</span>
+                      </span>
+                      <span className="font-figure-inter text-[11px] text-[#547294]">
                         {log.timestamp}
-                      </td>
+                      </span>
+                    </div>
 
-                      {/* Admin User ID & Actor */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded bg-[#FFF7FA] border border-[#D9577F]/30 font-mono text-[11px] font-bold text-[#C23F69]">
-                            <ShieldCheck className="w-3 h-3" />
-                            <span>{log.admin_user_id || 'ADM-001'}</span>
+                    {log.order_id ? (
+                      <button
+                        type="button"
+                        onClick={() => matchedClient && onSelectClient(matchedClient)}
+                        disabled={!matchedClient}
+                        className={`text-left block ${matchedClient ? 'cursor-pointer' : 'cursor-default'}`}
+                      >
+                        <span className="font-figure-inter font-semibold text-[#1C73E8]">
+                          {log.order_id}
+                        </span>
+                        <span className="text-[#547294]"> · </span>
+                        <span className="font-semibold text-[#0E2440]">{log.client_name || '-'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#547294] block">Sistem Global · {log.actor}</span>
+                    )}
+
+                    <div>
+                      {isTransition ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[11px] text-[#547294] font-medium">
+                            {getAuditStatusLabel(log.from_status)}
                           </span>
-                          <span className="text-[11px] text-[#6F5A66]">{log.actor}</span>
+                          <ArrowRight className="w-3 h-3 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-950/50 border border-emerald-200 text-[11px] text-emerald-700 font-semibold">
+                            {getAuditStatusLabel(log.to_status)}
+                          </span>
                         </div>
-                      </td>
+                      ) : (
+                        <span className="inline-block px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[11px] text-[#547294] font-medium">
+                          {log.action}
+                        </span>
+                      )}
+                    </div>
 
-                      {/* Project / Client */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {log.order_id ? (
-                          <button
-                            type="button"
-                            onClick={() => matchedClient && onSelectClient(matchedClient)}
-                            disabled={!matchedClient}
-                            className={`text-left group ${
-                              matchedClient ? 'cursor-pointer' : 'cursor-default'
-                            }`}
+                    <p className="text-xs text-[#E8E6E0] leading-relaxed">{log.details}</p>
+
+                    {log.changed_fields && log.changed_fields.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {log.changed_fields.map(f => (
+                          <span
+                            key={f}
+                            className="px-1.5 py-0.5 text-[10px] font-figure-inter bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[#547294] rounded"
                           >
-                            <span className="font-mono font-bold text-[#A8335A] group-hover:underline block">
-                              {log.order_id}
-                            </span>
-                            <span className="text-[11px] text-[#2B1F27] block">
-                              {log.client_name || '-'}
-                            </span>
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-[#9C8792]">Global System</span>
-                        )}
-                      </td>
-
-                      {/* Progression Badges */}
-                      <td className="py-3.5 px-4">
-                        {isTransition ? (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="px-2 py-0.5 rounded bg-[#FFF7FA] border border-[#F1DDE5] text-[11px] text-[#6F5A66] font-medium">
-                              {getAuditStatusLabel(log.from_status)}
-                            </span>
-                            <ArrowRight className="w-3.5 h-3.5 text-[#C23F69] shrink-0" />
-                            <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-600 font-semibold">
-                              {getAuditStatusLabel(log.to_status)}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded bg-[#FFF7FA] border border-[#F1DDE5] text-[11px] text-[#6F5A66] font-medium">
-                            {log.action}
+                            {f}
                           </span>
-                        )}
-                      </td>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
 
-                      {/* Details */}
-                      <td className="py-3.5 px-4 max-w-md">
-                        <p className="text-xs text-[#2B1F27] leading-relaxed">{log.details}</p>
-                        {log.changed_fields && log.changed_fields.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {log.changed_fields.map(f => (
-                              <span
-                                key={f}
-                                className="px-1.5 py-0.5 text-[10px] font-mono bg-[#FFF7FA] border border-[#F1DDE5] text-[#6F5A66] rounded"
-                              >
-                                {f}
-                              </span>
-                            ))}
+          {/* Desktop Audit Log Table (md+) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F4F9FF]/90 border-b border-[#DCEBFA] text-[#547294] font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-4 font-figure-inter">Timestamp</th>
+                  <th className="py-3 px-4">Admin User ID</th>
+                  <th className="py-3 px-4">Proyek / Klien</th>
+                  <th className="py-3 px-4">Transisi Tahap (Progression)</th>
+                  <th className="py-3 px-4">Detail Audit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E4F0FC]">
+                {visibleAuditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-[#547294]">
+                      Belum ada catatan audit yang cocok dengan filter saat ini.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleAuditLogs.map(log => {
+                    const matchedClient = clients.find(
+                      c => c.id === log.client_id || c.order_id === log.order_id
+                    );
+                    const isTransition = Boolean(log.from_status && log.to_status);
+
+                    return (
+                      <tr
+                        key={log.id}
+                        className="hover:bg-[#EAF4FF]/70 transition-colors align-top"
+                      >
+                        {/* Timestamp */}
+                        <td className="py-3.5 px-4 font-figure-inter text-[11px] text-[#547294] whitespace-nowrap">
+                          {log.timestamp}
+                        </td>
+
+                        {/* Admin User ID & Actor */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#1C73E8]/30 font-figure-inter text-[11px] font-semibold text-[#1C73E8]">
+                              <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                              <span>{log.admin_user_id || 'ADM-001'}</span>
+                            </span>
+                            <span className="text-[11px] text-[#547294]">{log.actor}</span>
                           </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        </td>
 
-        {/* Footer */}
-        <div className="p-3.5 bg-[#FFF7FA] border-t border-[#F1DDE5] flex items-center justify-between text-xs text-[#9C8792]">
-          <span>
-            Showing {visibleAuditLogs.length} of {filteredAuditLogs.length} audit records
-          </span>
-          {filteredAuditLogs.length > 10 && (
-            <button
-              onClick={() => setShowAllAuditLogs(!showAllAuditLogs)}
-              className="text-[#C23F69] hover:underline font-semibold"
-            >
-              {showAllAuditLogs
-                ? 'Show Less (10 Latest)'
-                : `Show All (${filteredAuditLogs.length} Log)`}
-            </button>
-          )}
+                        {/* Project / Client */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {log.order_id ? (
+                            <button
+                              type="button"
+                              onClick={() => matchedClient && onSelectClient(matchedClient)}
+                              disabled={!matchedClient}
+                              className={`text-left group ${
+                                matchedClient ? 'cursor-pointer' : 'cursor-default'
+                              }`}
+                            >
+                              <span className="font-figure-inter font-semibold text-[#1C73E8] group-hover:underline block">
+                                {log.order_id}
+                              </span>
+                              <span className="text-[11px] text-[#0E2440] block">
+                                {log.client_name || '-'}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-[#547294]">Sistem Global</span>
+                          )}
+                        </td>
+
+                        {/* Progression Badges */}
+                        <td className="py-3.5 px-4">
+                          {isTransition ? (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[11px] text-[#547294] font-medium">
+                                {getAuditStatusLabel(log.from_status)}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-950/50 border border-emerald-200 text-[11px] text-emerald-700 font-semibold">
+                                {getAuditStatusLabel(log.to_status)}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[11px] text-[#547294] font-medium">
+                              {log.action}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Details */}
+                        <td className="py-3.5 px-4 max-w-md">
+                          <p className="text-xs text-[#0E2440] leading-relaxed">{log.details}</p>
+                          {log.changed_fields && log.changed_fields.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {log.changed_fields.map(f => (
+                                <span
+                                  key={f}
+                                  className="px-1.5 py-0.5 text-[10px] font-figure-inter bg-[#F4F9FF]/90 border border-[#DCEBFA] text-[#547294] rounded"
+                                >
+                                  {f}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Footer */}
+          <div className="p-3.5 bg-[#F4F9FF]/90 border-t border-[#DCEBFA] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#547294]">
+            <span>
+              Menampilkan {visibleAuditLogs.length} dari {filteredAuditLogs.length} catatan audit
+            </span>
+            {filteredAuditLogs.length > 10 && (
+              <button
+                type="button"
+                onClick={() => setShowAllAuditLogs(!showAllAuditLogs)}
+                className="text-[#1C73E8] hover:underline font-semibold cursor-pointer self-start sm:self-auto"
+              >
+                {showAllAuditLogs
+                  ? 'Tampilkan Lebih Sedikit (10 Terbaru)'
+                  : `Tampilkan Semua (${filteredAuditLogs.length} Log)`}
+              </button>
+            )}
+          </div>
         </div>
       </section>
     </div>

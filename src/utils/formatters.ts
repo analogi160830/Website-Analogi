@@ -156,8 +156,8 @@ export function getStatusDetails(status: BookingStatus): {
       return {
         label: '06 Final Access',
         badgeBg: 'bg-yellow-50',
-        badgeText: 'text-[#A8335A]',
-        badgeBorder: 'border-[#D9577F]/60'
+        badgeText: 'text-[#1458BA]',
+        badgeBorder: 'border-[#1C73E8]/60'
       };
     case 'completed':
       return {
@@ -176,9 +176,9 @@ export function getStatusDetails(status: BookingStatus): {
     default:
       return {
         label: status,
-        badgeBg: 'bg-[#FCEEF3]',
-        badgeText: 'text-[#6F5A66]',
-        badgeBorder: 'border-[#F1DDE5]'
+        badgeBg: 'bg-[#EAF4FF]',
+        badgeText: 'text-[#435E7E]',
+        badgeBorder: 'border-[#CFE3FA]'
       };
   }
 }

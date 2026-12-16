@@ -1,20 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Camera,
   Lock,
   User,
+  Eye,
+  EyeOff,
   ArrowRight,
   AlertCircle,
-  Sparkles,
-  Cloud,
-  CalendarDays,
-  GraduationCap,
+  KeyRound,
+  CalendarPlus,
   X,
-  MapPin
+  MapPin,
+  Sun,
+  Sparkles
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { signInAdminWithGoogleSupabase } from '../../services/supabaseSync';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { BRAND, IS_PREVIEW } from '../../config/brand';
-import { signInAdminWithGoogleSupabase } from '../../services/supabaseSync';
 
 interface AdminLoginGateProps {
   onLoginSuccess: () => void;
@@ -35,71 +38,62 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
   customTagline,
   customHeroImage
 }) => {
-  const logoSrc = customLogo?.trim() || BRAND.images.logo;
   const taglineText = customTagline?.trim() || BRAND.tagline;
   const heroSrc = customHeroImage?.trim() || BRAND.images.hero;
 
-  const [error, setError] = useState('');
-  const [showPasswordLogin, setShowPasswordLogin] = useState(true);
+  const [showAdminModal, setShowAdminModal] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [isPasswordSubmitting, setIsPasswordSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
 
-  const handlePasswordLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsPasswordSubmitting(true);
-    if (IS_PREVIEW) {
-      // Pratinjau statis (tanpa server): kredensial sementara analogi / analogi123
-      if (username.trim() === 'analogi' && password === 'analogi123') {
-        onLoginSuccess();
-      } else {
-        setError('Incorrect username or password.');
-      }
-      setIsPasswordSubmitting(false);
+    if (!username.trim() || !password) {
+      setError('Masukkan username dan password admin terlebih dahulu.');
       return;
     }
+
+    if (IS_PREVIEW) {
+      if (username.trim() === 'analogi' && password === 'analogi123') {
+        onLoginSuccess();
+        return;
+      }
+      setError('Username atau password tidak sesuai.');
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username: username.trim(), password })
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-      if (res.ok && data.ok) {
-        onLoginSuccess();
-      } else {
-        setError(data.error || 'Sign-in failed.');
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok || !data?.ok) {
+        setError(data?.error || 'Username atau password tidak sesuai.');
+        setIsSubmitting(false);
+        return;
       }
+      onLoginSuccess();
     } catch {
-      setError('Failed to connect to the server.');
-    } finally {
-      setIsPasswordSubmitting(false);
+      setError('Gagal terhubung ke server autentikasi. Coba lagi.');
+      setIsSubmitting(false);
     }
   };
-  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
-  // Form login admin disembunyikan di balik tombol kecil; halaman depan fokus ke klien.
-  const [showAdmin, setShowAdmin] = useState(false);
-
-  // Matikan bokeh global di halaman depan supaya tampilannya bersih (efek foto + percikan sudah cukup).
-  useEffect(() => {
-    document.body.classList.add('booking-calm');
-    return () => document.body.classList.remove('booking-calm');
-  }, []);
-
-  useEffect(() => {
-    if (!showAdmin) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowAdmin(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showAdmin]);
 
   const handleGoogleAdminLogin = async () => {
     if (IS_PREVIEW) {
       onLoginSuccess();
+      return;
+    }
+    if (!supabase) {
+      setError('Supabase belum dikonfigurasi pada deployment ini.');
       return;
     }
     setError('');
@@ -107,175 +101,268 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
     try {
       await signInAdminWithGoogleSupabase();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
-      setError(msg);
+      setError(
+        err instanceof Error ? err.message : 'Login Google dibatalkan atau gagal diproses.'
+      );
       setIsGoogleSubmitting(false);
     }
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bestari-canvas-bg text-[#2B1F27] font-['DM_Sans'] antialiased">
-      <div className="relative z-10 min-h-screen max-w-6xl mx-auto px-5 sm:px-8 flex flex-col">
-        {/* Brand */}
-        <header className="pt-7 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <img
-              src={logoSrc}
-              alt={`${BRAND.name} logo`}
-              className="w-11 h-11 rounded-2xl object-cover shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)]"
-            />
-            <div>
-              <p className="text-lg font-extrabold tracking-tight font-display leading-tight">{BRAND.name}</p>
-              <p className="text-[11px] text-[#8A7480] leading-tight">{taglineText}</p>
-            </div>
-          </div>
-          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 border border-[#F1DDE5] text-[11px] font-semibold text-[#6F5A66]">
-            <MapPin className="w-3.5 h-3.5 text-[#D9577F]" /> Malang &amp; Surabaya
-          </span>
-        </header>
+    <div className="min-h-screen relative overflow-x-clip flex flex-col justify-between font-ui-inter antialiased text-white">
+      {/* Bright Sky-Blue Cloud Backdrop with ~6% dreamy blur */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-[-24px] -z-20 bg-cover bg-center scale-105"
+        style={{
+          backgroundImage: `url('${BRAND.images.skyCloudsBg}')`,
+          filter: 'blur(6px) saturate(1.08)'
+        }}
+      />
+      {/* Airy cerulean daylight atmospheric veil */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(24, 86, 158, 0.30) 0%, rgba(74, 148, 224, 0.14) 45%, rgba(16, 62, 122, 0.36) 100%)'
+        }}
+      />
+      <div aria-hidden="true" className="hero-lightsweep fixed inset-0 -z-10 pointer-events-none opacity-65" />
 
-        <main className="flex-1 grid lg:grid-cols-[1.05fr_1fr] items-center gap-10 lg:gap-14 py-10 lg:py-14">
-          {/* Copy + two doors */}
-          <div className="order-2 lg:order-1">
-            <div className="hero-rise flex items-center gap-3" style={{ animationDelay: '0.1s' }}>
-              <span className="h-px w-10 bg-[#D9577F]" />
-              <span className="text-[11px] sm:text-xs font-bold tracking-[0.32em] uppercase text-[#C23F69]">
-                Graduation Photography
-              </span>
-            </div>
-            <h1
-              className="hero-rise mt-5 font-display font-extrabold leading-[1.02] tracking-[-0.035em] text-[#1F1720] text-[clamp(2.5rem,6vw,4.4rem)]"
-              style={{ animationDelay: '0.22s' }}
-            >
-              You did it.
-            </h1>
-            <p
-              className="hero-rise font-['Playfair_Display'] italic font-medium leading-[1.05] text-[clamp(2.5rem,6vw,4.4rem)] bg-gradient-to-r from-[#D9577F] via-[#E86F96] to-[#B98AE8] bg-clip-text text-transparent pb-2"
-              style={{ animationDelay: '0.34s' }}
-            >
-              Let&apos;s frame it.
-            </p>
-            <p className="hero-rise mt-4 max-w-md text-[15px] leading-relaxed text-[#5E4B56]" style={{ animationDelay: '0.46s' }}>
-              Honest, warm graduation portraits for the day you worked so hard for. Book your session in a few
-              minutes, then follow every step of your photos in your own client portal.
-            </p>
-
-            <div className="hero-rise mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl" style={{ animationDelay: '0.6s' }}>
-              <button
-                type="button"
-                onClick={onOpenPublicBooking}
-                className="group text-left p-5 rounded-3xl bg-gradient-to-br from-[#E2628B] to-[#EE89A8] text-white shadow-[0_22px_44px_-22px_rgba(217,87,127,0.95)] transition-all hover:-translate-y-0.5"
-              >
-                <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-white/80">Ready to book?</span>
-                <span className="mt-2.5 flex items-center gap-2.5">
-                  <CalendarDays className="w-6 h-6" />
-                  <span className="text-xl font-extrabold tracking-tight">Book a Session</span>
-                </span>
-                <span className="mt-2 block text-[13px] text-white/85 leading-snug">
-                  Choose a package, schedule, and location. A Rp 100.000 deposit locks in your date.
-                </span>
-                <span className="mt-4 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest">
-                  Start Reservation
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenClientPortal}
-                className="portal-glow group relative text-left p-5 rounded-3xl bg-white/90 backdrop-blur-md transition-all hover:-translate-y-0.5"
-              >
-                <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#A8335A]">Already a client?</span>
-                <span className="mt-2.5 flex items-center gap-2.5">
-                  <GraduationCap className="w-6 h-6 text-[#C23F69]" />
-                  <span className="text-xl font-extrabold tracking-tight text-[#2B1F27]">Client Portal</span>
-                </span>
-                <span className="mt-2 block text-[13px] text-[#5E4B56] leading-snug">
-                  Track progress, choose your photos, and download your results with your Client ID &amp; PIN.
-                </span>
-                <span className="mt-4 inline-flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-widest text-[#C23F69]">
-                  <Sparkles className="w-4 h-4" />
-                  Open Portal
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                </span>
-              </button>
-            </div>
+      {/* FLOATING SEMI-TRANSPARENT TOP BAR (Reference Signature Layout) */}
+      <header className="relative z-20 w-full px-4 sm:px-8 pt-5 sm:pt-7">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
+          {/* Left Location Pill */}
+          <div className="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/18 backdrop-blur-xl border border-white/30 text-[11px] font-semibold tracking-[0.12em] uppercase text-white/95 shadow-sm">
+            <MapPin className="w-3.5 h-3.5 text-[#FDE68A]" aria-hidden="true" />
+            <span>MALANG · SURABAYA</span>
           </div>
 
-          {/* Photo collage — ganti file di public/images/analogi/ atau lewat Admin Customization */}
-          <div className="order-1 lg:order-2 relative h-[340px] sm:h-[440px] lg:h-[540px]" aria-hidden="true">
-            <div className="absolute left-0 top-0 w-[68%] h-[88%] rounded-[32px] overflow-hidden ring-[6px] ring-white shadow-[0_30px_70px_-30px_rgba(150,60,95,0.55)]">
-              <div
-                className="banner-kenburns w-full h-full bg-cover"
-                style={{ backgroundImage: `url("${heroSrc}")`, backgroundPosition: '50% 30%' }}
-              />
+          {/* Center Floating Semi-Transparent Sky-Glass Capsule Nav Bar */}
+          <nav
+            aria-label="Navigasi halaman utama"
+            className="mx-auto md:mx-0 inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-[#0F3568]/34 backdrop-blur-2xl border border-white/35 shadow-[0_14px_34px_-12px_rgba(12,50,104,0.45)]"
+          >
+            <div className="w-8 h-8 rounded-full bg-white/90 border border-white overflow-hidden flex items-center justify-center text-[#1C73E8] shrink-0">
+              {customLogo ? (
+                <img src={customLogo} alt={BRAND.name} className="w-full h-full object-cover" />
+              ) : (
+                <Camera className="w-4 h-4" />
+              )}
             </div>
-            <div className="absolute right-0 top-[8%] w-[44%] h-[40%] rounded-[26px] overflow-hidden ring-[6px] ring-white shadow-xl rotate-[3deg]">
-              <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide1}')` }} />
-            </div>
-            <div className="absolute right-[4%] bottom-0 w-[46%] h-[36%] rounded-[26px] overflow-hidden ring-[6px] ring-white shadow-xl -rotate-[2deg]">
-              <div className="w-full h-full bg-cover bg-center" style={{ backgroundImage: `url('${BRAND.images.bannerSide2}')` }} />
-            </div>
-            <div className="absolute left-[6%] bottom-[2%] px-4 py-2.5 rounded-2xl bg-white/90 backdrop-blur border border-white shadow-lg">
-              <p className="text-[11px] font-semibold text-[#8A7480]">Class of {new Date().getFullYear()}</p>
-              <p className="text-sm font-extrabold text-[#2B1F27] font-display">{BRAND.hashtag}</p>
-            </div>
-          </div>
-        </main>
 
-        {/* Footer: internal access kept small */}
-        <footer className="pb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6F5A66]">
-          <p>
-            {BRAND.name} · {BRAND.hashtag}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <PWAInstallButton compact />
-            <button type="button" onClick={onOpenFgPortal} className="flex items-center gap-1.5 hover:text-[#2B1F27] transition-colors">
-              <Camera className="w-3.5 h-3.5" />
-              <span>Photographer Portal</span>
-            </button>
-            <button type="button" onClick={() => setShowAdmin(true)} className="flex items-center gap-1.5 hover:text-[#2B1F27] transition-colors">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Admin Sign In</span>
-            </button>
-          </div>
-        </footer>
-      </div>
-
-      {/* Login admin (muncul hanya setelah klik "Masuk Admin") */}
-      {showAdmin && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#3A2631]/40 backdrop-blur-sm"
-          onClick={e => {
-            if (e.target === e.currentTarget) setShowAdmin(false);
-          }}
-        >
-          <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto p-6 sm:p-7 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl shadow-2xl space-y-5">
             <button
               type="button"
-              onClick={() => setShowAdmin(false)}
-              aria-label="Close"
-              className="absolute right-3 top-3 p-1.5 rounded-lg text-[#6F5A66] hover:text-[#2B1F27] hover:bg-[#FFFFFF]"
+              data-no-scale
+              onClick={onOpenPublicBooking}
+              className="px-3 sm:px-4 h-8 rounded-full text-xs sm:text-[13px] font-medium text-white/90 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              Book Session
+            </button>
+
+            <button
+              type="button"
+              data-no-scale
+              onClick={onOpenClientPortal}
+              className="px-3 sm:px-4 h-8 rounded-full text-xs sm:text-[13px] font-medium text-white/90 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              Client Portal
+            </button>
+
+            <button
+              type="button"
+              data-no-scale
+              onClick={onOpenFgPortal}
+              className="hidden sm:inline-flex items-center px-3.5 h-8 rounded-full text-[13px] font-medium text-white/90 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+            >
+              Portal FG
+            </button>
+
+            <button
+              type="button"
+              data-no-scale
+              onClick={() => setShowAdminModal(true)}
+              className="ml-0.5 inline-flex items-center gap-1.5 px-3.5 sm:px-4 h-8 rounded-full bg-white hover:bg-[#F4F9FF] text-[#113D75] text-xs sm:text-[13px] font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#1C73E8]" aria-hidden="true" />
+              <span>Admin</span>
+            </button>
+          </nav>
+
+          {/* Right Daylight Badge */}
+          <div className="hidden md:flex items-center gap-2">
+            <PWAInstallButton compact />
+            <div className="w-9 h-9 rounded-full bg-white/85 border border-white flex items-center justify-center text-amber-500 shadow-sm">
+              <Sun className="w-4 h-4" aria-hidden="true" />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* CENTER HERO */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
+        <div className="w-full max-w-4xl mx-auto text-center">
+          {/* Eyebrow */}
+          <div
+            className="hero-rise inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/18 backdrop-blur-md border border-white/35 text-[11px] font-semibold tracking-[0.18em] uppercase text-white/95 shadow-xs"
+            style={{ animationDelay: '0.08s' }}
+          >
+            <span className="w-2 h-2 rounded-full bg-[#FDE68A]" />
+            <span>GRADUATION PHOTOGRAPHY · {BRAND.name.toUpperCase()}</span>
+          </div>
+
+          {/* Editorial Headline (Reference Typography Mood) */}
+          <h1
+            className="hero-rise mt-6 font-editorial font-medium leading-[1.02] tracking-[-0.02em] text-white drop-shadow-[0_6px_28px_rgba(12,50,104,0.28)] text-[clamp(2.8rem,7.2vw,5.4rem)]"
+            style={{ animationDelay: '0.18s' }}
+          >
+            {BRAND.name}
+          </h1>
+          <p
+            className="hero-rise mt-2 font-editorial italic font-normal leading-[1.15] text-[#FFF7DF] drop-shadow-[0_4px_20px_rgba(12,50,104,0.24)] text-[clamp(1.7rem,4.2vw,3.1rem)]"
+            style={{ animationDelay: '0.28s' }}
+          >
+            {taglineText}
+          </p>
+          <p
+            className="hero-rise mt-4 max-w-xl mx-auto text-sm sm:text-[15.5px] text-white/92 leading-relaxed font-medium drop-shadow-[0_2px_10px_rgba(12,50,104,0.25)]"
+            style={{ animationDelay: '0.38s' }}
+          >
+            Booking sesi foto wisuda dalam hitungan menit, pantau progres galeri JPG &amp; editing real-time melalui Client Portal pribadi.
+          </p>
+
+          {/* Frosted Glass Action Cards */}
+          <div
+            className="hero-rise mt-9 sm:mt-11 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 max-w-3xl mx-auto text-left"
+            style={{ animationDelay: '0.48s' }}
+          >
+            {/* Card 1: Public Booking */}
+            <button
+              type="button"
+              onClick={onOpenPublicBooking}
+              className="group relative p-6 rounded-3xl bg-white/82 hover:bg-white/94 backdrop-blur-2xl border border-white/90 shadow-[0_22px_50px_-20px_rgba(12,52,110,0.4)] transition-all hover:-translate-y-1 cursor-pointer text-left"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAF4FF] border border-[#C6E0FA] flex items-center justify-center text-[#1C73E8]">
+                  <CalendarPlus className="w-5 h-5" />
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EAF4FF] text-[#1458BA] text-[10.5px] font-bold uppercase tracking-wider">
+                  <Sparkles className="w-3 h-3" /> Reservasi
+                </span>
+              </div>
+              <h2 className="mt-4 font-display-figtree text-lg sm:text-xl font-bold text-[#0E2440]">
+                Book Graduation Session
+              </h2>
+              <p className="mt-1.5 text-xs sm:text-[13px] text-[#435E7E] leading-relaxed">
+                Pilih wilayah Malang atau Surabaya, cek katalog paket &amp; add-on, dan kunci jadwal wisudamu sekarang.
+              </p>
+              <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#1C73E8] group-hover:gap-2.5 transition-all">
+                <span>Isi Formulir Booking</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </div>
+            </button>
+
+            {/* Card 2: Client Portal */}
+            <button
+              type="button"
+              onClick={onOpenClientPortal}
+              className="portal-glow group relative p-6 rounded-3xl bg-white/86 hover:bg-white/96 backdrop-blur-2xl border border-white transition-all hover:-translate-y-1 cursor-pointer text-left"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#1C73E8] flex items-center justify-center text-white shadow-sm">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div className="w-14 h-10 rounded-xl overflow-hidden border border-[#D4E6FA] shadow-xs shrink-0">
+                  <img
+                    src={heroSrc}
+                    alt="Preview galeri wisuda"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+              <h2 className="mt-4 font-display-figtree text-lg sm:text-xl font-bold text-[#0E2440]">
+                Client Portal &amp; Gallery
+              </h2>
+              <p className="mt-1.5 text-xs sm:text-[13px] text-[#435E7E] leading-relaxed">
+                Masuk dengan Order ID &amp; PIN untuk memilih foto edit, mengunduh galeri JPG &amp; hasil edit, serta cek invoice.
+              </p>
+              <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#1C73E8] group-hover:gap-2.5 transition-all">
+                <span>Buka Portal Klien</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </div>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      {/* SUBTLE FOOTER BAR */}
+      <footer className="relative z-10 px-4 sm:px-8 pb-6 pt-2">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-white/85">
+          <span>
+            © {new Date().getFullYear()} {BRAND.name} · {BRAND.hashtag}
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onOpenFgPortal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/30 text-white font-semibold cursor-pointer transition-colors"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Portal Tim FG</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdminModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/30 text-white font-semibold cursor-pointer transition-colors"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Admin Studio</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* ADMIN LOGIN MODAL */}
+      {showAdminModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Login Admin Studio"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2548]/45 backdrop-blur-md"
+        >
+          <div className="relative w-full max-w-md rounded-3xl bg-white/95 backdrop-blur-2xl border border-white shadow-[0_26px_64px_-18px_rgba(12,50,104,0.45)] p-6 sm:p-7 text-[#0E2440] space-y-5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAdminModal(false);
+                setError('');
+              }}
+              aria-label="Tutup dialog login"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-[#F1F7FF] hover:bg-[#E2F0FF] flex items-center justify-center text-[#435E7E] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
-            <div className="space-y-1 border-b border-[#F1DDE5] pb-4">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#2B1F27]">
-                <Lock className="w-4 h-4 text-[#C23F69]" />
-                <h2>Admin Access Verification</h2>
+
+            <div className="space-y-1.5 pr-8">
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#1C73E8]">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Admin Workspace</span>
               </div>
-              <p className="text-xs text-[#6F5A66] leading-relaxed">
-                Sign in with the Admin Google account to access the real-time cloud database across devices.
+              <h2 className="font-display-figtree text-xl font-bold text-[#0E2440]">
+                Masuk ke {BRAND.name}
+              </h2>
+              <p className="text-xs text-[#435E7E] leading-relaxed">
+                Masuk dengan akun Google Admin untuk sinkronisasi cloud Supabase, Google Drive &amp; Calendar, atau gunakan username &amp; password.
               </p>
             </div>
 
             {error && (
               <div
                 role="alert"
-                className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-700"
+                className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2"
               >
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
                 <span>{error}</span>
               </div>
             )}
@@ -285,53 +372,67 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({
               type="button"
               onClick={handleGoogleAdminLogin}
               disabled={isGoogleSubmitting}
-              className="w-full py-2.5 px-4 bg-[#D9577F] hover:bg-[#EE89A8] text-[#FFFFFF] text-sm font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg whitespace-nowrap disabled:opacity-60 transition-colors"
+              className="w-full py-3 px-4 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
             >
-              <Cloud className="w-4 h-4" />
-              <span>
-                {isGoogleSubmitting ? 'Connecting to Cloud...' : 'Sign in as Admin with Google'}
-              </span>
+              <svg className="w-4 h-4 bg-white rounded-full p-0.5" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.44 1.15-4.06 1.15-3.13 0-5.78-2.11-6.73-4.96H1.26v3.11A12 12 0 0 0 12 24z" />
+                <path fill="#FBBC05" d="M5.27 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.29V6.6H1.26a12 12 0 0 0 0 10.8l4.01-3.11z" />
+                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.26 6.6l4.01 3.11c.95-2.85 3.6-4.96 6.73-4.96z" />
+              </svg>
+              <span>{isGoogleSubmitting ? 'Menghubungkan Google...' : 'Masuk dengan Google Admin'}</span>
             </button>
 
-            <div className="pt-1">
-              {!showPasswordLogin ? (
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-[#DDEBFB] w-full" />
+              <span className="px-3 text-[11px] font-medium text-[#7F98B5] bg-white whitespace-nowrap">
+                atau login lokal
+              </span>
+              <div className="border-t border-[#DDEBFB] w-full" />
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div className="relative">
+                <User className="w-4 h-4 text-[#7F98B5] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  placeholder="Username Admin"
+                  autoComplete="username"
+                  className="w-full pl-10 pr-4 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-sm text-[#0E2440] placeholder-[#7F98B5] focus:outline-none focus:border-[#1C73E8] focus:bg-white"
+                />
+              </div>
+
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#7F98B5] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  className="w-full pl-10 pr-10 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-sm text-[#0E2440] placeholder-[#7F98B5] focus:outline-none focus:border-[#1C73E8] focus:bg-white"
+                />
                 <button
                   type="button"
-                  onClick={() => setShowPasswordLogin(true)}
-                  className="w-full text-center text-[11px] font-semibold text-[#8A7480] hover:text-[#C23F69]"
+                  onClick={() => setShowPassword(p => !p)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7F98B5] hover:text-[#1C73E8] cursor-pointer"
+                  aria-label="Toggle password"
                 >
-                  Use username &amp; password instead
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
-              ) : (
-                <form onSubmit={handlePasswordLogin} className="space-y-2.5 pt-3 border-t border-[#F1DDE5]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8A7480]">
-                    Or sign in with username
-                  </p>
-                  <input
-                    value={username}
-                    onChange={e => setUsername(e.target.value)}
-                    placeholder="Username"
-                    autoComplete="username"
-                    className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
-                  />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="Password"
-                    autoComplete="current-password"
-                    className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-sm focus:outline-none focus:border-[#D9577F]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isPasswordSubmitting || !username || !password}
-                    className="w-full py-2.5 text-sm font-bold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-xl disabled:opacity-50"
-                  >
-                    {isPasswordSubmitting ? 'Signing in...' : 'Sign In'}
-                  </button>
-                </form>
-              )}
-            </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-xl bg-[#EAF4FF] hover:bg-[#D8ECFF] border border-[#BFDDFB] text-[#1458BA] text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk dengan Username'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
           </div>
         </div>
       )}

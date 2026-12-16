@@ -197,15 +197,15 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Inbox className="w-5 h-5 text-[#C23F69]" />
-            <h2 className="text-base font-bold text-[#2B1F27]">
+            <Inbox className="w-5 h-5 text-[#1458BA]" />
+            <h2 className="text-base font-bold text-[#0E2440]">
               Booking Requests Queue ({requests.length})
             </h2>
           </div>
-          <p className="text-xs text-[#6F5A66]">
+          <p className="text-xs text-[#435E7E]">
             Prospective client data comes in through the reservation form. Requests are valid for 3 calendar days before auto-expiring if the deposit has not been verified.
           </p>
         </div>
@@ -234,19 +234,19 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               setCopiedPublicFormUrl(true);
               setTimeout(() => setCopiedPublicFormUrl(false), 2500);
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#A8335A] bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl transition-all shrink-0"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1458BA] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-all shrink-0"
           >
             {copiedPublicFormUrl ? (
               <Check className="w-3.5 h-3.5 text-emerald-600" />
             ) : (
-              <Copy className="w-3.5 h-3.5 text-[#C23F69]" />
+              <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
             )}
             <span>{copiedPublicFormUrl ? 'Form Link Copied!' : 'Copy Public Form Link'}</span>
           </button>
 
           <button
             onClick={onOpenNewBookingModal}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
+            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Fill In New Reservation Form</span>
@@ -263,12 +263,12 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
       {/* Requests List */}
       {filteredRequests.length === 0 ? (
-        <div className="p-12 text-center bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-3">
-          <CheckCircle2 className="w-8 h-8 text-[#C23F69] mx-auto opacity-70" />
-          <h3 className="text-sm font-bold text-[#2B1F27]">
+        <div className="p-12 text-center bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-3">
+          <CheckCircle2 className="w-8 h-8 text-[#1458BA] mx-auto opacity-70" />
+          <h3 className="text-sm font-bold text-[#0E2440]">
             No pending requests in the queue.
           </h3>
-          <p className="text-xs text-[#9C8792] max-w-md mx-auto">
+          <p className="text-xs text-[#6C86A6] max-w-md mx-auto">
             All prospective graduates have been confirmed as official bookings in the Main Database.
           </p>
         </div>
@@ -286,12 +286,12 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
             return (
               <div
                 key={req.id}
-                className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-5 flex flex-col justify-between hover:border-[#D9577F]/40 transition-colors space-y-4"
+                className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl p-5 flex flex-col justify-between hover:border-[#1C73E8]/40 transition-colors space-y-4"
               >
                 {/* Header & Badges */}
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[11px] font-mono uppercase font-bold text-[#C23F69] bg-[#D9577F]/15 px-2 py-0.5 rounded border border-[#D9577F]/30">
+                    <span className="text-[11px] font-mono uppercase font-bold text-[#1458BA] bg-[#1C73E8]/15 px-2 py-0.5 rounded border border-[#1C73E8]/30">
                       Region {req.region}
                     </span>
                     <span className="text-[11px] font-mono text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded flex items-center gap-1">
@@ -300,18 +300,18 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                     </span>
                   </div>
 
-                  <h3 className="text-sm font-bold text-[#2B1F27]">{req.client_name}</h3>
-                  <div className="text-xs text-[#6F5A66] space-y-1">
+                  <h3 className="text-sm font-bold text-[#0E2440]">{req.client_name}</h3>
+                  <div className="text-xs text-[#435E7E] space-y-1">
                     <div className="flex items-center justify-between">
-                      <p className="font-medium text-[#A8335A]">
+                      <p className="font-medium text-[#1458BA]">
                         {req.package_name}
                         {req.session_total && req.session_total > 1 && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#D9577F]/15 border border-[#D9577F]/40 text-[10px] font-mono font-bold text-[#A8335A]">
+                          <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[10px] font-mono font-bold text-[#1458BA]">
                             Session {req.session_no}/{req.session_total}
                           </span>
                         )}
                       </p>
-                      <span className="font-mono font-bold text-[#C23F69]">
+                      <span className="font-mono font-bold text-[#1458BA]">
                         {formatRupiah(req.total_price || req.package_price)}
                       </span>
                     </div>
@@ -322,23 +322,23 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       </p>
                     )}
                     {req.photo_date && (
-                      <p className="font-mono text-[11px] text-[#9C8792]">
+                      <p className="font-mono text-[11px] text-[#6C86A6]">
                         Photo Plan: {formatDateIndo(req.photo_date)} ({req.session_time || 'Flexible time'})
                       </p>
                     )}
                   </div>
 
                   {req.notes && (
-                    <p className="text-xs text-[#9C8792] italic bg-[#FCEEF3] p-2 rounded-lg border border-[#F1DDE5]/50">
+                    <p className="text-xs text-[#6C86A6] italic bg-[#EAF4FF] p-2 rounded-lg border border-[#CFE3FA]/50">
                       "{req.notes}"
                     </p>
                   )}
                 </div>
 
                 {/* WhatsApp & DP Verification Flow (Section 8.2) */}
-                <div className="space-y-2 pt-2 border-t border-[#F1DDE5]">
+                <div className="space-y-2 pt-2 border-t border-[#CFE3FA]">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#9C8792]">Status DP Rp100.000:</span>
+                    <span className="text-[#6C86A6]">Status DP Rp100.000:</span>
                     <span className="font-bold text-amber-600">Awaiting Verification</span>
                   </div>
 
@@ -357,7 +357,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                     {/* 2. Konfirmasi & Buat Booking Button (Section 8.2 step 6) */}
                     <button
                       onClick={() => handleConfirmAndCreateBooking(req)}
-                      className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                      className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Confirm Booking</span>
@@ -373,45 +373,45 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
       {/* Confirmation Success Modal */}
       {confirmedSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
-          <div className="bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-full bg-[#D9577F]/20 border border-[#D9577F]/40 flex items-center justify-center text-[#C23F69] mx-auto">
+          <div className="bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="w-12 h-12 rounded-full bg-[#1C73E8]/20 border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] mx-auto">
               <Sparkles className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-1">
-              <h3 className="text-base font-bold text-[#2B1F27]">
+              <h3 className="text-base font-bold text-[#0E2440]">
                 Official Booking Created!
               </h3>
-              <p className="text-xs text-[#6F5A66]">
+              <p className="text-xs text-[#435E7E]">
                 The system automatically created the Booking ID, Client Portal PIN, unique access token, and registered the Google Drive folder.
               </p>
             </div>
 
-            <div className="p-4 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-2.5 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#F1DDE5]/50">
-                <span className="text-[#9C8792]">Booking Number (Invoice):</span>
-                <span className="font-mono font-bold text-[#C23F69]">
+            <div className="p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2.5 text-xs">
+              <div className="flex justify-between items-center pb-2 border-b border-[#CFE3FA]/50">
+                <span className="text-[#6C86A6]">Booking Number (Invoice):</span>
+                <span className="font-mono font-bold text-[#1458BA]">
                   {confirmedSuccessModal.order_id}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-[#F1DDE5]/50">
-                <span className="text-[#9C8792]">Client Name:</span>
-                <span className="font-semibold text-[#2B1F27]">
+              <div className="flex justify-between items-center pb-2 border-b border-[#CFE3FA]/50">
+                <span className="text-[#6C86A6]">Client Name:</span>
+                <span className="font-semibold text-[#0E2440]">
                   {confirmedSuccessModal.client_name}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-[#F1DDE5]/50">
+              <div className="flex justify-between items-center pb-2 border-b border-[#CFE3FA]/50">
                 <div>
-                  <span className="text-[#9C8792] block">Client Portal ID (3 Digits):</span>
-                  <span className="text-[10px] text-[#C23F69]">Used for login</span>
+                  <span className="text-[#6C86A6] block">Client Portal ID (3 Digits):</span>
+                  <span className="text-[10px] text-[#1458BA]">Used for login</span>
                 </div>
-                <span className="font-mono text-base font-extrabold text-[#C23F69] bg-[#D9577F]/15 px-2.5 py-0.5 rounded border border-[#D9577F]/30">
+                <span className="font-mono text-base font-extrabold text-[#1458BA] bg-[#1C73E8]/15 px-2.5 py-0.5 rounded border border-[#1C73E8]/30">
                   {confirmedSuccessModal.client_id_display}
                 </span>
               </div>
-              <div className="flex justify-between items-center pb-2 border-b border-[#F1DDE5]/50">
+              <div className="flex justify-between items-center pb-2 border-b border-[#CFE3FA]/50">
                 <div>
-                  <span className="text-[#9C8792] block">Access PIN (5 random digits):</span>
+                  <span className="text-[#6C86A6] block">Access PIN (5 random digits):</span>
                   <span className="text-[10px] text-emerald-600">Random 5-digit PIN, generated automatically</span>
                 </div>
                 <span className="font-mono text-base font-extrabold text-emerald-600 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
@@ -419,22 +419,22 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                 </span>
               </div>
               <div className="pt-1">
-                <span className="text-[#9C8792] block text-[11px]">Graduate Portal Link:</span>
-                <span className="font-mono text-[11px] text-[#6F5A66] break-all block mt-0.5">
+                <span className="text-[#6C86A6] block text-[11px]">Graduate Portal Link:</span>
+                <span className="font-mono text-[11px] text-[#435E7E] break-all block mt-0.5">
                   {confirmedSuccessModal.portal_url}
                 </span>
               </div>
             </div>
 
             {/* Automatic Google Drive Folder Provisioning Status */}
-            <div className="p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-2.5 text-xs">
+            <div className="p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[#A8335A] flex items-center gap-1.5">
-                  <FolderOpen className="w-4 h-4 text-[#C23F69]" />
+                <span className="font-bold text-[#1458BA] flex items-center gap-1.5">
+                  <FolderOpen className="w-4 h-4 text-[#1458BA]" />
                   <span>Client Google Drive Folder</span>
                 </span>
                 {confirmedSuccessModal.driveStatus === 'creating' && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C23F69]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1458BA]">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Creating folder...</span>
                   </span>
@@ -452,7 +452,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                 )}
               </div>
 
-              <div className="font-mono text-[10px] text-[#6F5A66] break-all">
+              <div className="font-mono text-[10px] text-[#435E7E] break-all">
                 {confirmedSuccessModal.drivePath}
               </div>
 
@@ -463,30 +463,30 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       href={confirmedSuccessModal.jpgUrl || confirmedSuccessModal.driveUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-2 py-1 rounded bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                      className="px-2 py-1 rounded bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                     >
                       <span className="truncate font-semibold">JPG</span>
-                      <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                      <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                     </a>
                     <a
                       href={confirmedSuccessModal.editedUrl || confirmedSuccessModal.driveUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-2 py-1 rounded bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                      className="px-2 py-1 rounded bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                     >
                       <span className="truncate font-semibold">Edited Files</span>
-                      <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                      <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                     </a>
                     <a
                       href={confirmedSuccessModal.announcementUrl || confirmedSuccessModal.driveUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-2 py-1 rounded bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                      className="px-2 py-1 rounded bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                     >
                       <span className="truncate font-semibold">
                         Announcement ({confirmedSuccessModal.mirroredCount ?? 0})
                       </span>
-                      <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                      <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                     </a>
                   </div>
 
@@ -513,12 +513,12 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                     type="button"
                     onClick={handleConnectAndCreateDriveFolder}
                     disabled={isConnectingDrive}
-                    className="w-full py-2 px-3 rounded-lg bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/50 text-[#A8335A] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-2 px-3 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/50 text-[#1458BA] font-bold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     {isConnectingDrive ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C23F69]" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1458BA]" />
                     ) : (
-                      <FolderOpen className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <FolderOpen className="w-3.5 h-3.5 text-[#1458BA]" />
                     )}
                     <span>
                       {isDriveConnected
@@ -534,7 +534,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyConfirmationMessage}
-                className="flex-1 py-3 px-4 text-xs font-extrabold text-[#A8335A] bg-[#D9577F] hover:bg-[#F9CAD8] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-3 px-4 text-xs font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#F9CAD8] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
               >
                 {showCopyToast ? (
                   <Check className="w-3.5 h-3.5 text-[#FFFFFF]" />
@@ -547,7 +547,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmedSuccessModal(null)}
-                className="py-3 px-4 text-xs font-semibold text-[#2B1F27] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] rounded-xl transition-colors"
+                className="py-3 px-4 text-xs font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-xl transition-colors"
               >
                 Close
               </button>
@@ -560,7 +560,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
       {showCopyToast && (
         <div
           role="status"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#D9577F]/60 shadow-2xl flex items-center gap-2 text-xs font-semibold text-[#2B1F27] animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-white/84 backdrop-blur-xl border border-[#1C73E8]/60 shadow-2xl flex items-center gap-2 text-xs font-semibold text-[#0E2440] animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Confirmation text copied!</span>

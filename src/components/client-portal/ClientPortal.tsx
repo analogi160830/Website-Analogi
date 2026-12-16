@@ -350,12 +350,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const samplePhotoGallery = drivePhotos;
 
   const galleryEmptyState = (
-    <div className="col-span-full flex flex-col items-center justify-center gap-2 py-14 px-6 text-center border border-dashed border-[#F1DDE5] rounded-2xl bg-[#FFFFFF]/60">
+    <div className="col-span-full flex flex-col items-center justify-center gap-2 py-14 px-6 text-center border border-dashed border-[#CFE3FA] rounded-2xl bg-white/84 backdrop-blur-xl/60">
       <ImageIcon className="w-8 h-8 text-[#5C606A]" />
-      <p className="text-sm font-semibold text-[#2B1F27]">
+      <p className="text-sm font-semibold text-[#0E2440]">
         {isLoadingDriveGallery ? 'Loading photos from the JPG folder...' : 'No photos in the JPG folder yet'}
       </p>
-      <p className="text-xs text-[#6F5A66] max-w-sm">
+      <p className="text-xs text-[#435E7E] max-w-sm">
         {isLoadingDriveGallery
           ? 'Please wait a moment.'
           : 'This gallery follows the contents of the JPG folder in your Google Drive. Photos appear automatically after they are uploaded.'}
@@ -792,21 +792,21 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   }, [showLoginScreen]);
   if (showLoginScreen) {
     return (
-      <div className="min-h-screen bestari-canvas-bg text-[#2B1F27] flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden font-['DM_Sans']">
+      <div className="min-h-screen bestari-canvas-bg text-[#0E2440] flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden font-['DM_Sans']">
         <header className="flex items-center justify-between max-w-5xl w-full mx-auto z-10">
           <div className="flex items-center gap-3">
             <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)]" />
             <div>
-              <span className="text-base font-extrabold tracking-tight font-display text-[#2B1F27]">
+              <span className="text-base font-extrabold tracking-tight font-display text-[#0E2440]">
                 Analogi Pict
               </span>
-              <span className="block text-[10px] text-[#C23F69] font-semibold tracking-[0.2em]">CLIENT PORTAL</span>
+              <span className="block text-[10px] text-[#1458BA] font-semibold tracking-[0.2em]">CLIENT PORTAL</span>
             </div>
           </div>
 
           <button
             onClick={onExitPortal}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#6F5A66] hover:text-[#2B1F27] bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#435E7E] hover:text-[#0E2440] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-lg transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back</span>
@@ -825,16 +825,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             />
           ))}
         </div>
-        <div className="w-full bg-white/85 backdrop-blur-xl border border-[#F1DDE5] rounded-3xl p-7 pt-12 sm:p-8 sm:pt-14 shadow-[0_30px_70px_-40px_rgba(150,60,95,0.5)] space-y-6">
+        <div className="w-full bg-white/85 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl p-7 pt-12 sm:p-8 sm:pt-14 shadow-[0_30px_70px_-40px_rgba(150,60,95,0.5)] space-y-6">
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-semibold rounded-full border border-[#D9577F]/30">
-              <Lock className="w-3.5 h-3.5 text-[#C23F69]" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-semibold rounded-full border border-[#1C73E8]/30">
+              <Lock className="w-3.5 h-3.5 text-[#1458BA]" />
               <span>Locked · ID & PIN Required</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-[#2B1F27] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#0E2440] tracking-tight">
               Graduate Portal Sign In
             </h1>
-            <p className="text-xs text-[#6F5A66] leading-relaxed">
+            <p className="text-xs text-[#435E7E] leading-relaxed">
               Enter your <strong>Client ID (first 3 digits)</strong> and <strong>5-digit PIN</strong> sent by the Analogi Pict Admin via WhatsApp.
             </p>
           </div>
@@ -847,7 +847,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             )}
 
             <div className="space-y-1.5">
-              <label className="text-[#6F5A66] font-semibold uppercase tracking-wider block">
+              <label className="text-[#435E7E] font-semibold uppercase tracking-wider block">
                 Client ID (3 Digits or Order ID)
               </label>
               <input
@@ -857,12 +857,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 onChange={e => setInputOrderId(e.target.value)}
                 required
                 autoComplete="off"
-                className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F] transition-colors"
+                className="w-full px-3.5 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] font-mono text-sm focus:outline-none focus:border-[#1C73E8] transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[#6F5A66] font-semibold uppercase tracking-wider block">
+              <label className="text-[#435E7E] font-semibold uppercase tracking-wider block">
                 5-Digit Access PIN
               </label>
               <input
@@ -874,25 +874,25 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 onChange={e => setInputPin(e.target.value)}
                 required
                 autoComplete="off"
-                className="w-full px-3.5 py-2.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono text-sm tracking-widest focus:outline-none focus:border-[#D9577F] transition-colors"
+                className="w-full px-3.5 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] font-mono text-sm tracking-widest focus:outline-none focus:border-[#1C73E8] transition-colors"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full py-4 px-4 text-sm font-extrabold uppercase tracking-widest text-[#FFFFFF] bg-[#D9577F] hover:bg-[#F7B3C8] rounded-xl shadow-[0_0_0_1px_rgba(247, 179, 200,0.6),0_12px_36px_-8px_rgba(238, 137, 168,0.85)] transition-all active:scale-[0.98] flex items-center justify-center gap-2.5 disabled:opacity-60"
+              className="w-full py-4 px-4 text-sm font-extrabold uppercase tracking-widest text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#90C8FA] rounded-xl shadow-[0_0_0_1px_rgba(247, 179, 200,0.6),0_12px_36px_-8px_rgba(238, 137, 168,0.85)] transition-all active:scale-[0.98] flex items-center justify-center gap-2.5 disabled:opacity-60"
             >
               <Lock className="w-4 h-4" />
               <span>{isLoggingIn ? 'Verifying...' : 'Verify & Enter Portal'}</span>
             </button>
           </form>
 
-          <div className="pt-2 border-t border-[#F1DDE5] text-center">
+          <div className="pt-2 border-t border-[#CFE3FA] text-center">
             <button
               type="button"
               onClick={() => setShowLoginHelpCenter(!showLoginHelpCenter)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C23F69] hover:text-[#A8335A] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1458BA] hover:text-[#1458BA] transition-colors"
             >
               <HelpCircle className="w-3.5 h-3.5" />
               <span>
@@ -911,7 +911,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         )}
 
-        <footer className="text-center text-xs text-[#9C8792] z-10">
+        <footer className="text-center text-xs text-[#6C86A6] z-10">
           ANALOGI PICT · #YouDidItLetsFrameIt
         </footer>
       </div>
@@ -926,17 +926,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   );
 
   return (
-    <div className="min-h-screen bestari-canvas-bg text-[#2B1F27] font-['DM_Sans'] pb-24 selection:bg-[#D9577F]/20">
+    <div className="min-h-screen bestari-canvas-bg text-[#0E2440] font-['DM_Sans'] pb-24 selection:bg-[#1C73E8]/20">
       {/* Top Navbar */}
-      <div className="sticky top-0 z-40 bg-[#FFF9FB]/85 backdrop-blur-xl border-b border-[#F1DDE5] px-4 lg:px-8 py-3">
+      <div className="sticky top-0 z-40 bg-[#F4F9FF]/85 backdrop-blur-xl border-b border-[#CFE3FA] px-4 lg:px-8 py-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)]" />
             <div>
-              <span className="text-sm font-extrabold tracking-tight font-display text-[#2B1F27]">
+              <span className="text-sm font-extrabold tracking-tight font-display text-[#0E2440]">
                 Analogi Pict
               </span>
-              <span className="block text-[10px] text-[#C23F69] font-mono">
+              <span className="block text-[10px] text-[#1458BA] font-mono">
                 {client.client_name} · ID {client.client_id_display} ({client.order_id})
               </span>
             </div>
@@ -952,9 +952,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   serverAddons ?? addons
                 );
               }}
-              className="px-3 py-1.5 text-xs font-semibold text-[#A8335A] bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#D9577F]/35 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-[#1458BA] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#1C73E8]/35 rounded-lg transition-colors flex items-center gap-1.5"
             >
-              <FileText className="w-3.5 h-3.5 text-[#C23F69]" />
+              <FileText className="w-3.5 h-3.5 text-[#1458BA]" />
               <span className="hidden sm:inline">Invoice PDF</span>
             </button>
 
@@ -965,23 +965,23 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   .getElementById('client-help-center')
                   ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
-              className="px-3 py-1.5 text-xs font-semibold text-[#A8335A] bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#D9577F]/35 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-[#1458BA] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#1C73E8]/35 rounded-lg transition-colors flex items-center gap-1.5"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-[#C23F69]" />
+              <HelpCircle className="w-3.5 h-3.5 text-[#1458BA]" />
               <span className="hidden sm:inline">Help Center</span>
             </button>
 
             <button
               onClick={handleLogoutPortal}
-              className="px-3 py-1.5 text-xs font-semibold text-[#2B1F27] bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-[#0E2440] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-lg transition-colors flex items-center gap-1.5"
             >
-              <LogOut className="w-3.5 h-3.5 text-[#C23F69]" />
+              <LogOut className="w-3.5 h-3.5 text-[#1458BA]" />
               <span>Sign Out</span>
             </button>
 
             <button
               onClick={onExitPortal}
-              className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Back</span>
@@ -991,7 +991,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       </div>
 
       {/* NON-INTERACTIVE 7-STAGE LOCKED PROGRESS TRACKER */}
-      <div className="bg-[#FCEEF3]/85 backdrop-blur-md border-b border-[#F1DDE5] px-4 py-3 overflow-x-auto">
+      <div className="bg-[#EAF4FF]/85 backdrop-blur-md border-b border-[#CFE3FA] px-4 py-3 overflow-x-auto">
         <div className="max-w-5xl mx-auto flex items-center gap-2 text-xs">
           {PORTAL_STEPS.map(s => {
             const isCompleted = s.step < currentStep;
@@ -1010,10 +1010,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 }
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap border flex items-center gap-1.5 select-none ${
                   isActive
-                    ? 'bg-[#D9577F] text-[#FFFFFF] border-[#D9577F] shadow-sm font-bold'
+                    ? 'bg-[#1C73E8] text-[#FFFFFF] border-[#1C73E8] shadow-sm font-bold'
                     : isCompleted
                     ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                    : 'bg-[#FFF7FA] text-[#9C8792] border-[#F1DDE5]/70 opacity-65'
+                    : 'bg-[#F4F9FF] text-[#6C86A6] border-[#CFE3FA]/70 opacity-65'
                 }`}
               >
                 {isCompleted && <Check className="w-3 h-3 shrink-0" />}
@@ -1029,38 +1029,38 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 1: "01 Booking Confirmed" */}
         {currentStep === 1 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 right-0 left-0 h-1 bg-gradient-to-r from-transparent via-[#D9577F] to-transparent" />
+            <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
+              <div className="absolute top-0 right-0 left-0 h-1 bg-gradient-to-r from-transparent via-[#1C73E8] to-transparent" />
 
-              <div className="w-16 h-16 rounded-full bg-[#D9577F]/15 border border-[#D9577F]/40 flex items-center justify-center text-[#C23F69] mx-auto shadow-lg">
+              <div className="w-16 h-16 rounded-full bg-[#1C73E8]/15 border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] mx-auto shadow-lg">
                 <Calendar className="w-8 h-8" />
               </div>
 
               <div className="space-y-2 max-w-lg mx-auto">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-bold rounded-full border border-[#D9577F]/30">
-                  <Sparkles className="w-3.5 h-3.5 text-[#C23F69]" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-bold rounded-full border border-[#1C73E8]/30">
+                  <Sparkles className="w-3.5 h-3.5 text-[#1458BA]" />
                   <span>01 Booking Confirmed</span>
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2B1F27] tracking-tight font-['Plus_Jakarta_Sans']">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0E2440] tracking-tight font-['Plus_Jakarta_Sans']">
                   Your Photo Session Starts On:
                 </h1>
               </div>
 
-              <div className="p-6 sm:p-8 bg-[#FFF7FA] border border-[#D9577F]/40 rounded-2xl max-w-md mx-auto space-y-3 shadow-inner">
-                <div className="text-2xl sm:text-3xl font-extrabold text-[#C23F69] font-mono">
+              <div className="p-6 sm:p-8 bg-[#F4F9FF] border border-[#1C73E8]/40 rounded-2xl max-w-md mx-auto space-y-3 shadow-inner">
+                <div className="text-2xl sm:text-3xl font-extrabold text-[#1458BA] font-mono">
                   {formatDateIndo(client.photo_date)}
                 </div>
-                <div className="text-base sm:text-lg font-bold text-[#2B1F27] font-mono">
+                <div className="text-base sm:text-lg font-bold text-[#0E2440] font-mono">
                   At {client.session_time} WIB
                 </div>
-                <div className="text-xs text-[#6F5A66] pt-2 border-t border-[#F1DDE5]/50 flex items-center justify-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-[#C23F69] shrink-0" />
+                <div className="text-xs text-[#435E7E] pt-2 border-t border-[#CFE3FA]/50 flex items-center justify-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#1458BA] shrink-0" />
                   <span>{client.campus}</span>
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#9C8792] flex items-center justify-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-[#9C8792]" />
+              <p className="text-[11px] text-[#6C86A6] flex items-center justify-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-[#6C86A6]" />
                 <span>The next stage can only be opened by the Analogi Pict Admin when the photo session begins.</span>
               </p>
             </div>
@@ -1070,7 +1070,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 2: "02 Photo Session" */}
         {currentStep === 2 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
+            <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
               <div className="w-16 h-16 rounded-full bg-blue-50 border border-blue-300 flex items-center justify-center text-blue-600 mx-auto shadow-lg">
                 <Camera className="w-8 h-8" />
               </div>
@@ -1080,42 +1080,42 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <Camera className="w-3.5 h-3.5 text-blue-600" />
                   <span>02 Photo Session</span>
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2B1F27] tracking-tight font-['Plus_Jakarta_Sans']">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0E2440] tracking-tight font-['Plus_Jakarta_Sans']">
                   Final Payment & Session Preparation
                 </h1>
-                <p className="text-sm font-semibold text-[#A8335A]">
+                <p className="text-sm font-semibold text-[#1458BA]">
                   Please settle the remaining balance of your package soon.
                 </p>
-                <p className="text-xs text-[#6F5A66] leading-relaxed">
+                <p className="text-xs text-[#435E7E] leading-relaxed">
                   Please be patient, our photographer team will contact you soon to coordinate on location.
                 </p>
               </div>
 
-              <div className="p-6 bg-[#FFF7FA] border border-[#F1DDE5] rounded-2xl max-w-md mx-auto space-y-4 text-xs text-left">
+              <div className="p-6 bg-[#F4F9FF] border border-[#CFE3FA] rounded-2xl max-w-md mx-auto space-y-4 text-xs text-left">
                 {/* Detail Klien: Nama, Kampus, Tanggal Sesi Foto */}
-                <div className="space-y-2 pb-3 border-b border-[#F1DDE5]/50">
+                <div className="space-y-2 pb-3 border-b border-[#CFE3FA]/50">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6F5A66]">Client Name:</span>
-                    <span className="text-[#2B1F27] font-semibold text-right">
+                    <span className="text-[#435E7E]">Client Name:</span>
+                    <span className="text-[#0E2440] font-semibold text-right">
                       {client.client_name}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6F5A66]">Campus:</span>
-                    <span className="text-[#2B1F27] font-semibold text-right">
+                    <span className="text-[#435E7E]">Campus:</span>
+                    <span className="text-[#0E2440] font-semibold text-right">
                       {client.campus}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#6F5A66]">Photo Session Date:</span>
-                    <span className="text-[#2B1F27] font-semibold text-right font-mono">
+                    <span className="text-[#435E7E]">Photo Session Date:</span>
+                    <span className="text-[#0E2440] font-semibold text-right font-mono">
                       {formatDateIndo(client.photo_date)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pb-2 border-b border-[#F1DDE5]/50">
-                  <span className="text-[#6F5A66]">Payment Status:</span>
+                <div className="flex items-center justify-between pb-2 border-b border-[#CFE3FA]/50">
+                  <span className="text-[#435E7E]">Payment Status:</span>
                   {client.payment_status === 'PAID' ? (
                     <span className="px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-600 font-bold">
                       PAID
@@ -1129,21 +1129,21 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
                 {client.payment_status !== 'PAID' && (
                   <div className="space-y-1">
-                    <span className="text-[#9C8792] block text-[10px] uppercase font-bold">
+                    <span className="text-[#6C86A6] block text-[10px] uppercase font-bold">
                       Official Payment Account:
                     </span>
-                    <div className="font-mono text-sm font-bold text-[#C23F69]">
+                    <div className="font-mono text-sm font-bold text-[#1458BA]">
                       {BRAND.bank.name}: {BRAND.bank.accountNumber}
                     </div>
-                    <div className="text-[#2B1F27] font-medium text-xs">
+                    <div className="text-[#0E2440] font-medium text-xs">
                       a/n {BRAND.bank.accountHolder}
                     </div>
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-[#F1DDE5]/50 flex items-center justify-between text-[11px] text-[#6F5A66]">
+                <div className="pt-2 border-t border-[#CFE3FA]/50 flex items-center justify-between text-[11px] text-[#435E7E]">
                   <span>Assigned Photographer:</span>
-                  <span className="text-[#2B1F27] font-semibold">
+                  <span className="text-[#0E2440] font-semibold">
                     {client.photographer?.trim() && client.photographer !== 'Unassigned'
                       ? client.photographer
                       : 'Waiting for photographer assignment'}
@@ -1172,22 +1172,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 3: "03 Photo Gallery" */}
         {currentStep === 3 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="p-6 bg-[#FFFFFF] border border-[#D9577F]/40 rounded-3xl space-y-4 shadow-xl">
+            <div className="p-6 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 rounded-3xl space-y-4 shadow-xl">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                 <div className="space-y-1.5 text-center lg:text-left">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-bold rounded-full border border-[#D9577F]/30">
-                    <Sparkles className="w-3.5 h-3.5 text-[#C23F69]" />
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-bold rounded-full border border-[#1C73E8]/30">
+                    <Sparkles className="w-3.5 h-3.5 text-[#1458BA]" />
                     <span>03 Photo Gallery</span>
                   </span>
-                  <h2 className="text-xl font-bold text-[#2B1F27]">
+                  <h2 className="text-xl font-bold text-[#0E2440]">
                     Your Graduation Session Photos Have Been Uploaded!
                   </h2>
-                  <p className="text-sm font-medium text-[#A8335A] leading-relaxed max-w-xl">
+                  <p className="text-sm font-medium text-[#1458BA] leading-relaxed max-w-xl">
                     Please check Google Drive to see all photos in full quality.
                   </p>
-                  <p className="text-xs text-[#6F5A66] leading-relaxed max-w-xl">
+                  <p className="text-xs text-[#435E7E] leading-relaxed max-w-xl">
                     Please choose your photos for editing <strong>within D+5</strong> after this photo delivery so our editors can process your photos right away. Your edit quota:{' '}
-                    <strong className="text-[#C23F69]">{editQuota} photos</strong>.
+                    <strong className="text-[#1458BA]">{editQuota} photos</strong>.
                   </p>
                 </div>
 
@@ -1199,7 +1199,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       onStartPhotoSelection(client.id);
                       setIsPickingPhotos(true);
                     }}
-                    className="py-3 px-5 text-xs font-extrabold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] via-[#EE89A8] to-[#D9577F] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                    className="py-3 px-5 text-xs font-extrabold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] via-[#4BA3F7] to-[#1C73E8] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Choose Photos to Edit</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1224,10 +1224,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     href={client.drive_folder_url || 'https://drive.google.com'}
                     target="_blank"
                     rel="noreferrer"
-                    className="py-3 px-4 text-xs font-semibold text-[#2B1F27] bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] hover:border-[#D9577F]/50 rounded-2xl transition-colors flex items-center justify-center gap-2"
+                    className="py-3 px-4 text-xs font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] hover:border-[#1C73E8]/50 rounded-2xl transition-colors flex items-center justify-center gap-2"
                     title="Open your Google Drive folder in a new tab"
                   >
-                    <ExternalLink className="w-4 h-4 text-[#C23F69]" />
+                    <ExternalLink className="w-4 h-4 text-[#1458BA]" />
                     <span>Open Drive Link</span>
                   </a>
                 </div>
@@ -1241,22 +1241,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           <div className="space-y-6 animate-in fade-in duration-200">
             {!isPickingPhotos ? (
               <div className="space-y-6">
-                <div className="p-6 bg-[#FFFFFF] border border-[#D9577F]/40 rounded-3xl space-y-4 shadow-xl">
+                <div className="p-6 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 rounded-3xl space-y-4 shadow-xl">
                   <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
                     <div className="space-y-1.5 text-center lg:text-left">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-bold rounded-full border border-[#D9577F]/30">
-                        <Sparkles className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-bold rounded-full border border-[#1C73E8]/30">
+                        <Sparkles className="w-3.5 h-3.5 text-[#1458BA]" />
                         <span>04 Photo Gallery & Selection Open</span>
                       </span>
-                      <h2 className="text-xl font-bold text-[#2B1F27]">
+                      <h2 className="text-xl font-bold text-[#0E2440]">
                         Your Graduation Session Photos Have Been Uploaded!
                       </h2>
-                      <p className="text-sm font-medium text-[#A8335A] leading-relaxed max-w-xl">
+                      <p className="text-sm font-medium text-[#1458BA] leading-relaxed max-w-xl">
                         Please check Google Drive to see all photos in full quality.
                       </p>
-                      <p className="text-xs text-[#6F5A66] leading-relaxed max-w-xl">
+                      <p className="text-xs text-[#435E7E] leading-relaxed max-w-xl">
                         Please choose your photos for editing <strong>within D+5</strong> after this photo delivery. Your package edit quota is{' '}
-                        <strong className="text-[#C23F69]">{editQuota} photos</strong>.
+                        <strong className="text-[#1458BA]">{editQuota} photos</strong>.
                       </p>
                     </div>
 
@@ -1264,7 +1264,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsPickingPhotos(true)}
-                        className="py-3 px-5 text-xs font-extrabold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] via-[#EE89A8] to-[#D9577F] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                        className="py-3 px-5 text-xs font-extrabold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] via-[#4BA3F7] to-[#1C73E8] hover:opacity-95 rounded-2xl transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <span>Choose Photos to Edit</span>
                         <ChevronRight className="w-4 h-4" />
@@ -1288,9 +1288,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         href={client.drive_folder_url || 'https://drive.google.com'}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-3 px-4 text-xs font-semibold text-[#2B1F27] bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] hover:border-[#D9577F]/50 rounded-2xl transition-colors flex items-center justify-center gap-2"
+                        className="py-3 px-4 text-xs font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] hover:border-[#1C73E8]/50 rounded-2xl transition-colors flex items-center justify-center gap-2"
                       >
-                        <ExternalLink className="w-4 h-4 text-[#C23F69]" />
+                        <ExternalLink className="w-4 h-4 text-[#1458BA]" />
                         <span>Open Drive Link</span>
                       </a>
                     </div>
@@ -1299,23 +1299,23 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               </div>
             ) : (
               <div className="space-y-6">
-                <div className="p-6 bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl space-y-2">
+                <div className="p-6 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-bold rounded-full border border-[#D9577F]/30">
-                      <Check className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-bold rounded-full border border-[#1C73E8]/30">
+                      <Check className="w-3.5 h-3.5 text-[#1458BA]" />
                       <span>04 Photo Selection</span>
                     </span>
-                    <span className="text-xs font-mono text-[#6F5A66]">
+                    <span className="text-xs font-mono text-[#435E7E]">
                       Package Maximum: {client.package_name} ({editQuota} Photos)
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold text-[#2B1F27]">
+                  <h2 className="text-xl font-bold text-[#0E2440]">
                     Choose Your Best Photos to Be Edited
                   </h2>
-                  <p className="text-xs text-[#6F5A66]">
+                  <p className="text-xs text-[#435E7E]">
                     Click a photo to select or deselect it. The maximum number of edited photos follows your package ({editQuota} photos). When finished, click <strong>Submit Edit List</strong>.
                   </p>
-                  <div className="text-[11px] font-mono text-[#C23F69]">
+                  <div className="text-[11px] font-mono text-[#1458BA]">
                     {isLoadingDriveGallery
                       ? 'Loading photo list from the JPG folder...'
                       : isUsingLiveDriveGallery
@@ -1335,12 +1335,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       <div
                         key={photo.id}
                         onClick={() => handleToggleSelectPhoto(photo.id)}
-                        className={`group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFFFFF] border-2 transition-all shadow-lg ${
+                        className={`group relative aspect-[4/5] rounded-2xl overflow-hidden bg-white/84 backdrop-blur-xl border-2 transition-all shadow-lg ${
                           isSelected
-                            ? 'border-[#D9577F] ring-2 ring-[#D9577F]/50 scale-[1.02] cursor-pointer'
+                            ? 'border-[#1C73E8] ring-2 ring-[#1C73E8]/50 scale-[1.02] cursor-pointer'
                             : isLimitReached
-                            ? 'border-[#F1DDE5] opacity-45 cursor-not-allowed'
-                            : 'border-[#F1DDE5] hover:border-[#D9577F]/40 cursor-pointer'
+                            ? 'border-[#CFE3FA] opacity-45 cursor-not-allowed'
+                            : 'border-[#CFE3FA] hover:border-[#1C73E8]/40 cursor-pointer'
                         }`}
                       >
                         <img
@@ -1350,13 +1350,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           loading="lazy"
                           className="w-full h-full object-cover"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#2B1F27]/80 via-transparent to-transparent opacity-80" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0E2440]/80 via-transparent to-transparent opacity-80" />
 
                         <div className="absolute top-3 right-3">
                           <div
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold transition-all shadow-md ${
                               isSelected
-                                ? 'bg-[#D9577F] text-[#FFFFFF] scale-110'
+                                ? 'bg-[#1C73E8] text-[#FFFFFF] scale-110'
                                 : 'bg-[#3A2631]/30 border border-white/40 text-transparent'
                             }`}
                           >
@@ -1365,8 +1365,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         </div>
 
                         <div className="absolute bottom-3 left-3 right-3 text-xs">
-                          <span className="font-mono text-[10px] text-[#C23F69] block">{photo.id}</span>
-                          <span className="font-medium text-[#2B1F27] truncate block">{photo.title}</span>
+                          <span className="font-mono text-[10px] text-[#1458BA] block">{photo.id}</span>
+                          <span className="font-medium text-[#0E2440] truncate block">{photo.title}</span>
                         </div>
                       </div>
                     );
@@ -1374,14 +1374,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
 
                 {/* Fixed Bottom Selection Counter & Submit Bar */}
-                <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#FFF7FA]/95 backdrop-blur-md border-t border-[#F1DDE5] p-4 shadow-2xl">
+                <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#F4F9FF]/95 backdrop-blur-md border-t border-[#CFE3FA] p-4 shadow-2xl">
                   <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
                     <div className="space-y-0.5">
-                      <div className="text-xs text-[#6F5A66]">Total Photos Selected:</div>
-                      <div className="text-base sm:text-lg font-extrabold font-mono text-[#2B1F27]">
+                      <div className="text-xs text-[#435E7E]">Total Photos Selected:</div>
+                      <div className="text-base sm:text-lg font-extrabold font-mono text-[#0E2440]">
                         <span
                           className={
-                            selectedPhotos.length === editQuota ? 'text-emerald-600' : 'text-[#C23F69]'
+                            selectedPhotos.length === editQuota ? 'text-emerald-600' : 'text-[#1458BA]'
                           }
                         >
                           {selectedPhotos.length}
@@ -1394,7 +1394,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       type="button"
                       onClick={handleSubmitPhotoList}
                       disabled={selectedPhotos.length === 0}
-                      className="py-3 px-6 text-xs sm:text-sm font-bold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] to-[#EE89A8] hover:opacity-95 rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-40 flex items-center gap-2"
+                      className="py-3 px-6 text-xs sm:text-sm font-bold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] hover:opacity-95 rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-40 flex items-center gap-2"
                     >
                       <Send className="w-4 h-4" />
                       <span>Submit Edit List</span>
@@ -1409,7 +1409,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 5: "05 Editing Process" */}
         {currentStep === 5 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
+            <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
               <div className="w-16 h-16 rounded-full bg-amber-50 border border-amber-300 flex items-center justify-center text-amber-600 mx-auto shadow-lg">
                 <Clock className="w-8 h-8" />
               </div>
@@ -1419,36 +1419,36 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
                   <span>05 Editing Process</span>
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2B1F27] tracking-tight font-['Plus_Jakarta_Sans']">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0E2440] tracking-tight font-['Plus_Jakarta_Sans']">
                   Your Photos Are Being Edited
                 </h1>
-                <p className="text-base font-bold text-[#C23F69]">
+                <p className="text-base font-bold text-[#1458BA]">
                   Editing takes up to D+10 (finished by {editingMaxDateLabel} · D-{editingDaysRemaining} days left), thank you for your patience.
                 </p>
-                <p className="text-xs text-[#6F5A66] leading-relaxed">
+                <p className="text-xs text-[#435E7E] leading-relaxed">
                   The Analogi Pict editing team is color grading, retouching, and finishing{' '}
                   <strong>{(client.selected_photo_ids || []).length || client.edit_quota} photos</strong> of your selected photos.
                 </p>
               </div>
 
-              <div className="p-6 bg-[#FFF7FA] border border-[#F1DDE5] rounded-2xl max-w-md mx-auto space-y-3">
+              <div className="p-6 bg-[#F4F9FF] border border-[#CFE3FA] rounded-2xl max-w-md mx-auto space-y-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#6F5A66]">Editing SLA:</span>
-                  <span className="font-mono text-[#2B1F27] font-bold">Maximum D+10</span>
+                  <span className="text-[#435E7E]">Editing SLA:</span>
+                  <span className="font-mono text-[#0E2440] font-bold">Maximum D+10</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#6F5A66]">Countdown:</span>
+                  <span className="text-[#435E7E]">Countdown:</span>
                   <span className="font-mono text-amber-600 font-extrabold text-sm">
                     H-{editingDaysRemaining}
                   </span>
                 </div>
-                <div className="w-full bg-[#FCEEF3] h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-[#EAF4FF] h-2 rounded-full overflow-hidden">
                   <div
-                    className="bg-gradient-to-r from-[#D9577F] to-amber-400 h-full transition-all"
+                    className="bg-gradient-to-r from-[#1C73E8] to-amber-400 h-full transition-all"
                     style={{ width: `${Math.max(10, ((10 - editingDaysRemaining) / 10) * 100)}%` }}
                   />
                 </div>
-                <span className="text-[11px] text-[#9C8792] block text-center font-mono">
+                <span className="text-[11px] text-[#6C86A6] block text-center font-mono">
                   Finished By: {editingMaxDateLabel}
                 </span>
               </div>
@@ -1459,7 +1459,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     href={client.drive_folder_url || client.drive_jpg_folder_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#D9577F] hover:bg-[#F9CAD8] text-[#A8335A] text-sm font-extrabold transition-colors"
+                    className="w-full flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1C73E8] hover:bg-[#F9CAD8] text-[#1458BA] text-sm font-extrabold transition-colors"
                   >
                     <ExternalLink className="w-4 h-4" />
                     <span>Open Your Google Drive Folder</span>
@@ -1472,9 +1472,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           href={client.drive_jpg_folder_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#A8335A] inline-flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-lg bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#1458BA] inline-flex items-center gap-1.5"
                         >
-                          <ExternalLink className="w-3.5 h-3.5 text-[#C23F69]" />
+                          <ExternalLink className="w-3.5 h-3.5 text-[#1458BA]" />
                           <span>JPG Folder</span>
                         </a>
                       )}
@@ -1483,7 +1483,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           href={client.drive_announcement_folder_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-emerald-600 inline-flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-lg bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-emerald-600 inline-flex items-center gap-1.5"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Read Announcement</span>
@@ -1492,7 +1492,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     </div>
                   )}
 
-                  <p className="text-[11px] text-[#6F5A66] leading-relaxed">
+                  <p className="text-[11px] text-[#435E7E] leading-relaxed">
                     Your main folder contains the subfolders <strong>JPG</strong>, <strong>Edited Files</strong>, and <strong>Announcement</strong>. While waiting for your edits, you can still view all raw photos and read the information in the Announcement folder.
                   </p>
                 </div>
@@ -1504,20 +1504,20 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 6: "06 Final Delivery" */}
         {currentStep === 6 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-[#FFFFFF] border border-[#D9577F]/50 rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
-              <div className="w-16 h-16 rounded-full bg-[#D9577F]/20 border border-[#D9577F]/40 flex items-center justify-center text-[#C23F69] mx-auto shadow-lg">
+            <div className="bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
+              <div className="w-16 h-16 rounded-full bg-[#1C73E8]/20 border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] mx-auto shadow-lg">
                 <Sparkles className="w-8 h-8" />
               </div>
 
               <div className="space-y-3 max-w-xl mx-auto">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#D9577F]/15 text-[#A8335A] text-xs font-bold rounded-full border border-[#D9577F]/30">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#C23F69]" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#1C73E8]/15 text-[#1458BA] text-xs font-bold rounded-full border border-[#1C73E8]/30">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1458BA]" />
                   <span>06 Final Delivery</span>
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2B1F27] tracking-tight font-['Plus_Jakarta_Sans']">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0E2440] tracking-tight font-['Plus_Jakarta_Sans']">
                   Your Edited Photos Are Ready!
                 </h1>
-                <p className="text-sm font-semibold text-[#2B1F27] leading-relaxed">
+                <p className="text-sm font-semibold text-[#0E2440] leading-relaxed">
                   All photos in the folder <strong>JPG</strong> and <strong>Edited Files</strong> are available in your personal Google Drive.
                 </p>
                 <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-600 max-w-lg mx-auto flex items-center justify-center gap-2">
@@ -1534,7 +1534,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   href={client.drive_folder_url || 'https://drive.google.com'}
                   target="_blank"
                   rel="noreferrer"
-                  className="py-3.5 px-5 bg-gradient-to-r from-[#D9577F] to-[#EE89A8] text-[#FFFFFF] font-bold text-xs rounded-xl shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
+                  className="py-3.5 px-5 bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] text-[#FFFFFF] font-bold text-xs rounded-xl shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download All (JPG & Edited Files)</span>
@@ -1559,9 +1559,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     href={client.drive_jpg_folder_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="py-2.5 px-3.5 bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
+                    className="py-2.5 px-3.5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
                   >
-                    <ExternalLink className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#1458BA]" />
                     <span>Subfolder JPG</span>
                   </a>
                 )}
@@ -1571,9 +1571,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     href={client.drive_edited_folder_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="py-2.5 px-3.5 bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
+                    className="py-2.5 px-3.5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
                   >
-                    <ExternalLink className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#1458BA]" />
                     <span>Subfolder Edited Files</span>
                   </a>
                 )}
@@ -1583,9 +1583,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     href={client.drive_announcement_folder_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="py-2.5 px-3.5 bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
+                    className="py-2.5 px-3.5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
                   >
-                    <ExternalLink className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#1458BA]" />
                     <span>Announcement</span>
                   </a>
                 )}
@@ -1594,9 +1594,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   href={client.drive_folder_url || 'https://drive.google.com'}
                   target="_blank"
                   rel="noreferrer"
-                  className="py-2.5 px-4 bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#A8335A] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
+                  className="py-2.5 px-4 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#1458BA] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#C23F69]" />
+                  <ExternalLink className="w-3.5 h-3.5 text-[#1458BA]" />
                   <span>Open Google Drive Link</span>
                 </a>
 
@@ -1607,9 +1607,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   )}
                   target="_blank"
                   rel="noreferrer"
-                  className="py-2.5 px-4 bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
+                  className="py-2.5 px-4 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
                 >
-                  <Phone className="w-3.5 h-3.5 text-[#C23F69]" />
+                  <Phone className="w-3.5 h-3.5 text-[#1458BA]" />
                   <span>Contact Analogi Pict Admin</span>
                 </a>
               </div>
@@ -1620,7 +1620,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         {/* STAGE 7: "07 Finished" */}
         {currentStep === 7 && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
+            <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl relative overflow-hidden">
               <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-300 flex items-center justify-center text-emerald-600 mx-auto shadow-lg">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
@@ -1630,48 +1630,48 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                   <span>07 Finished</span>
                 </span>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#2B1F27] tracking-tight font-['Plus_Jakarta_Sans']">
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0E2440] tracking-tight font-['Plus_Jakarta_Sans']">
                   Thank you for choosing Analogi Pict!
                 </h1>
-                <p className="text-xs text-[#6F5A66] leading-relaxed">
+                <p className="text-xs text-[#435E7E] leading-relaxed">
                   It was an honor to capture your graduation moment. #YouDidItLetsFrameIt
                 </p>
               </div>
 
-              <div className="p-6 sm:p-8 bg-[#FFF7FA] border border-[#F1DDE5] rounded-2xl max-w-md mx-auto space-y-5 text-left">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F1DDE5]/70">
+              <div className="p-6 sm:p-8 bg-[#F4F9FF] border border-[#CFE3FA] rounded-2xl max-w-md mx-auto space-y-5 text-left">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#CFE3FA]/70">
                   <div>
-                    <span className="text-xs font-bold text-[#2B1F27] block">
+                    <span className="text-xs font-bold text-[#0E2440] block">
                       Rate Our Service & Photographer
                     </span>
-                    <span className="text-[11px] text-[#6F5A66]">
+                    <span className="text-[11px] text-[#435E7E]">
                       Optional — only if you'd like
                     </span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FCEEF3] text-[#A8335A] border border-[#D9577F]/35 shrink-0">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EAF4FF] text-[#1458BA] border border-[#1C73E8]/35 shrink-0">
                     Optional
                   </span>
                 </div>
 
                 {client.photographer?.trim() && client.photographer !== 'Unassigned' && (
-                  <div className="px-3 py-2 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl flex items-center justify-between text-[11px]">
-                    <span className="text-[#6F5A66]">Your photographer:</span>
-                    <span className="font-bold text-[#A8335A] flex items-center gap-1.5">
-                      <Camera className="w-3.5 h-3.5 text-[#C23F69]" />
+                  <div className="px-3 py-2 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl flex items-center justify-between text-[11px]">
+                    <span className="text-[#435E7E]">Your photographer:</span>
+                    <span className="font-bold text-[#1458BA] flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5 text-[#1458BA]" />
                       <span>{client.photographer}</span>
                     </span>
                   </div>
                 )}
 
                 {reviewSkipped ? (
-                  <div className="p-4 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl text-center space-y-2.5">
-                    <p className="text-xs text-[#2B1F27] font-medium">
+                  <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl text-center space-y-2.5">
+                    <p className="text-xs text-[#0E2440] font-medium">
                       You chose to skip the rating. Thank you for trusting Analogi Pict with your graduation moment!
                     </p>
                     <button
                       type="button"
                       onClick={() => setReviewSkipped(false)}
-                      className="text-[11px] font-semibold text-[#C23F69] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#1458BA] hover:underline cursor-pointer"
                     >
                       Would you like to leave a rating now?
                     </button>
@@ -1679,7 +1679,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 ) : (
                   <>
                     <div className="space-y-2 text-center">
-                      <span className="text-xs font-semibold text-[#6F5A66] block">
+                      <span className="text-xs font-semibold text-[#435E7E] block">
                         Choose Stars (1 - 5 · Optional):
                       </span>
                       <div className="flex items-center justify-center gap-2">
@@ -1700,14 +1700,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                             >
                               <Star
                                 className={`w-7 h-7 transition-colors ${
-                                  isFilled ? 'fill-[#D9577F] text-[#C23F69]' : 'text-[#C7B1BB]'
+                                  isFilled ? 'fill-[#1C73E8] text-[#1458BA]' : 'text-[#C7B1BB]'
                                 }`}
                               />
                             </button>
                           );
                         })}
                       </div>
-                      <span className="text-[11px] font-mono font-bold text-[#C23F69] block min-h-[16px]">
+                      <span className="text-[11px] font-mono font-bold text-[#1458BA] block min-h-[16px]">
                         {rating === 0 && 'No stars selected (Optional)'}
                         {rating === 5 && '★★★★★ Excellent'}
                         {rating === 4 && '★★★★☆ Very Good'}
@@ -1715,13 +1715,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         {rating === 2 && '★★☆☆☆ Fair'}
                         {rating === 1 && '★☆☆☆☆ Needs Improvement'}
                       </span>
-                      <p className="text-[10px] text-[#9C8792] leading-relaxed">
+                      <p className="text-[10px] text-[#6C86A6] leading-relaxed">
                         Your rating goes into the Analogi Pict service summary & photographer performance review.
                       </p>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[#6F5A66] font-semibold text-xs uppercase tracking-wider block">
+                      <label className="text-[#435E7E] font-semibold text-xs uppercase tracking-wider block">
                         Comments, Feedback & Suggestions (Optional):
                       </label>
                       <textarea
@@ -1730,7 +1730,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         placeholder="Write your feedback, suggestions, or impressions of the Analogi Pict service..."
                         value={feedbackComment}
                         onChange={e => setFeedbackComment(e.target.value)}
-                        className="w-full p-3 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl text-xs text-[#2B1F27] focus:outline-none focus:border-[#D9577F] transition-colors disabled:opacity-75"
+                        className="w-full p-3 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8] transition-colors disabled:opacity-75"
                       />
                     </div>
 
@@ -1747,7 +1747,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           type="button"
                           onClick={handleSaveReview}
                           disabled={rating === 0 && !feedbackComment.trim()}
-                          className="w-full py-3 px-4 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#D9577F] to-[#EE89A8] hover:opacity-95 rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full py-3 px-4 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] hover:opacity-95 rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>Submit Rating & Feedback</span>
@@ -1756,7 +1756,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         <button
                           type="button"
                           onClick={handleSkipReview}
-                          className="w-full py-2.5 px-4 text-xs font-semibold text-[#6F5A66] hover:text-[#2B1F27] bg-[#FFFFFF] hover:bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl transition-colors cursor-pointer"
+                          className="w-full py-2.5 px-4 text-xs font-semibold text-[#435E7E] hover:text-[#0E2440] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-colors cursor-pointer"
                         >
                           Skip (No Rating Needed)
                         </button>
@@ -1783,7 +1783,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
               : sendStatus === 'queued'
               ? 'bg-red-50 text-red-700 border-red-200'
-              : 'bg-[#FFFFFF]/95 text-[#A8335A] border-[#D9577F]/40'
+              : 'bg-white/84 backdrop-blur-xl/95 text-[#1458BA] border-[#1C73E8]/40'
           }`}
         >
           {sendStatus === 'sending' && 'Sending to the studio...'}

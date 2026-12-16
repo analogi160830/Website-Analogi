@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { isTransactionOfClient } from '../../utils/transactions';
+import { FgWorkflowSection } from './FgWorkflowSection';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -30,7 +32,8 @@ import {
   Transaction,
   PackagePlan,
   Region,
-  MessageTemplates
+  MessageTemplates,
+  PhotographerProfiles
 } from '../../types';
 import {
   buildClientDrivePathParts,
@@ -58,6 +61,7 @@ interface ClientDetailDrawerProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
   messageTemplates: MessageTemplates;
   isDriveConnected: boolean;
   onClose: () => void;
@@ -71,6 +75,8 @@ interface ClientDetailDrawerProps {
   onOpenInvoicePreview: (client: ClientBooking) => void;
   onOpenNewTransactionModal: () => void;
   onOpenClientPortalPreview: (clientId: string) => void;
+  onMarkRawComplete?: (clientId: string) => void;
+  onCheckRawNow?: (clientId: string) => void;
 }
 
 export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
@@ -79,6 +85,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   packages,
   addons,
   photographers,
+  photographerProfiles = {},
   messageTemplates,
   isDriveConnected,
   onClose,
@@ -89,7 +96,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   onSendInvoiceToDrive,
   onOpenInvoicePreview,
   onOpenNewTransactionModal,
-  onOpenClientPortalPreview
+  onOpenClientPortalPreview,
+  onMarkRawComplete,
+  onCheckRawNow
 }) => {
   const photographerOptions = [
     'Unassigned',
@@ -208,7 +217,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   const clientTransactions = transactions.filter(
-    t => t.client_id === client.id || t.order_id === client.order_id
+    t => isTransactionOfClient(t, client)
   );
 
   const statusInfo = getStatusDetails(client.status);
@@ -390,12 +399,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[520px] lg:w-[560px] bg-[#FFF7FA] border-l border-[#F1DDE5] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+    <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[520px] lg:w-[560px] bg-[#F4F9FF] border-l border-[#CFE3FA] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
       {/* Header */}
-      <div className="p-5 border-b border-[#F1DDE5] bg-[#FFF7FA] flex items-center justify-between gap-3">
+      <div className="p-5 border-b border-[#CFE3FA] bg-[#F4F9FF] flex items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold font-mono text-[#C23F69] bg-[#D9577F]/15 px-2 py-0.5 rounded border border-[#D9577F]/30">
+            <span className="text-sm font-bold font-mono text-[#1458BA] bg-[#1C73E8]/15 px-2 py-0.5 rounded border border-[#1C73E8]/30">
               {client.order_id}
             </span>
             <span
@@ -404,7 +413,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {statusInfo.label}
             </span>
           </div>
-          <h2 className="text-base font-bold text-[#2B1F27] truncate">{client.client_name}</h2>
+          <h2 className="text-base font-bold text-[#0E2440] truncate">{client.client_name}</h2>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -413,8 +422,8 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             onClick={() => setIsEditingClient(!isEditingClient)}
             className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 ${
               isEditingClient
-                ? 'bg-[#D9577F] text-[#FFFFFF] border-[#D9577F]'
-                : 'bg-[#FFFFFF] text-[#A8335A] hover:bg-[#FCEEF3] border-[#D9577F]/40'
+                ? 'bg-[#1C73E8] text-[#FFFFFF] border-[#1C73E8]'
+                : 'bg-white/84 backdrop-blur-xl text-[#1458BA] hover:bg-[#EAF4FF] border-[#1C73E8]/40'
             }`}
           >
             <Edit3 className="w-3.5 h-3.5" />
@@ -423,7 +432,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-[#6F5A66] hover:text-[#2B1F27] hover:bg-[#FFFFFF] rounded-xl transition-colors"
+            className="p-2 text-[#435E7E] hover:text-[#0E2440] hover:bg-white/84 backdrop-blur-xl rounded-xl transition-colors"
             aria-label="Close Panel"
           >
             <X className="w-5 h-5" />
@@ -439,14 +448,14 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         {isEditingClient ? (
           <form
             onSubmit={handleSaveClientEdit}
-            className="bg-[#FFFFFF] border border-[#D9577F]/50 rounded-2xl p-4 space-y-4 text-xs"
+            className="bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl p-4 space-y-4 text-xs"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-[#F1DDE5]">
-              <span className="font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex items-center justify-between pb-2 border-b border-[#CFE3FA]">
+              <span className="font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Edit Full Client Data</span>
               </span>
-              <span className="font-mono text-[11px] text-[#9C8792]">{client.order_id}</span>
+              <span className="font-mono text-[11px] text-[#6C86A6]">{client.order_id}</span>
             </div>
 
             {editError && (
@@ -457,76 +466,76 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Client Name *</label>
+                <label className="text-[#435E7E] font-semibold block">Client Name *</label>
                 <input
                   type="text"
                   value={editForm.client_name}
                   onChange={e => setEditForm({ ...editForm, client_name: e.target.value })}
                   required
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">WhatsApp Number *</label>
+                <label className="text-[#435E7E] font-semibold block">WhatsApp Number *</label>
                 <input
                   type="tel"
                   value={editForm.phone}
                   onChange={e => setEditForm({ ...editForm, phone: e.target.value })}
                   required
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Campus Name *</label>
+                <label className="text-[#435E7E] font-semibold block">Campus Name *</label>
                 <input
                   type="text"
                   value={editForm.campus}
                   onChange={e => setEditForm({ ...editForm, campus: e.target.value })}
                   required
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Instagram</label>
+                <label className="text-[#435E7E] font-semibold block">Instagram</label>
                 <input
                   type="text"
                   value={editForm.instagram}
                   onChange={e => setEditForm({ ...editForm, instagram: e.target.value })}
                   placeholder="@username"
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Photo Session Date</label>
+                <label className="text-[#435E7E] font-semibold block">Photo Session Date</label>
                 <input
                   type="date"
                   value={editForm.photo_date}
                   onChange={e => setEditForm({ ...editForm, photo_date: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Session Time</label>
+                <label className="text-[#435E7E] font-semibold block">Session Time</label>
                 <input
                   type="text"
                   value={editForm.session_time}
                   onChange={e => setEditForm({ ...editForm, session_time: e.target.value })}
                   placeholder="08:30 - 10:00"
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Photographer Assignment</label>
+                <label className="text-[#435E7E] font-semibold block">Photographer Assignment</label>
                 <select
                   value={editForm.photographer}
                   onChange={e => setEditForm({ ...editForm, photographer: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 >
                   {photographerOptions.map(fg => (
                     <option key={fg} value={fg}>
@@ -538,24 +547,24 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               {editForm.photographer === 'Other (Type Manually)' ? (
                 <div className="space-y-1">
-                  <label className="text-[#6F5A66] font-semibold block">Manual Photographer Name</label>
+                  <label className="text-[#435E7E] font-semibold block">Manual Photographer Name</label>
                   <input
                     type="text"
                     value={editForm.custom_photographer}
                     onChange={e => setEditForm({ ...editForm, custom_photographer: e.target.value })}
                     placeholder="Type photographer name..."
-                    className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                   />
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <label className="text-[#6F5A66] font-semibold block">Region</label>
+                  <label className="text-[#435E7E] font-semibold block">Region</label>
                   <select
                     value={editForm.region_id}
                     onChange={e =>
                       setEditForm({ ...editForm, region_id: e.target.value as Region })
                     }
-                    className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                   >
                     <option value="malang">Malang</option>
                     <option value="surabaya">Surabaya</option>
@@ -564,7 +573,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Package</label>
+                <label className="text-[#435E7E] font-semibold block">Package</label>
                 <select
                   value={editForm.package_id}
                   onChange={e => {
@@ -575,7 +584,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       edit_quota: pkg ? pkg.edit_quota : editForm.edit_quota
                     });
                   }}
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 >
                   {packages
                     .filter(p => p.region === editForm.region_id)
@@ -588,49 +597,49 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[#6F5A66] font-semibold block">Edit Quota (Photos)</label>
+                <label className="text-[#435E7E] font-semibold block">Edit Quota (Photos)</label>
                 <input
                   type="number"
                   min={1}
                   value={editForm.edit_quota}
                   onChange={e => setEditForm({ ...editForm, edit_quota: Number(e.target.value) })}
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-[#6F5A66] font-semibold block">Google Drive Folder Link</label>
+                <label className="text-[#435E7E] font-semibold block">Google Drive Folder Link</label>
                 <input
                   type="url"
                   value={editForm.drive_folder_url}
                   onChange={e => setEditForm({ ...editForm, drive_folder_url: e.target.value })}
                   placeholder="https://drive.google.com/drive/folders/..."
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] font-mono focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-[#6F5A66] font-semibold block">Client Notes</label>
+                <label className="text-[#435E7E] font-semibold block">Client Notes</label>
                 <textarea
                   rows={2}
                   value={editForm.notes}
                   onChange={e => setEditForm({ ...editForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1DDE5]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#CFE3FA]">
               <button
                 type="button"
                 onClick={() => setIsEditingClient(false)}
-                className="px-4 py-2 rounded-lg text-[#6F5A66] hover:text-[#2B1F27] bg-[#FFF7FA] border border-[#F1DDE5]"
+                className="px-4 py-2 rounded-lg text-[#435E7E] hover:text-[#0E2440] bg-[#F4F9FF] border border-[#CFE3FA]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1.5"
+                className="px-4 py-2 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save Changes</span>
@@ -642,14 +651,14 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             {/* ================================================================
                 1. SEQUENTIAL PRODUCTION WORKFLOW
                ================================================================ */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl p-4 space-y-3">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl p-4 space-y-3">
               <div className="space-y-0.5">
-                <h3 className="text-sm font-bold text-[#2B1F27]">
+                <h3 className="text-sm font-bold text-[#0E2440]">
                   Sequential Production Workflow
                 </h3>
-                <p className="text-xs text-[#6F5A66]">
+                <p className="text-xs text-[#435E7E]">
                   Current stage:{' '}
-                  <strong className="text-[#A8335A]">{getStageDisplayName()}</strong>
+                  <strong className="text-[#1458BA]">{getStageDisplayName()}</strong>
                 </p>
               </div>
 
@@ -672,9 +681,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     )}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] text-xs font-semibold text-[#2B1F27] flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <Phone className="w-3.5 h-3.5 text-[#1458BA]" />
                     <span>Request Final Payment & Photographer Info (WhatsApp)</span>
                   </a>
 
@@ -695,7 +704,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         status: 'photo_session'
                       })
                     }
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#D9577F] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <span>Start Photo Session (02 Photo Session)</span>
                     <ArrowRight className="w-4 h-4" />
@@ -727,7 +736,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         selection_deadline: deadline.toISOString().split('T')[0]
                       });
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#D9577F] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <span>Session Done → Move to 03 Photo Gallery</span>
                     <ArrowRight className="w-4 h-4" />
@@ -738,10 +747,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {/* STAGE 03: Photo Gallery (Tanpa tombol Unlock Drive — langsung aktif untuk klien) */}
               {client.status === 'file_uploaded' && (
                 <div className="space-y-3 pt-1">
-                  <div className="p-3 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-xs text-[#6F5A66] leading-relaxed">
-                    Gallery is already open in <strong className="text-[#C23F69]">Client Portal</strong>. Subfolder{' '}
-                    <strong className="text-[#2B1F27]">JPG, Edited Photos, & Announcement</strong> set automatically{' '}
-                    <strong className="text-[#2B1F27]">View Only</strong>, while <strong className="text-emerald-600">RAW</strong> stays{' '}
+                  <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#435E7E] leading-relaxed">
+                    Gallery is already open in <strong className="text-[#1458BA]">Client Portal</strong>. Subfolder{' '}
+                    <strong className="text-[#0E2440]">JPG, Edited Photos, & Announcement</strong> set automatically{' '}
+                    <strong className="text-[#0E2440]">View Only</strong>, while <strong className="text-emerald-600">RAW</strong> stays{' '}
                     <strong className="text-emerald-600">Editor</strong>. Waiting for the client to click <strong>Choose Photos to Edit</strong>.
                   </div>
 
@@ -762,7 +771,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         editing_deadline: deadline.toISOString().split('T')[0]
                       });
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#D9577F]/50 text-[#A8335A] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-3 px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#1C73E8]/50 text-[#1458BA] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                   >
                     <span>Finalize Client Selection → Move to 05 Editing</span>
                     <ArrowRight className="w-4 h-4" />
@@ -774,11 +783,11 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {(client.status === 'selection_pending' ||
                 client.status === 'selection_submitted') && (
                 <div className="space-y-3 pt-1">
-                  <div className="p-3 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-xs text-[#6F5A66]">
+                  <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#435E7E]">
                     {client.selection_submitted ? (
                       <span>
                         The client has submitted their favorite photos in{' '}
-                        <strong className="text-[#C23F69]">Client Portal</strong> (
+                        <strong className="text-[#1458BA]">Client Portal</strong> (
                         <strong className="text-emerald-600 font-mono">
                           {selectedPhotoCodes.length} / {client.edit_quota}
                         </strong>{' '}
@@ -787,7 +796,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     ) : (
                       <span>
                         Waiting for the client to choose favorite photos in{' '}
-                        <strong className="text-[#C23F69]">Client Portal</strong> (
+                        <strong className="text-[#1458BA]">Client Portal</strong> (
                         {selectedPhotoCodes.length} / {client.edit_quota} photos selected).
                       </span>
                     )}
@@ -810,7 +819,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         editing_deadline: deadline.toISOString().split('T')[0]
                       });
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#D9577F]/50 text-[#A8335A] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full py-3 px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#1C73E8]/50 text-[#1458BA] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                   >
                     <span>Finalize Client Selection → Move to 05 Editing</span>
                     <ArrowRight className="w-4 h-4" />
@@ -821,9 +830,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {/* STAGE 05: Editing */}
               {client.status === 'editing' && (
                 <div className="space-y-3 pt-1">
-                  <div className="p-3.5 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl space-y-2.5">
+                  <div className="p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#6F5A66]">
+                      <span className="text-xs font-semibold text-[#435E7E]">
                         Client's Selected Photo Codes ({sortedPhotoCodes.length} Photos):
                       </span>
                       <button
@@ -832,34 +841,34 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors flex items-center gap-1.5 shrink-0 ${
                           copiedPhotoList
                             ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                            : 'bg-[#FFFFFF] hover:bg-[#FCEEF3] text-[#A8335A] border-[#D9577F]/40'
+                            : 'bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] text-[#1458BA] border-[#1C73E8]/40'
                         }`}
                         title="Copy the sorted photo list to send to the editor"
                       >
                         {copiedPhotoList ? (
                           <Check className="w-3 h-3 text-emerald-600" />
                         ) : (
-                          <Copy className="w-3 h-3 text-[#C23F69]" />
+                          <Copy className="w-3 h-3 text-[#1458BA]" />
                         )}
                         <span>{copiedPhotoList ? 'Copied!' : 'Copy'}</span>
                       </button>
                     </div>
 
-                    <div className="p-2.5 bg-[#FFFFFF] border border-[#F1DDE5]/70 rounded-lg text-[11px] font-mono text-[#A8335A] space-y-1">
-                      <div className="text-[#6F5A66]">
+                    <div className="p-2.5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA]/70 rounded-lg text-[11px] font-mono text-[#1458BA] space-y-1">
+                      <div className="text-[#435E7E]">
                         List submitted on:{' '}
-                        <span className="text-[#2B1F27] font-semibold">
+                        <span className="text-[#0E2440] font-semibold">
                           {formatDayMonthIndo(client.selection_submitted_at || client.updated_at)}
                         </span>
                       </div>
-                      <ol className="space-y-0.5 pt-1 text-[#2B1F27]">
+                      <ol className="space-y-0.5 pt-1 text-[#0E2440]">
                         {sortedPhotoCodes.map((code, idx) => (
                           <li key={`${code}-${idx}`} className="flex items-center gap-2">
-                            <span className="text-[#9C8792] w-5 text-right">{idx + 1}.</span>
-                            <span className="text-[#C23F69] font-bold">
+                            <span className="text-[#6C86A6] w-5 text-right">{idx + 1}.</span>
+                            <span className="text-[#1458BA] font-bold">
                               {extractLastThreeDigits(code)}
                             </span>
-                            <span className="text-[10px] text-[#9C8792]">({code})</span>
+                            <span className="text-[10px] text-[#6C86A6]">({code})</span>
                           </li>
                         ))}
                       </ol>
@@ -868,7 +877,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
                   <button
                     onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#D9577F] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>EDITING DONE & OPEN FINAL ACCESS</span>
@@ -903,15 +912,15 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   {client.feedback_rating ? (
                     <div className="pt-1 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center gap-1 text-[#C23F69]">
+                        <div className="flex items-center gap-1 text-[#1458BA]">
                           {Array.from({ length: client.feedback_rating }).map((_, idx) => (
-                            <Star key={idx} className="w-3.5 h-3.5 fill-[#D9577F] text-[#C23F69]" />
+                            <Star key={idx} className="w-3.5 h-3.5 fill-[#1C73E8] text-[#1458BA]" />
                           ))}
                           <span className="ml-1 font-mono font-bold">
                             ({client.feedback_rating}/5)
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 text-[10px] font-mono bg-[#D9577F]/15 text-[#A8335A] border border-[#D9577F]/30 rounded">
+                        <span className="px-2 py-0.5 text-[10px] font-mono bg-[#1C73E8]/15 text-[#1458BA] border border-[#1C73E8]/30 rounded">
                           Vendor & FG:{' '}
                           {client.photographer?.trim() && client.photographer !== 'Unassigned'
                             ? client.photographer
@@ -919,22 +928,22 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         </span>
                       </div>
                       {client.feedback_comment && (
-                        <p className="text-[#6F5A66] italic">"{client.feedback_comment}"</p>
+                        <p className="text-[#435E7E] italic">"{client.feedback_comment}"</p>
                       )}
                     </div>
                   ) : client.feedback_comment ? (
                     <div className="pt-1 space-y-1 text-xs">
-                      <span className="text-[11px] text-[#6F5A66] block">
+                      <span className="text-[11px] text-[#435E7E] block">
                         Feedback without a star rating:
                       </span>
-                      <p className="text-[#2B1F27] italic">"{client.feedback_comment}"</p>
+                      <p className="text-[#0E2440] italic">"{client.feedback_comment}"</p>
                     </div>
                   ) : client.feedback_skipped ? (
-                    <p className="text-xs text-[#6F5A66]">
+                    <p className="text-xs text-[#435E7E]">
                       The client chose to skip the rating & review (Optional).
                     </p>
                   ) : (
-                    <p className="text-xs text-[#6F5A66]">
+                    <p className="text-xs text-[#435E7E]">
                       No review from the client yet (rating is optional).
                     </p>
                   )}
@@ -960,7 +969,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <select
                     value={quickFg}
                     onChange={e => setQuickFg(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-lg text-xs text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+                    className="flex-1 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                   >
                     <option value="">-- Choose Photographer --</option>
                     {photographers.map(fg => (
@@ -977,7 +986,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       onUpdateClient(client.id, { photographer: quickFg });
                       setQuickFg('');
                     }}
-                    className="px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] disabled:opacity-40 rounded-lg transition-colors shrink-0"
+                    className="px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] disabled:opacity-40 rounded-lg transition-colors shrink-0"
                   >
                     Save Photographer
                   </button>
@@ -986,9 +995,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             )}
 
             {/* 2. Client Profile & Fast Actions */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl p-4 space-y-3">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
                   <span>Client Profile & Contact</span>
                 </h3>
@@ -998,14 +1007,14 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
                     copiedBrief
                       ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                      : 'bg-[#FCEEF3] hover:bg-[#F8E3EB] text-[#A8335A] border-[#D9577F]/35'
+                      : 'bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border-[#1C73E8]/35'
                   }`}
                   title="Copy client data & WhatsApp chat format for the photographer"
                 >
                   {copiedBrief ? (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#C23F69]" />
+                    <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
                   )}
                   <span>{copiedBrief ? 'Copied!' : 'Copy Chat Format'}</span>
                 </button>
@@ -1013,17 +1022,17 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-[#9C8792] block">Campus</span>
-                  <span className="text-[#2B1F27] font-medium">{client.campus}</span>
+                  <span className="text-[#6C86A6] block">Campus</span>
+                  <span className="text-[#0E2440] font-medium">{client.campus}</span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Operational Region</span>
-                  <span className="text-[#2B1F27] font-medium uppercase font-mono">
+                  <span className="text-[#6C86A6] block">Operational Region</span>
+                  <span className="text-[#0E2440] font-medium uppercase font-mono">
                     {client.region_id}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">WhatsApp</span>
+                  <span className="text-[#6C86A6] block">WhatsApp</span>
                   <a
                     href={buildWhatsAppLink(
                       client.phone,
@@ -1038,42 +1047,42 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </a>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Instagram</span>
-                  <span className="text-[#6F5A66] font-mono">{client.instagram || '-'}</span>
+                  <span className="text-[#6C86A6] block">Instagram</span>
+                  <span className="text-[#435E7E] font-mono">{client.instagram || '-'}</span>
                 </div>
               </div>
             </section>
 
             {/* 3. Booking Details */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl p-4 space-y-3">
-              <h3 className="text-xs font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
+              <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />
                 <span>Schedule & Package Details</span>
               </h3>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
-                  <span className="text-[#9C8792] block">Booking Date</span>
-                  <span className="text-[#2B1F27] font-mono">
+                  <span className="text-[#6C86A6] block">Booking Date</span>
+                  <span className="text-[#0E2440] font-mono">
                     {formatDateIndo(client.booking_date)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Photo Session Date</span>
-                  <span className="text-[#2B1F27] font-bold font-mono text-emerald-600">
+                  <span className="text-[#6C86A6] block">Photo Session Date</span>
+                  <span className="text-[#0E2440] font-bold font-mono text-emerald-600">
                     {formatDateIndo(client.photo_date)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Session Time</span>
-                  <span className="text-[#2B1F27] font-mono">{client.session_time} WIB</span>
+                  <span className="text-[#6C86A6] block">Session Time</span>
+                  <span className="text-[#0E2440] font-mono">{client.session_time} WIB</span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Photographer</span>
+                  <span className="text-[#6C86A6] block">Photographer</span>
                   <span
                     className={`font-semibold ${
                       client.photographer?.trim() && client.photographer !== 'Unassigned'
-                        ? 'text-[#2B1F27]'
+                        ? 'text-[#0E2440]'
                         : 'text-amber-600 italic'
                     }`}
                   >
@@ -1083,20 +1092,20 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Package Name</span>
-                  <span className="text-[#C23F69] font-semibold">{client.package_name}</span>
+                  <span className="text-[#6C86A6] block">Package Name</span>
+                  <span className="text-[#1458BA] font-semibold">{client.package_name}</span>
                 </div>
                 <div>
-                  <span className="text-[#9C8792] block">Included Edit Quota</span>
-                  <span className="text-[#2B1F27] font-mono">{client.edit_quota} Photos</span>
+                  <span className="text-[#6C86A6] block">Included Edit Quota</span>
+                  <span className="text-[#0E2440] font-mono">{client.edit_quota} Photos</span>
                 </div>
               </div>
             </section>
 
             {/* 4. Payment Summary */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl p-4 space-y-3">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                   <DollarSign className="w-3.5 h-3.5" />
                   <span>Payment Status</span>
                 </h3>
@@ -1107,24 +1116,24 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 </span>
               </div>
 
-              <div className="p-3 bg-[#FCEEF3] rounded-lg grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="p-3 bg-[#EAF4FF] rounded-lg grid grid-cols-3 gap-2 text-center text-xs">
                 <div>
-                  <span className="text-[10px] text-[#9C8792] uppercase">Total Bill</span>
-                  <span className="font-bold text-[#2B1F27] block mt-0.5 font-tabular">
+                  <span className="text-[10px] text-[#6C86A6] uppercase">Total Bill</span>
+                  <span className="font-bold text-[#0E2440] block mt-0.5 font-tabular">
                     {formatRupiah(targetTotal)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#9C8792] uppercase">Verified</span>
+                  <span className="text-[10px] text-[#6C86A6] uppercase">Verified</span>
                   <span className="font-bold text-emerald-600 block mt-0.5 font-tabular">
                     {formatRupiah(client.paid_amount)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#9C8792] uppercase">Remaining Balance</span>
+                  <span className="text-[10px] text-[#6C86A6] uppercase">Remaining Balance</span>
                   <span
                     className={`font-bold block mt-0.5 font-tabular ${
-                      remainingBalance > 0 ? 'text-amber-600' : 'text-[#9C8792]'
+                      remainingBalance > 0 ? 'text-amber-600' : 'text-[#6C86A6]'
                     }`}
                   >
                     {formatRupiah(remainingBalance)}
@@ -1133,21 +1142,21 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
 
               <div className="space-y-1.5 pt-1">
-                <span className="text-[11px] text-[#6F5A66] font-semibold block">
+                <span className="text-[11px] text-[#435E7E] font-semibold block">
                   Client Payment History ({clientTransactions.length}):
                 </span>
                 {clientTransactions.length === 0 ? (
-                  <p className="text-[11px] text-[#9C8792]">No payments recorded yet.</p>
+                  <p className="text-[11px] text-[#6C86A6]">No payments recorded yet.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {clientTransactions.map(tx => (
                       <div
                         key={tx.id}
-                        className="p-2 bg-[#FCEEF3] border border-[#F1DDE5] rounded text-xs flex items-center justify-between"
+                        className="p-2 bg-[#EAF4FF] border border-[#CFE3FA] rounded text-xs flex items-center justify-between"
                       >
                         <div>
-                          <span className="font-semibold text-[#2B1F27]">{tx.type}</span>
-                          <span className="text-[10px] text-[#9C8792] ml-2 font-mono">
+                          <span className="font-semibold text-[#0E2440]">{tx.type}</span>
+                          <span className="text-[10px] text-[#6C86A6] ml-2 font-mono">
                             {formatDateIndo(tx.date)}
                           </span>
                         </div>
@@ -1168,19 +1177,19 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       if (e.target === e.currentTarget && !isVerifyingPelunasan) setConfirmVerifyPelunasan(false);
                     }}
                   >
-                    <div className="w-full max-w-md p-6 rounded-2xl bg-[#FFFFFF] border border-[#D9577F]/50 shadow-[0_30px_80px_-20px_rgba(150, 60, 95, 0.18)] space-y-4 text-xs">
+                    <div className="w-full max-w-md p-6 rounded-2xl bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 shadow-[0_30px_80px_-20px_rgba(150, 60, 95, 0.18)] space-y-4 text-xs">
                       <div className="flex items-center gap-3">
-                        <span className="flex items-center justify-center w-10 h-10 rounded-full bg-[#D9577F]/15 border border-[#D9577F]/40">
-                          <CloudUpload className="w-5 h-5 text-[#C23F69]" />
+                        <span className="flex items-center justify-center w-10 h-10 rounded-full bg-[#1C73E8]/15 border border-[#1C73E8]/40">
+                          <CloudUpload className="w-5 h-5 text-[#1458BA]" />
                         </span>
-                        <div className="font-bold text-sm text-[#2B1F27] leading-snug">
+                        <div className="font-bold text-sm text-[#0E2440] leading-snug">
                           Confirm Final Payment & Send Invoice
                         </div>
                       </div>
                       <p className="text-[#B4B8C2] leading-relaxed">
-                        Payment status of <strong className="text-[#2B1F27]">{client.client_name}</strong>{' '}
+                        Payment status of <strong className="text-[#0E2440]">{client.client_name}</strong>{' '}
                         will be changed to <strong className="text-emerald-600">PAID</strong>, Invoice PDF{' '}
-                        <span className="font-mono text-[#C23F69]">{buildInvoiceNumber(client)}</span>{' '}
+                        <span className="font-mono text-[#1458BA]">{buildInvoiceNumber(client)}</span>{' '}
                         will be created automatically{' '}
                         {isDriveConnected
                           ? 'and sent straight to the client\'s Google Drive folder.'
@@ -1191,7 +1200,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isVerifyingPelunasan}
                           onClick={() => setConfirmVerifyPelunasan(false)}
-                          className="px-4 py-2 rounded-lg text-[#6F5A66] bg-[#FCEEF3] border border-[#E9CFDA] hover:bg-[#FCEEF3]"
+                          className="px-4 py-2 rounded-lg text-[#435E7E] bg-[#EAF4FF] border border-[#E9CFDA] hover:bg-[#EAF4FF]"
                         >
                           Cancel
                         </button>
@@ -1199,7 +1208,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isVerifyingPelunasan}
                           onClick={handleConfirmVerifyPelunasan}
-                          className="px-4 py-2 rounded-lg font-extrabold text-[#A8335A] bg-[#D9577F] hover:bg-[#F9CAD8] flex items-center gap-1.5 disabled:opacity-70"
+                          className="px-4 py-2 rounded-lg font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#F9CAD8] flex items-center gap-1.5 disabled:opacity-70"
                         >
                           {isVerifyingPelunasan ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1216,7 +1225,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               {pelunasanFeedback &&
                 createPortal(
-                  <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-2rem)] max-w-md px-4 py-3 rounded-xl bg-[#FFFFFF] border border-emerald-300 shadow-2xl text-xs text-[#2B1F27] flex items-start gap-2.5">
+                  <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] w-[calc(100%-2rem)] max-w-md px-4 py-3 rounded-xl bg-white/84 backdrop-blur-xl border border-emerald-300 shadow-2xl text-xs text-[#0E2440] flex items-start gap-2.5">
                     <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
                     <span className="leading-relaxed">{pelunasanFeedback}</span>
                   </div>,
@@ -1228,7 +1237,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmVerifyPelunasan(true)}
-                    className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                    className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Verify Final Payment (PAID)</span>
@@ -1246,13 +1255,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               {/* Invoice Pelunasan & Google Drive Sync Card */}
               {(client.payment_status === 'PAID' || client.invoice_number) && (
-                <div className="p-3 bg-[#FFF7FA] border border-[#D9577F]/35 rounded-xl space-y-2.5 text-xs">
+                <div className="p-3 bg-[#F4F9FF] border border-[#1C73E8]/35 rounded-xl space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-[10px] uppercase tracking-wider text-[#6F5A66] block">
+                      <span className="text-[10px] uppercase tracking-wider text-[#435E7E] block">
                         Official Final Payment Invoice
                       </span>
-                      <span className="font-mono font-bold text-[#A8335A]">
+                      <span className="font-mono font-bold text-[#1458BA]">
                         {buildInvoiceNumber(client)}
                       </span>
                     </div>
@@ -1267,7 +1276,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         <span>Check Drive</span>
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded bg-[#FCEEF3] border border-[#F1DDE5] text-[#6F5A66] text-[10px] font-semibold">
+                      <span className="px-2 py-0.5 rounded bg-[#EAF4FF] border border-[#CFE3FA] text-[#435E7E] text-[10px] font-semibold">
                         Ready to Send to Drive
                       </span>
                     )}
@@ -1280,17 +1289,17 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   )}
 
                   {confirmSendDrive && (
-                    <div className="p-2.5 rounded-lg bg-[#FFFFFF] border border-[#D9577F]/40 space-y-2">
-                      <p className="text-[11px] text-[#6F5A66]">
+                    <div className="p-2.5 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 space-y-2">
+                      <p className="text-[11px] text-[#435E7E]">
                         Upload the PDF invoice to the Google Drive folder{' '}
-                        <strong className="text-[#2B1F27]">{client.client_name}</strong>?
+                        <strong className="text-[#0E2440]">{client.client_name}</strong>?
                       </p>
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           disabled={isSendingDrive}
                           onClick={() => setConfirmSendDrive(false)}
-                          className="px-2.5 py-1 rounded bg-[#FFF7FA] border border-[#F1DDE5] text-[#6F5A66]"
+                          className="px-2.5 py-1 rounded bg-[#F4F9FF] border border-[#CFE3FA] text-[#435E7E]"
                         >
                           Cancel
                         </button>
@@ -1298,7 +1307,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isSendingDrive}
                           onClick={handleConfirmSendDriveOnly}
-                          className="px-2.5 py-1 rounded font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] flex items-center gap-1"
+                          className="px-2.5 py-1 rounded font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
                         >
                           {isSendingDrive && <Loader2 className="w-3 h-3 animate-spin" />}
                           <span>Send Now</span>
@@ -1311,16 +1320,16 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenInvoicePreview(client)}
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#2B1F27] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] rounded-lg flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg flex items-center gap-1"
                     >
-                      <FileText className="w-3 h-3 text-[#C23F69]" />
+                      <FileText className="w-3 h-3 text-[#1458BA]" />
                       <span>View Invoice</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => downloadInvoicePdf(client, transactions, addons)}
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#A8335A] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#D9577F]/30 rounded-lg flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#1458BA] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/30 rounded-lg flex items-center gap-1"
                     >
                       <Download className="w-3 h-3" />
                       <span>Download PDF</span>
@@ -1340,7 +1349,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmSendDrive(true)}
-                        className="px-2.5 py-1.5 text-[11px] font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-lg flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-[11px] font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg flex items-center gap-1"
                       >
                         <CloudUpload className="w-3 h-3" />
                         <span>Send to Drive</span>
@@ -1352,9 +1361,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             </section>
 
             {/* 5. Drive & Portal Access */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl p-4 space-y-3">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                   <FolderOpen className="w-3.5 h-3.5" />
                   <span>Google Drive & Client Portal Access</span>
                 </h3>
@@ -1366,13 +1375,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
 
               <div className="space-y-2.5 text-xs">
-                <div className="p-3 bg-[#FCEEF3] rounded-lg space-y-2">
+                <div className="p-3 bg-[#EAF4FF] rounded-lg space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[#9C8792] block text-[10px] uppercase">
+                      <span className="text-[#6C86A6] block text-[10px] uppercase">
                         Main Drive Path Structure
                       </span>
-                      <span className="font-mono text-[#A8335A] text-[11px] break-all block mt-0.5">
+                      <span className="font-mono text-[#1458BA] text-[11px] break-all block mt-0.5">
                         {client.drive_folder_path || buildClientDrivePathParts(client).fullPath}
                       </span>
                     </div>
@@ -1380,7 +1389,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       href={client.drive_folder_url || 'https://drive.google.com'}
                       target="_blank"
                       rel="noreferrer"
-                      className="px-2.5 py-1 text-xs font-medium text-[#C23F69] bg-[#D9577F]/15 hover:bg-[#D9577F]/25 border border-[#D9577F]/30 rounded-lg flex items-center gap-1 shrink-0"
+                      className="px-2.5 py-1 text-xs font-medium text-[#1458BA] bg-[#1C73E8]/15 hover:bg-[#1C73E8]/25 border border-[#1C73E8]/30 rounded-lg flex items-center gap-1 shrink-0"
                     >
                       <span>Open Drive</span>
                       <ExternalLink className="w-3 h-3" />
@@ -1388,19 +1397,19 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </div>
 
                   {/* 4 Subfolder Status / Direct Links */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-[#F1DDE5]/70 text-[10px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-[#CFE3FA]/70 text-[10px]">
                     {client.drive_jpg_folder_url ? (
                       <a
                         href={client.drive_jpg_folder_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                       >
                         <span className="truncate font-semibold">JPG</span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                       </a>
                     ) : (
-                      <div className="px-2 py-1 rounded bg-[#FFF7FA]/70 border border-[#F1DDE5]/60 text-[#6F5A66] truncate">
+                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
                         JPG (FG)
                       </div>
                     )}
@@ -1410,13 +1419,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         href={client.drive_edited_folder_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                       >
                         <span className="truncate font-semibold">Edited Photos</span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                       </a>
                     ) : (
-                      <div className="px-2 py-1 rounded bg-[#FFF7FA]/70 border border-[#F1DDE5]/60 text-[#6F5A66] truncate">
+                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
                         Edited Photos
                       </div>
                     )}
@@ -1426,7 +1435,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         href={client.drive_announcement_folder_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#FFF7FA] hover:bg-[#F8E3EB] border border-[#F1DDE5] text-[#2B1F27] flex items-center justify-between gap-1 truncate"
+                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
                       >
                         <span className="truncate font-semibold">
                           Announcement
@@ -1434,10 +1443,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                             ? ` (${client.drive_announcement_mirrored_count})`
                             : ''}
                         </span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#C23F69] shrink-0" />
+                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
                       </a>
                     ) : (
-                      <div className="px-2 py-1 rounded bg-[#FFF7FA]/70 border border-[#F1DDE5]/60 text-[#6F5A66] truncate">
+                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
                         Announcement
                       </div>
                     )}
@@ -1454,7 +1463,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         <ExternalLink className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
                       </a>
                     ) : (
-                      <div className="px-2 py-1 rounded bg-[#FFF7FA]/70 border border-[#F1DDE5]/60 text-[#6F5A66] truncate">
+                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
                         RAW (FG)
                       </div>
                     )}
@@ -1463,18 +1472,18 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
                 {/* Portal ID & PIN */}
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="p-3 bg-[#FCEEF3] rounded-lg">
-                    <span className="text-[#9C8792] block text-[10px] uppercase">
+                  <div className="p-3 bg-[#EAF4FF] rounded-lg">
+                    <span className="text-[#6C86A6] block text-[10px] uppercase">
                       Portal Client ID (3 Digits)
                     </span>
-                    <span className="font-mono text-base font-extrabold text-[#C23F69]">
+                    <span className="font-mono text-base font-extrabold text-[#1458BA]">
                       {client.client_id_display || client.order_id.substring(3, 6)}
                     </span>
                   </div>
 
-                  <div className="p-3 bg-[#FCEEF3] rounded-lg flex items-center justify-between">
+                  <div className="p-3 bg-[#EAF4FF] rounded-lg flex items-center justify-between">
                     <div>
-                      <span className="text-[#9C8792] block text-[10px] uppercase">
+                      <span className="text-[#6C86A6] block text-[10px] uppercase">
                         Access PIN (5 Digits)
                       </span>
                       <span className="font-mono text-base font-bold text-emerald-600">
@@ -1483,7 +1492,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     </div>
                     <button
                       onClick={handleCopyPin}
-                      className="px-2 py-1 text-xs font-medium text-[#6F5A66] hover:text-[#2B1F27] bg-[#F8E3EB] rounded-lg flex items-center gap-1"
+                      className="px-2 py-1 text-xs font-medium text-[#435E7E] hover:text-[#0E2440] bg-[#DCEEFF] rounded-lg flex items-center gap-1"
                     >
                       {copiedPin ? (
                         <Check className="w-3 h-3 text-emerald-600" />
@@ -1498,19 +1507,19 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 <div className="pt-2 flex items-center gap-2">
                   <button
                     onClick={handleCopyLink}
-                    className="flex-1 py-2 px-3 text-xs font-medium text-[#2B1F27] bg-[#FCEEF3] hover:bg-[#F8E3EB] border border-[#F1DDE5] rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2 px-3 text-xs font-medium text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg transition-colors flex items-center justify-center gap-1.5"
                   >
                     {copiedLink ? (
                       <Check className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#C23F69]" />
+                      <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
                     )}
                     <span>{copiedLink ? 'Link Copied' : 'Copy Portal Link'}</span>
                   </button>
 
                   <button
                     onClick={() => onOpenClientPortalPreview(client.id)}
-                    className="py-2 px-3 text-xs font-semibold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                    className="py-2 px-3 text-xs font-semibold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
                     title="Open the Client Portal directly without entering the ID & PIN"
                   >
                     <span>Open Portal</span>
@@ -1520,13 +1529,24 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </div>
             </section>
 
+            {/* Alur Kerja FG (Calendar & cek RAW) */}
+            {onMarkRawComplete && onCheckRawNow && (
+              <FgWorkflowSection
+                client={client}
+                photographerProfiles={photographerProfiles}
+                isDriveConnected={isDriveConnected}
+                onMarkRawComplete={onMarkRawComplete}
+                onCheckRawNow={onCheckRawNow}
+              />
+            )}
+
             {/* 6. Notes */}
-            <section className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl p-4 space-y-2">
-              <h3 className="text-xs font-bold text-[#C23F69] uppercase tracking-wider flex items-center gap-1.5">
+            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-2">
+              <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
                 <span>Special Client Notes</span>
               </h3>
-              <p className="text-xs text-[#6F5A66] leading-relaxed italic bg-[#FCEEF3] p-2.5 rounded-lg border border-[#F1DDE5]/50">
+              <p className="text-xs text-[#435E7E] leading-relaxed italic bg-[#EAF4FF] p-2.5 rounded-lg border border-[#CFE3FA]/50">
                 {client.notes || 'No special notes.'}
               </p>
             </section>
@@ -1535,7 +1555,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             <section className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <span className="text-xs font-bold text-rose-600 block">Delete Client Data</span>
-                <span className="text-[11px] text-[#6F5A66] block">
+                <span className="text-[11px] text-[#435E7E] block">
                   Permanently removes this client from the Main Database.
                 </span>
               </div>
@@ -1552,7 +1572,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteClient(false)}
-                    className="px-3 py-1.5 text-xs font-medium text-[#6F5A66] bg-[#FFFFFF] border border-[#F1DDE5] rounded-lg transition-colors"
+                    className="px-3 py-1.5 text-xs font-medium text-[#435E7E] bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-lg transition-colors"
                   >
                     Cancel
                   </button>

@@ -1,27 +1,41 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Bell,
   ChevronDown,
   Calendar,
-  Menu,
   ArrowRight,
-  LogOut
+  LogOut,
+  Camera,
+  ExternalLink,
+  Menu,
+  X,
+  Home,
+  Inbox,
+  CreditCard,
+  Search,
+  MoreHorizontal
 } from 'lucide-react';
 import { SystemNotification } from '../../types';
 import { formatDateIndo } from '../../utils/formatters';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
 import { PWAInstallButton } from '../common/PWAInstallButton';
-import { IS_PREVIEW } from '../../config/brand';
+import { BRAND } from '../../config/brand';
 
 interface HeaderProps {
   currentTab: string;
+  onSelectTab: (tab: string) => void;
+  pendingRequestsCount: number;
+  totalClientsCount: number;
+  scheduleAlertsCount?: number;
+  onOpenClientPortal: () => void;
+  onOpenFgPortal?: () => void;
   selectedYear: number;
   availableYears?: number[];
   onSelectYear: (year: number) => void;
   notifications: SystemNotification[];
   onNotificationClick: (notification: SystemNotification) => void;
   onMarkAllNotificationsRead: () => void;
-  onToggleMobileSidebar: () => void;
+  onDeleteNotification?: (notifId: string) => void;
+  onClearAllNotifications?: () => void;
   onAdminLogout?: () => void;
   syncStatus?: 'idle' | 'saving' | 'saved' | 'error' | 'local_only';
   syncError?: string;
@@ -32,17 +46,26 @@ interface HeaderProps {
   isConnectingDrive?: boolean;
   onDriveSignIn?: () => void;
   onDriveSignOut?: () => void;
+  customLogo?: string;
+  customTagline?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentTab,
+  onSelectTab,
+  pendingRequestsCount,
+  totalClientsCount,
+  scheduleAlertsCount = 0,
+  onOpenClientPortal,
+  onOpenFgPortal,
   selectedYear,
   availableYears,
   onSelectYear,
   notifications,
   onNotificationClick,
   onMarkAllNotificationsRead,
-  onToggleMobileSidebar,
+  onDeleteNotification,
+  onClearAllNotifications,
   onAdminLogout,
   syncStatus = 'idle',
   syncError,
@@ -52,23 +75,33 @@ export const Header: React.FC<HeaderProps> = ({
   driveUserEmail,
   isConnectingDrive = false,
   onDriveSignIn,
-  onDriveSignOut
+  onDriveSignOut,
+  customLogo
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showYearMenu, setShowYearMenu] = useState(false);
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
+  const [showMobileDrawer, setShowMobileDrawer] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const yearRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // Tutup dropdown saat klik/tap di luar area, atau tekan Escape
   useEffect(() => {
-    if (!showNotifications && !showYearMenu) return;
+    if (!showNotifications && !showYearMenu && !showAccountMenu && !showMobileDrawer) return;
     const onDown = (e: MouseEvent | TouchEvent) => {
       const t = e.target as Node;
       if (notifRef.current && !notifRef.current.contains(t)) setShowNotifications(false);
       if (yearRef.current && !yearRef.current.contains(t)) setShowYearMenu(false);
+      if (accountRef.current && !accountRef.current.contains(t)) setShowAccountMenu(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setShowNotifications(false); setShowYearMenu(false); }
+      if (e.key === 'Escape') {
+        setShowNotifications(false);
+        setShowYearMenu(false);
+        setShowAccountMenu(false);
+        setShowMobileDrawer(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
@@ -78,265 +111,820 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('touchstart', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [showNotifications, showYearMenu]);
+  }, [showNotifications, showYearMenu, showAccountMenu, showMobileDrawer]);
+
+  useEffect(() => {
+    const activeBtn = mobileTabRefs.current[currentTab];
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [currentTab]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  const tabTitles: Record<string, { title: string; subtitle: string }> = {
-    dashboard: { title: 'Command Center', subtitle: 'Daily Operations & Production Monitoring' },
-    database: { title: 'Main Database', subtitle: 'Booking Data Center & Client Management' },
-    requests: { title: 'Booking Requests', subtitle: 'Incoming Requests & Deposit Verification' },
-    schedule: { title: 'Photographer Schedule', subtitle: 'Daily Schedule Matrix & Photographer Conflict Detection' },
-    finance: { title: 'Finance & Transactions', subtitle: 'Cash Income, Final Payments, & Add-ons' },
-    analytics: { title: 'Analytics & AI Insights', subtitle: 'Photographer Performance Metrics & Smart Insights' },
-    settings: { title: 'System Settings', subtitle: 'Package Rates, Operational Rules, & Templates' }
+  const navItems = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      shortLabel: 'Dashboard',
+      badge: null as number | null,
+      badgeTone: 'neutral' as const
+    },
+    {
+      id: 'database',
+      label: 'Main Database',
+      shortLabel: 'Database',
+      badge: totalClientsCount > 0 ? totalClientsCount : null,
+      badgeTone: 'neutral' as const
+    },
+    {
+      id: 'requests',
+      label: 'Booking Requests',
+      shortLabel: 'Requests',
+      badge: pendingRequestsCount > 0 ? pendingRequestsCount : null,
+      badgeTone: 'sun' as const
+    },
+    {
+      id: 'schedule',
+      label: 'Jadwal FG',
+      shortLabel: 'Jadwal FG',
+      badge: scheduleAlertsCount > 0 ? scheduleAlertsCount : null,
+      badgeTone: 'rose' as const
+    },
+    {
+      id: 'finance',
+      label: 'Finance',
+      shortLabel: 'Finance',
+      badge: null as number | null,
+      badgeTone: 'neutral' as const
+    },
+    {
+      id: 'analytics',
+      label: 'Analytics & AI',
+      shortLabel: 'Analytics',
+      badge: null as number | null,
+      badgeTone: 'neutral' as const
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      shortLabel: 'Settings',
+      badge: null as number | null,
+      badgeTone: 'neutral' as const
+    }
+  ];
+
+  const syncLabel =
+    syncStatus === 'saved'
+      ? 'Tersimpan'
+      : syncStatus === 'saving'
+      ? 'Menyimpan...'
+      : syncStatus === 'error'
+      ? 'Gagal simpan'
+      : syncStatus === 'local_only'
+      ? 'Mode Lokal'
+      : 'Tersimpan';
+
+  const syncDotClass =
+    syncStatus === 'error'
+      ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.65)]'
+      : syncStatus === 'saving'
+      ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+      : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]';
+
+  const syncTooltip =
+    syncStatus === 'error'
+      ? syncError || 'Gagal menyimpan ke Supabase'
+      : syncStatus === 'local_only'
+      ? 'Login dengan Google agar perubahan tersimpan ke Supabase'
+      : lastSyncedAt
+      ? `Terakhir tersimpan ${new Date(lastSyncedAt).toLocaleTimeString('id-ID')}`
+      : 'Status sinkronisasi aktif';
+
+  const handleOpenFg = () => {
+    if (onOpenFgPortal) {
+      onOpenFgPortal();
+    } else {
+      onSelectTab('schedule');
+    }
   };
 
-  const activeHeader = tabTitles[currentTab] || { title: 'Command Center', subtitle: 'Daily Operations' };
-
   return (
-    <header className="sticky top-0 z-30 flex items-center justify-between px-4 lg:px-10 py-4 lg:py-5 bg-white/75 backdrop-blur-xl border-b border-[#F1DDE5]">
-      {/* Left: Mobile hamburger + Page Title */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onToggleMobileSidebar}
-          className="lg:hidden flex items-center justify-center w-10 h-10 text-[#2B1F27] hover:text-[#C23F69] active:scale-95 rounded-lg transition-all"
-          aria-label="Toggle Navigation Menu"
-        >
-          <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <line x1="4" y1="6.5" x2="20" y2="6.5" />
-            <line x1="4" y1="12" x2="15" y2="12" />
-            <line x1="4" y1="17.5" x2="20" y2="17.5" />
-          </svg>
-        </button>
+    <>
+      {/* ROW 1: Sticky Semi-Transparent Frosted Sky Top Utility Bar */}
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] sky-topbar-glass">
+        <div className="dashboard-container-90 px-3.5 sm:px-5 lg:px-0">
+          <div className="h-[58px] lg:h-[60px] flex items-center justify-between gap-2 sm:gap-3">
+            {/* Left: Brand Identity + Live Sync Dot */}
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => onSelectTab('dashboard')}
+                className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer rounded-xl min-h-[44px] focus-visible:outline-2 focus-visible:outline-[#1C73E8]"
+              >
+                <div className="w-[34px] h-[34px] rounded-[11px] bg-white/85 border border-white shadow-sm overflow-hidden flex items-center justify-center text-[#1C73E8] shrink-0">
+                  {customLogo ? (
+                    <img src={customLogo} alt={BRAND.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <Camera className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="flex flex-col leading-none">
+                  <span className="font-display-figtree text-[15px] lg:text-[16.5px] font-bold text-[#0E2440] tracking-[-0.02em] whitespace-nowrap">
+                    {BRAND.name}
+                  </span>
+                  <span className="mt-1 inline-flex lg:hidden items-center gap-1.5 text-[10px] font-medium text-[#155CC2]">
+                    <span className={`w-1.5 h-1.5 rounded-full ${syncDotClass}`} />
+                    <span>{syncLabel}</span>
+                  </span>
+                </div>
+              </button>
 
-        <div className="flex flex-col">
-          <h1 className="font-display text-lg sm:text-xl lg:text-[28px] font-extrabold text-[#2B1F27] tracking-tight leading-none whitespace-nowrap">
-            {activeHeader.title}
-          </h1>
-          <span className="mt-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8A7480] hidden sm:block">
-            {activeHeader.subtitle}
-          </span>
+              {/* Desktop inline subtle sync pill */}
+              <div
+                role="status"
+                aria-live="polite"
+                title={syncTooltip}
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/55 border border-white/75 text-[11.5px] font-medium text-[#1F4470]"
+              >
+                <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${syncDotClass}`} />
+                <span>{syncLabel}</span>
+                {syncStatus === 'error' && onRetrySync && (
+                  <button
+                    type="button"
+                    onClick={onRetrySync}
+                    className="ml-1 underline underline-offset-2 text-rose-600 hover:text-rose-800 cursor-pointer"
+                  >
+                    Ulangi
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right: Drive, Year, Notifications, Admin Profile & Logout */}
+            <div className="flex items-center gap-2 shrink-0">
+              {onDriveSignIn && onDriveSignOut && (
+                <div className="hidden lg:block">
+                  <GoogleDriveButton
+                    isConnected={isDriveConnected}
+                    userEmail={driveUserEmail}
+                    isConnecting={isConnectingDrive}
+                    onSignIn={onDriveSignIn}
+                    onSignOut={onDriveSignOut}
+                    compact
+                  />
+                </div>
+              )}
+
+              {/* Year Selector */}
+              <div className="relative hidden sm:block" ref={yearRef}>
+                <button
+                  type="button"
+                  data-no-scale
+                  onClick={() => {
+                    setShowNotifications(false);
+                    setShowAccountMenu(false);
+                    setShowYearMenu(!showYearMenu);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-[12.5px] font-semibold text-[#0E2440] bg-white/70 hover:bg-white/95 border border-white/85 rounded-full transition-colors font-figure-inter cursor-pointer shadow-xs"
+                  aria-expanded={showYearMenu}
+                  aria-label={`Pilih tahun booking, saat ini ${selectedYear}`}
+                >
+                  <Calendar className="w-3.5 h-3.5 text-[#1C73E8]" aria-hidden="true" />
+                  <span>{selectedYear}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#547294]" aria-hidden="true" />
+                </button>
+
+                {showYearMenu && (
+                  <div className="absolute right-0 mt-2 w-44 bg-white/95 backdrop-blur-2xl border border-white rounded-2xl shadow-[0_18px_40px_-14px_rgba(14,52,102,0.28)] py-1.5 z-50">
+                    <div className="px-3.5 py-1.5 text-[11px] font-semibold text-[#6C86A6]">
+                      Periode Booking
+                    </div>
+                    {(availableYears && availableYears.length ? availableYears : [selectedYear]).map(year => (
+                      <button
+                        key={year}
+                        type="button"
+                        data-no-scale
+                        onClick={() => {
+                          onSelectYear(year);
+                          setShowYearMenu(false);
+                        }}
+                        className={`w-full min-h-[40px] flex items-center justify-between px-3.5 py-2 text-xs text-left transition-colors cursor-pointer ${
+                          selectedYear === year
+                            ? 'text-[#1458BA] bg-[#EAF4FF] font-bold'
+                            : 'text-[#435E7E] hover:text-[#0E2440] hover:bg-[#F4F9FF]'
+                        }`}
+                      >
+                        <span className="font-figure-inter">Tahun {year}</span>
+                        {selectedYear === year && (
+                          <span className="text-[10px] text-[#1C73E8] font-bold">Aktif</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Notifications Dropdown */}
+              <div className="relative" ref={notifRef}>
+                <button
+                  type="button"
+                  data-no-scale
+                  onClick={() => {
+                    setShowYearMenu(false);
+                    setShowAccountMenu(false);
+                    setShowNotifications(!showNotifications);
+                  }}
+                  className={`relative flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-full border transition-colors cursor-pointer shadow-xs ${
+                    unreadCount > 0
+                      ? 'text-[#1C73E8] bg-white/85 border-white hover:bg-white'
+                      : 'text-[#2C4B70] bg-white/70 border-white/85 hover:text-[#0E2440] hover:bg-white/95'
+                  }`}
+                  aria-label="Notifikasi Operasional"
+                  aria-expanded={showNotifications}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className={`w-[16px] h-[16px] ${unreadCount > 0 ? 'bell-ring' : ''}`}
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2.5a1.4 1.4 0 0 1 1.4 1.4v.62A6.6 6.6 0 0 1 18.6 11v3.2c0 .5.2 1 .56 1.36l.9.9c.7.7.2 1.9-.8 1.9H4.74c-1 0-1.5-1.2-.8-1.9l.9-.9c.36-.36.56-.86.56-1.36V11a6.6 6.6 0 0 1 5.2-6.48V3.9A1.4 1.4 0 0 1 12 2.5Z" />
+                    <path d="M9.6 19.6h4.8a2.4 2.4 0 0 1-4.8 0Z" />
+                  </svg>
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[17px] h-[17px] px-1 text-[10px] font-bold text-white bg-[#1C73E8] ring-2 ring-white rounded-full font-figure-inter">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {showNotifications && (
+                  <div className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 bg-white/95 backdrop-blur-2xl border border-white rounded-2xl shadow-[0_22px_50px_-14px_rgba(14,52,102,0.3)] py-2 z-50">
+                    <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-[#E3EFFC]">
+                      <span className="text-xs font-bold text-[#0E2440]">
+                        Notifikasi Operasional ({unreadCount})
+                      </span>
+                      <div className="flex items-center gap-3">
+                        {unreadCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={onMarkAllNotificationsRead}
+                            className="text-[11px] font-semibold text-[#1C73E8] hover:underline cursor-pointer"
+                          >
+                            Tandai Dibaca
+                          </button>
+                        ) : (
+                          notifications.length > 0 && (
+                            <span className="text-[11px] text-[#6C86A6]">Semua dibaca</span>
+                          )
+                        )}
+                        {onClearAllNotifications && notifications.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={onClearAllNotifications}
+                            className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+                          >
+                            Bersihkan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="max-h-[60vh] sm:max-h-80 overflow-y-auto divide-y divide-[#EEF5FD]">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-[#6C86A6]">
+                          Belum ada notifikasi saat ini.
+                        </div>
+                      ) : (
+                        notifications.map(n => {
+                          const actionLabel =
+                            n.type === 'booking_request' || n.type === 'pending_dp'
+                              ? 'Buka Antrean Booking Requests'
+                              : n.type === 'payment_pending'
+                              ? 'Buka Verifikasi Pembayaran'
+                              : 'Buka Detail Klien';
+
+                          return (
+                            <div
+                              key={n.id}
+                              className={`relative flex items-start transition-colors hover:bg-[#F3F8FF] group ${
+                                !n.read ? 'bg-[#EAF4FF]/65' : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                data-no-scale
+                                onClick={() => {
+                                  setShowNotifications(false);
+                                  onNotificationClick(n);
+                                }}
+                                className="flex-1 min-w-0 text-left p-3.5 pr-2 text-xs block cursor-pointer"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-semibold text-[#0E2440] flex items-center gap-1.5 min-w-0">
+                                    {!n.read && (
+                                      <span className="w-2 h-2 rounded-full bg-[#1C73E8] shrink-0" />
+                                    )}
+                                    <span className="truncate">{n.title}</span>
+                                  </span>
+                                  <span className="text-[10px] text-[#6C86A6] shrink-0 font-figure-inter">
+                                    {formatDateIndo(n.timestamp)}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-[#435E7E] leading-relaxed">{n.message}</p>
+                                <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-[#1C73E8] group-hover:underline">
+                                  <span>{actionLabel}</span>
+                                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                                </div>
+                              </button>
+
+                              {onDeleteNotification && (
+                                <button
+                                  type="button"
+                                  data-no-scale
+                                  onClick={e => {
+                                    e.stopPropagation();
+                                    onDeleteNotification(n.id);
+                                  }}
+                                  aria-label={`Hapus notifikasi ${n.title}`}
+                                  title="Hapus notifikasi"
+                                  className="mt-2.5 mr-2 w-7 h-7 rounded-lg flex items-center justify-center text-[#7F98B5] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                                >
+                                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Mobile/Tablet Account Popover (< lg) */}
+              <div className="relative lg:hidden" ref={accountRef}>
+                <button
+                  type="button"
+                  data-no-scale
+                  onClick={() => {
+                    setShowYearMenu(false);
+                    setShowNotifications(false);
+                    setShowAccountMenu(!showAccountMenu);
+                  }}
+                  aria-label="Menu akun admin dan tautan cepat"
+                  aria-expanded={showAccountMenu}
+                  className="flex items-center justify-center w-11 h-11 rounded-full bg-[#1C73E8] border-2 border-white text-[11.5px] font-bold text-white shadow-sm cursor-pointer"
+                >
+                  AP
+                </button>
+
+                {showAccountMenu && (
+                  <div className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-72 bg-white/95 backdrop-blur-2xl border border-white rounded-2xl shadow-2xl p-3.5 space-y-3 z-50">
+                    <div className="flex items-center justify-between pb-2.5 border-b border-[#E3EFFC]">
+                      <div>
+                        <div className="text-xs font-bold text-[#0E2440]">{BRAND.shortName} Admin</div>
+                        <div className="text-[11px] text-[#6C86A6]">{syncTooltip}</div>
+                      </div>
+                      {syncStatus === 'error' && onRetrySync && (
+                        <button
+                          type="button"
+                          onClick={onRetrySync}
+                          className="text-xs font-semibold text-[#1C73E8] underline cursor-pointer"
+                        >
+                          Ulangi
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="sm:hidden">
+                      <div className="text-[11px] text-[#6C86A6] mb-1.5">Tahun Booking</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(availableYears && availableYears.length ? availableYears : [selectedYear]).map(year => (
+                          <button
+                            key={year}
+                            type="button"
+                            data-no-scale
+                            onClick={() => {
+                              onSelectYear(year);
+                              setShowAccountMenu(false);
+                            }}
+                            className={`h-9 px-3 rounded-full text-xs font-semibold font-figure-inter cursor-pointer border ${
+                              selectedYear === year
+                                ? 'bg-[#1C73E8] text-white border-[#1C73E8]'
+                                : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA]'
+                            }`}
+                          >
+                            {year}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        data-no-scale
+                        onClick={() => {
+                          setShowAccountMenu(false);
+                          onOpenClientPortal();
+                        }}
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ExternalLink className="w-4 h-4 text-[#1C73E8]" aria-hidden="true" />
+                          <span>Buka Portal Klien</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#6C86A6]" aria-hidden="true" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-no-scale
+                        onClick={() => {
+                          setShowAccountMenu(false);
+                          handleOpenFg();
+                        }}
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Camera className="w-4 h-4 text-[#1C73E8]" aria-hidden="true" />
+                          <span>Buka Portal FG</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#6C86A6]" aria-hidden="true" />
+                      </button>
+
+                      {onDriveSignIn && onDriveSignOut && (
+                        <div className="pt-0.5">
+                          <GoogleDriveButton
+                            isConnected={isDriveConnected}
+                            userEmail={driveUserEmail}
+                            isConnecting={isConnectingDrive}
+                            onSignIn={onDriveSignIn}
+                            onSignOut={onDriveSignOut}
+                          />
+                        </div>
+                      )}
+
+                      <PWAInstallButton compact />
+
+                      {onAdminLogout && (
+                        <button
+                          type="button"
+                          data-no-scale
+                          onClick={() => {
+                            setShowAccountMenu(false);
+                            onAdminLogout();
+                          }}
+                          className="w-full min-h-[44px] px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4" aria-hidden="true" />
+                          <span>Kunci &amp; Keluar Admin</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Desktop Admin Pill Chip & Logout */}
+              <div className="hidden lg:flex items-center gap-2">
+                <div
+                  className="h-9 pl-[5px] pr-3.5 rounded-full bg-white/75 border border-white/90 inline-flex items-center gap-2 text-[12.5px] font-semibold text-[#0E2440] shadow-xs"
+                  title={`${BRAND.shortName} Admin`}
+                >
+                  <span className="w-[26px] h-[26px] rounded-full bg-[#1C73E8] flex items-center justify-center text-[10.5px] font-bold text-white">
+                    AP
+                  </span>
+                  <span>{BRAND.shortName} Admin</span>
+                </div>
+                {onAdminLogout && (
+                  <button
+                    type="button"
+                    data-no-scale
+                    onClick={onAdminLogout}
+                    className="flex items-center justify-center w-9 h-9 text-[#2C4B70] hover:text-rose-600 hover:bg-white bg-white/70 border border-white/85 rounded-full transition-colors cursor-pointer shadow-xs"
+                    title="Kunci & Keluar Admin"
+                    aria-label="Kunci & Keluar Admin"
+                  >
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ROW 2 (Desktop lg+): Floating Semi-Transparent Sky-Glass Pill Dock (Reference Signature!) */}
+      <div className="hidden lg:block relative z-30">
+        <div className="dashboard-container-90 py-3.5 flex items-center justify-between gap-3">
+          {/* Far Left Wing: Portal Klien */}
+          <button
+            type="button"
+            data-no-scale
+            onClick={onOpenClientPortal}
+            className="h-10 px-4 rounded-full sky-wing-pill hover:bg-[#0F3466]/48 text-[12.5px] font-semibold text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title="Buka Portal Klien"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#C5E4FF]" aria-hidden="true" />
+            <span>Portal Klien</span>
+          </button>
+
+          {/* Center: Iconic Translucent Sky-Glass Capsule Navigation Bar with Crisp White Active Pill */}
+          <nav
+            aria-label="Navigasi utama admin"
+            className="h-[52px] p-[5px] rounded-full sky-pill-dock inline-flex items-center gap-1 xl:gap-1.5 overflow-x-auto no-scrollbar max-w-full"
+          >
+            {navItems.map(item => {
+              const isActive = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-no-scale
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onSelectTab(item.id)}
+                  className={`inline-flex items-center gap-2 h-[42px] px-3.5 xl:px-[18px] rounded-full font-ui-inter text-[13px] xl:text-[14px] whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'bg-white text-[#124B91] font-bold shadow-[0_6px_18px_-6px_rgba(10,44,96,0.45)]'
+                      : 'text-white/90 font-medium hover:text-white hover:bg-white/15'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.badge !== null && (
+                    <span
+                      className={`px-[7px] py-[2px] text-[10.5px] font-bold rounded-full font-figure-inter leading-none ${
+                        item.badgeTone === 'sun'
+                          ? isActive
+                            ? 'bg-[#1C73E8] text-white'
+                            : 'bg-[#F5C469] text-[#1A2D46]'
+                          : item.badgeTone === 'rose'
+                          ? 'bg-rose-500 text-white'
+                          : isActive
+                          ? 'bg-[#E6F2FF] text-[#124B91]'
+                          : 'bg-white/20 text-white'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Far Right Wing: Portal FG */}
+          <button
+            type="button"
+            data-no-scale
+            onClick={handleOpenFg}
+            className="h-10 px-4 rounded-full bg-white/92 hover:bg-white border border-white text-[12.5px] font-bold text-[#124B91] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_10px_24px_-10px_rgba(12,52,110,0.38)] shrink-0"
+            title="Buka Portal FG"
+          >
+            <Camera className="w-3.5 h-3.5 text-[#1C73E8]" aria-hidden="true" />
+            <span>Portal FG</span>
+          </button>
         </div>
       </div>
 
-      {/* Right: Install App, Drive Connect, Year Selector, Notification, Profile */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {syncStatus !== 'idle' && !(IS_PREVIEW && syncStatus === 'local_only') && (
+      {/* MOBILE SUB-NAVIGATION BAR (< lg) */}
+      <div className="lg:hidden relative z-30 px-3.5 sm:px-5 pt-2.5 pb-1.5 flex items-center gap-2">
+        <button
+          type="button"
+          data-no-scale
+          onClick={() => setShowMobileDrawer(prev => !prev)}
+          aria-label="Buka menu navigasi lainnya"
+          aria-expanded={showMobileDrawer}
+          className="w-11 h-11 rounded-full sky-wing-pill flex items-center justify-center text-white shrink-0 cursor-pointer"
+        >
+          {showMobileDrawer ? <X className="w-[18px] h-[18px]" /> : <Menu className="w-[18px] h-[18px]" />}
+        </button>
+
+        <nav
+          aria-label="Navigasi cepat mobile"
+          className="flex-1 h-11 p-1 rounded-full sky-pill-dock flex items-center gap-1 overflow-x-auto no-scrollbar snap-x snap-mandatory"
+        >
+          {navItems.map(item => {
+            const isActive = currentTab === item.id;
+            return (
+              <button
+                key={item.id}
+                ref={el => {
+                  mobileTabRefs.current[item.id] = el;
+                }}
+                type="button"
+                data-no-scale
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => {
+                  onSelectTab(item.id);
+                  setShowMobileDrawer(false);
+                }}
+                className={`inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[12.5px] whitespace-nowrap transition-colors cursor-pointer shrink-0 snap-center ${
+                  isActive
+                    ? 'bg-white text-[#124B91] font-bold shadow-xs'
+                    : 'text-white/90 font-medium hover:text-white'
+                }`}
+              >
+                <span>{item.shortLabel}</span>
+                {item.badge !== null && (
+                  <span
+                    className={`text-[10px] font-bold font-figure-inter ${
+                      isActive ? 'text-[#1C73E8]' : 'text-[#FDE68A]'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* MOBILE HAMBURGER / MORE DRAWER (< lg) */}
+      {showMobileDrawer && (
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end sm:justify-start bg-[#0A2548]/40 backdrop-blur-sm">
           <div
-            role="status"
-            aria-live="polite"
-            title={
-              syncStatus === 'error'
-                ? syncError || 'Failed to save to Supabase'
-                : syncStatus === 'local_only'
-                ? 'Sign in with Google so changes are saved to Supabase'
-                : lastSyncedAt
-                ? `Last saved ${new Date(lastSyncedAt).toLocaleTimeString('en-GB')}`
-                : undefined
-            }
-            className={`flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] font-semibold ${
-              syncStatus === 'saved'
-                ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                : syncStatus === 'saving'
-                ? 'bg-[#FFFFFF] text-[#A8335A] border-[#D9577F]/40'
-                : 'bg-red-50 text-red-700 border-red-200'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                syncStatus === 'saved'
-                  ? 'bg-emerald-400'
-                  : syncStatus === 'saving'
-                  ? 'bg-[#D9577F] animate-pulse'
-                  : 'bg-red-400'
-              }`}
-            />
-            <span className="hidden sm:inline">
-              {syncStatus === 'saved' && 'Saved to Supabase'}
-              {syncStatus === 'saving' && 'Saving...'}
-              {syncStatus === 'error' && 'Save failed, retrying'}
-              {syncStatus === 'local_only' && 'Not saved: sign in with Google'}
-            </span>
-            {syncStatus === 'error' && onRetrySync && (
+            className="flex-1"
+            onClick={() => setShowMobileDrawer(false)}
+            aria-hidden="true"
+          />
+          <div className="bg-white/95 backdrop-blur-2xl border-t sm:border border-white rounded-t-3xl sm:rounded-2xl sm:mx-5 sm:mt-16 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E3EFFC]">
+              <span className="text-xs font-bold uppercase tracking-[0.08em] text-[#1C73E8]">
+                Menu Navigasi Admin
+              </span>
               <button
                 type="button"
-                onClick={onRetrySync}
-                className="underline underline-offset-2 hover:text-white cursor-pointer"
+                data-no-scale
+                onClick={() => setShowMobileDrawer(false)}
+                className="w-9 h-9 rounded-full bg-[#F1F7FF] flex items-center justify-center text-[#435E7E] cursor-pointer"
+                aria-label="Tutup menu"
               >
-                Retry
+                <X className="w-4 h-4" />
               </button>
-            )}
-          </div>
-        )}
-        <PWAInstallButton compact />
+            </div>
 
-        {onDriveSignIn && onDriveSignOut && (
-          <div className="hidden sm:block">
-            <GoogleDriveButton
-              isConnected={isDriveConnected}
-              userEmail={driveUserEmail}
-              isConnecting={isConnectingDrive}
-              onSignIn={onDriveSignIn}
-              onSignOut={onDriveSignOut}
-              compact
-            />
-          </div>
-        )}
+            <div className="grid grid-cols-2 gap-2">
+              {navItems.map(item => {
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-no-scale
+                    onClick={() => {
+                      onSelectTab(item.id);
+                      setShowMobileDrawer(false);
+                    }}
+                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between border cursor-pointer ${
+                      isActive
+                        ? 'bg-[#1C73E8] text-white border-[#1C73E8]'
+                        : 'bg-[#F4F9FF] text-[#0E2440] border-[#D4E6FA]'
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    {item.badge !== null && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-figure-inter ${
+                          isActive ? 'bg-white/25 text-white' : 'bg-[#EAF4FF] text-[#1C73E8]'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Year Selector */}
-        <div className="relative" ref={yearRef}>
+            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E3EFFC]">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => {
+                  setShowMobileDrawer(false);
+                  onOpenClientPortal();
+                }}
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#1C73E8]" />
+                <span>Portal Klien</span>
+              </button>
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => {
+                  setShowMobileDrawer(false);
+                  handleOpenFg();
+                }}
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#1C73E8]" />
+                <span>Portal FG</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE FIXED FROSTED GLASS BOTTOM NAVIGATION BAR (< lg) */}
+      <nav
+        aria-label="Navigasi bawah mobile"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)] bg-white/82 backdrop-blur-2xl border-t border-white shadow-[0_-8px_28px_-12px_rgba(14,52,102,0.18)]"
+      >
+        <div className="grid grid-cols-5 h-[62px] items-center px-1.5">
           <button
-            onClick={() => setShowYearMenu(!showYearMenu)}
-            className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 text-[13px] font-semibold text-[#2B1F27] bg-white hover:bg-[#FCEEF3] border border-[#EAD5DE] rounded-xl shadow-sm transition-colors tabular-nums"
+            type="button"
+            data-no-scale
+            onClick={() => {
+              onSelectTab('dashboard');
+              setShowMobileDrawer(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10.5px] cursor-pointer ${
+              currentTab === 'dashboard' && !showMobileDrawer
+                ? 'text-[#1C73E8] font-bold'
+                : 'text-[#5C7696] font-medium'
+            }`}
           >
-            <Calendar className="w-4 h-4 text-[#8A7480]" />
-            <span><span className="hidden sm:inline">Year </span>{selectedYear}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#6F5A66]" />
+            <Home className="w-[18px] h-[18px]" aria-hidden="true" />
+            <span>Home</span>
           </button>
 
-          {showYearMenu && (
-            <div className="absolute right-0 mt-2 w-44 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl shadow-2xl py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-              <div className="px-3 py-1.5 text-[11px] font-medium text-[#9C8792] uppercase tracking-wider">
-                Choose Booking Period
-              </div>
-              {(availableYears && availableYears.length ? availableYears : [selectedYear]).map(year => (
-                <button
-                  key={year}
-                  onClick={() => {
-                    onSelectYear(year);
-                    setShowYearMenu(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-xs text-left transition-colors ${
-                    selectedYear === year
-                      ? 'text-[#C23F69] bg-[#FCEEF3] font-semibold'
-                      : 'text-[#6F5A66] hover:text-[#2B1F27] hover:bg-[#FCEEF3]/50'
-                  }`}
-                >
-                  <span>Year {year}</span>
-                  {selectedYear === year && <span className="text-[10px] text-[#C23F69] font-mono">Active</span>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Notifications Dropdown */}
-        <div className="relative" ref={notifRef}>
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
-            className={`relative flex items-center justify-center w-10 h-10 rounded-full border transition-colors ${
-              unreadCount > 0
-                ? 'text-[#C23F69] bg-[#D9577F]/10 border-[#D9577F]/50 hover:bg-[#D9577F]/20'
-                : 'text-[#6F5A66] bg-[#FFFFFF] border-[#E9CFDA] hover:text-[#2B1F27] hover:bg-[#FCEEF3]'
+            type="button"
+            data-no-scale
+            onClick={() => {
+              onSelectTab('requests');
+              setShowMobileDrawer(false);
+            }}
+            className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10.5px] cursor-pointer ${
+              currentTab === 'requests' && !showMobileDrawer
+                ? 'text-[#1C73E8] font-bold'
+                : 'text-[#5C7696] font-medium'
             }`}
-            aria-label="Operational Notifications"
           >
-            <svg viewBox="0 0 24 24" className={`w-[22px] h-[22px] ${unreadCount > 0 ? 'bell-ring' : ''}`} fill="currentColor" aria-hidden="true">
-              <path d="M12 2.5a1.4 1.4 0 0 1 1.4 1.4v.62A6.6 6.6 0 0 1 18.6 11v3.2c0 .5.2 1 .56 1.36l.9.9c.7.7.2 1.9-.8 1.9H4.74c-1 0-1.5-1.2-.8-1.9l.9-.9c.36-.36.56-.86.56-1.36V11a6.6 6.6 0 0 1 5.2-6.48V3.9A1.4 1.4 0 0 1 12 2.5Z" />
-              <path d="M9.6 19.6h4.8a2.4 2.4 0 0 1-4.8 0Z" />
-            </svg>
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[19px] h-[19px] px-1 text-[10px] font-extrabold text-[#FFFFFF] bg-[#D9577F] ring-2 ring-[#FFF9FB] rounded-full tabular-nums">
-                {unreadCount}
+            <Inbox className="w-[18px] h-[18px]" aria-hidden="true" />
+            <span>Request</span>
+            {pendingRequestsCount > 0 && (
+              <span className="absolute top-1.5 right-4 min-w-[15px] h-[15px] px-1 rounded-full bg-[#1C73E8] text-white text-[9px] font-bold flex items-center justify-center font-figure-inter">
+                {pendingRequestsCount}
               </span>
             )}
           </button>
 
-          {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-[#FFFFFF] border border-[#F1DDE5] rounded-xl shadow-2xl py-2 z-50">
-              <div className="flex items-center justify-between px-4 py-2 border-b border-[#F1DDE5]">
-                <span className="text-xs font-bold text-[#2B1F27] tracking-wide">
-                  Operational Notifications ({unreadCount})
-                </span>
-                {unreadCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={onMarkAllNotificationsRead}
-                    className="text-[11px] font-semibold text-[#C23F69] hover:underline"
-                  >
-                    Mark All as Read
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-[#9C8792]">All read</span>
-                )}
-              </div>
+          <button
+            type="button"
+            data-no-scale
+            onClick={() => {
+              onSelectTab('finance');
+              setShowMobileDrawer(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10.5px] cursor-pointer ${
+              currentTab === 'finance' && !showMobileDrawer
+                ? 'text-[#1C73E8] font-bold'
+                : 'text-[#5C7696] font-medium'
+            }`}
+          >
+            <CreditCard className="w-[18px] h-[18px]" aria-hidden="true" />
+            <span>Transaksi</span>
+          </button>
 
-              <div className="max-h-80 overflow-y-auto divide-y divide-[#F1DDE5]/50">
-                {notifications.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#9C8792]">
-                    No notifications yet.
-                  </div>
-                ) : (
-                  notifications.map(n => {
-                    const actionLabel =
-                      n.type === 'booking_request' || n.type === 'pending_dp'
-                        ? 'Open Booking Requests Queue'
-                        : n.type === 'payment_pending'
-                        ? 'Open Payment Verification'
-                        : 'Open Client Details';
+          <button
+            type="button"
+            data-no-scale
+            onClick={() => {
+              onSelectTab('database');
+              setShowMobileDrawer(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10.5px] cursor-pointer ${
+              currentTab === 'database' && !showMobileDrawer
+                ? 'text-[#1C73E8] font-bold'
+                : 'text-[#5C7696] font-medium'
+            }`}
+          >
+            <Search className="w-[18px] h-[18px]" aria-hidden="true" />
+            <span>Cari</span>
+          </button>
 
-                    return (
-                      <button
-                        type="button"
-                        key={n.id}
-                        data-no-scale
-                        onClick={() => {
-                          setShowNotifications(false);
-                          onNotificationClick(n);
-                        }}
-                        className={`w-full text-left p-3.5 text-xs transition-colors hover:bg-[#FCEEF3] block cursor-pointer group ${
-                          !n.read ? 'bg-[#D9577F]/5' : ''
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-[#2B1F27] flex items-center gap-1.5">
-                            {!n.read && (
-                              <span className="w-2 h-2 rounded-full bg-[#D9577F] shrink-0" />
-                            )}
-                            <span>{n.title}</span>
-                          </span>
-                          <span className="text-[10px] text-[#9C8792] shrink-0 font-mono">
-                            {formatDateIndo(n.timestamp)}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[#6F5A66] leading-relaxed">{n.message}</p>
-                        <div className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-[#C23F69] group-hover:underline">
-                          <span>{actionLabel}</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            data-no-scale
+            onClick={() => setShowMobileDrawer(prev => !prev)}
+            className={`flex flex-col items-center justify-center gap-1 min-h-[44px] text-[10.5px] cursor-pointer ${
+              showMobileDrawer || ['schedule', 'analytics', 'settings'].includes(currentTab)
+                ? 'text-[#1C73E8] font-bold'
+                : 'text-[#5C7696] font-medium'
+            }`}
+          >
+            <MoreHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />
+            <span>More</span>
+          </button>
         </div>
-
-        {/* Single Admin Profile & Lock Button */}
-        <div className="flex items-center gap-2.5 pl-3">
-          <div className="hidden sm:flex w-10 h-10 rounded-full bg-gradient-to-br from-[#EE89A8] to-[#D9577F] items-center justify-center text-sm font-bold text-white shadow-[0_8px_18px_-8px_rgba(217,87,127,0.8)]">
-            AP
-          </div>
-          <div className="hidden md:flex items-center text-left">
-            <span className="text-sm font-semibold text-[#2B1F27] leading-none">
-              Analogi Admin
-            </span>
-          </div>
-          {onAdminLogout && (
-            <button
-              type="button"
-              onClick={onAdminLogout}
-              className="p-2 text-[#6F5A66] hover:text-rose-600 hover:bg-[#FFFFFF] border border-[#F1DDE5] rounded-lg transition-colors"
-              title="Lock & Sign Out"
-              aria-label="Lock & Sign Out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-    </header>
+      </nav>
+    </>
   );
 };

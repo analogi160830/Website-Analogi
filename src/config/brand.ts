@@ -67,7 +67,8 @@ export const BRAND = {
     bannerSide1: `${BASE}images/analogi/banner-side-1.jpg`,
     bannerSide2: `${BASE}images/analogi/banner-side-2.jpg`,
     portal: `${BASE}images/analogi/portal.jpg`,
-    logo: `${BASE}images/analogi/logo.svg`
+    logo: `${BASE}images/analogi/logo.svg`,
+    skyCloudsBg: `${BASE}images/analogi/sky-clouds-bg.jpg`
   }
 } as const;
 

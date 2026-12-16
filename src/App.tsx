@@ -5,7 +5,6 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { CommandCenter } from './components/dashboard/CommandCenter';
 import { MainDatabase } from './components/main-database/MainDatabase';
@@ -172,9 +171,13 @@ export default function App() {
     };
   }, [currentTab, isAdminAuthenticated, viewMode]);
 
-  // Sidebar responsive states
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  // Matikan bokeh global (AmbientFx) di seluruh area Admin agar latar awan tetap tenang
+  useEffect(() => {
+    const isAdminWorkspace = isAdminAuthenticated && viewMode === 'admin';
+    if (!isAdminWorkspace) return;
+    document.body.classList.add('admin-calm');
+    return () => document.body.classList.remove('admin-calm');
+  }, [isAdminAuthenticated, viewMode]);
 
   // Modals
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
@@ -399,53 +402,50 @@ export default function App() {
   ).length;
 
   return (
-    <div className="min-h-screen bestari-canvas-bg text-[#2B1F27] flex font-['DM_Sans'] antialiased">
-      {/* Sidebar Navigation */}
-      <Sidebar
+    <div className="min-h-screen bestari-canvas-bg text-[#0E2440] flex flex-col font-ui-inter antialiased">
+      {/* Always-Visible Semi-Transparent Two-Row Desktop Header + Mobile Bottom Nav */}
+      <Header
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
         pendingRequestsCount={store.requests.length}
         totalClientsCount={yearClientsCount}
         scheduleAlertsCount={scheduleAlertsCount}
-        isCollapsed={isSidebarCollapsed}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        isMobileOpen={isMobileSidebarOpen}
-        onCloseMobile={() => setIsMobileSidebarOpen(false)}
         onOpenClientPortal={() => handleOpenClientPortal()}
+        onOpenFgPortal={handleOpenFgPortal}
+        selectedYear={store.selectedYear}
+        availableYears={availableYears}
+        onSelectYear={store.setSelectedYear}
+        notifications={store.notifications}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllNotificationsRead={store.markAllNotificationsRead}
+        onDeleteNotification={store.deleteNotification}
+        onClearAllNotifications={store.clearAllNotifications}
+        onAdminLogout={handleAdminLogout}
+        syncStatus={store.syncStatus}
+        syncError={store.syncError}
+        lastSyncedAt={store.lastSyncedAt}
+        onRetrySync={store.retrySync}
+        isDriveConnected={store.isDriveConnected}
+        driveUserEmail={store.driveUser?.email || null}
+        isConnectingDrive={store.isConnectingDrive}
+        onDriveSignIn={store.connectGoogleDrive}
+        onDriveSignOut={store.disconnectGoogleDrive}
         customLogo={store.messageTemplates.brand_logo_image}
         customTagline={store.messageTemplates.brand_tagline}
       />
 
-      {/* Main Layout Area */}
-      <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${
-          isSidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-        }`}
-      >
-        {/* Sticky Top Header */}
-        <Header
-          currentTab={currentTab}
-          selectedYear={store.selectedYear}
-          availableYears={availableYears}
-          onSelectYear={store.setSelectedYear}
-          notifications={store.notifications}
-          onNotificationClick={handleNotificationClick}
-          onMarkAllNotificationsRead={store.markAllNotificationsRead}
-          onToggleMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-          onAdminLogout={handleAdminLogout}
-          syncStatus={store.syncStatus}
-          syncError={store.syncError}
-          lastSyncedAt={store.lastSyncedAt}
-          onRetrySync={store.retrySync}
-          isDriveConnected={store.isDriveConnected}
-          driveUserEmail={store.driveUser?.email || null}
-          isConnectingDrive={store.isConnectingDrive}
-          onDriveSignIn={store.connectGoogleDrive}
-          onDriveSignOut={store.disconnectGoogleDrive}
-        />
-
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
         {/* Content Viewport */}
-        <main ref={mainRef} key={currentTab} className="page-enter flex-1 p-4 sm:p-6 lg:p-8">
+        <main
+          ref={mainRef}
+          key={currentTab}
+          className={`page-enter flex-1 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-10 ${
+            currentTab === 'dashboard'
+              ? 'px-3.5 pt-1.5 sm:px-5 lg:px-0 lg:pt-0'
+              : 'px-3.5 pt-3 sm:px-6 lg:px-[5%] lg:pt-2'
+          }`}
+        >
           {currentTab === 'dashboard' && (
             <CommandCenter
               clients={store.clients}
@@ -458,6 +458,9 @@ export default function App() {
               onOpenNewBookingModal={() => setIsBookingModalOpen(true)}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onFinishEditingAndOpenFinalAccess={store.finishEditingAndOpenFinalAccess}
+              onOpenClientPortal={() => handleOpenClientPortal()}
+              onOpenFgPortal={handleOpenFgPortal}
+              customHeroImage={store.messageTemplates.brand_hero_image}
             />
           )}
 
@@ -468,6 +471,7 @@ export default function App() {
               packages={store.packages}
               addons={store.addons}
               photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
               messageTemplates={store.messageTemplates}
               selectedYear={store.selectedYear}
               isDriveConnected={store.isDriveConnected}
@@ -488,6 +492,8 @@ export default function App() {
               onSendInvoiceToDrive={store.sendInvoiceToClientDrive}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onOpenClientPortalPreview={clientId => handleOpenClientPortal(clientId)}
+              onMarkRawComplete={store.markRawCompleteManually}
+              onCheckRawNow={store.runFgAutomationNow}
               selectedClientFromParent={selectedClientForDatabase}
               onClearSelectedClient={() => setSelectedClientForDatabase(null)}
             />
@@ -527,6 +533,7 @@ export default function App() {
               clients={store.clients}
               selectedYear={store.selectedYear}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
+              onRemoveOrphanTransactions={store.removeOrphanTransactions}
             />
           )}
 
@@ -544,6 +551,8 @@ export default function App() {
               packages={store.packages}
               addons={store.addons}
               photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
+              fgAutomationStatus={{ ...store.fgAutomationStatus, boardKeyMissing: store.fgBoardKeyMissing }}
               messageTemplates={store.messageTemplates}
               driveConfig={store.driveConfig}
               isDriveConnected={store.isDriveConnected}
@@ -559,7 +568,10 @@ export default function App() {
               onDeleteAddon={store.deleteAddon}
               onAddPhotographer={store.addPhotographer}
               onUpdatePhotographer={store.updatePhotographer}
+              onUpdatePhotographerProfile={store.updatePhotographerProfile}
               onDeletePhotographer={store.deletePhotographer}
+              onReconnectGoogle={() => { void store.connectGoogleDrive({ force: true }); }}
+              onRunFgAutomationNow={() => store.runFgAutomationNow()}
               onUpdateMessageTemplates={store.updateMessageTemplates}
               onResetMessageTemplates={store.resetMessageTemplates}
               onUpdateDriveConfig={store.updateDriveConfig}
@@ -576,6 +588,7 @@ export default function App() {
                 packages: store.packages,
                 addons: store.addons,
                 photographers: store.photographers,
+                photographerProfiles: store.photographerProfiles,
                 messageTemplates: store.messageTemplates,
                 driveConfig: store.driveConfig,
                 logs: store.logs
@@ -585,8 +598,8 @@ export default function App() {
         </main>
         {backupNotice && (
           <div
-            className={`fixed bottom-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl border text-xs shadow-2xl bg-[#FFFFFF] ${
-              backupNotice.ok ? 'border-emerald-300 text-[#2B1F27]' : 'border-rose-300 text-rose-700'
+            className={`fixed bottom-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl border text-xs shadow-2xl bg-white/84 backdrop-blur-xl ${
+              backupNotice.ok ? 'border-emerald-300 text-[#0E2440]' : 'border-rose-300 text-rose-700'
             }`}
           >
             <b>{backupNotice.ok ? 'Weekly backup succeeded' : 'Weekly backup failed'}</b>

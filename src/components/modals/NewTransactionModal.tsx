@@ -55,13 +55,13 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
-      <div className="bg-[#FFFFFF] border border-[#F1DDE5] rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-3 border-b border-[#F1DDE5]">
+      <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
           <div className="flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-emerald-600" />
-            <h2 className="text-base font-bold text-[#2B1F27]">Record Payment Transaction</h2>
+            <h2 className="text-base font-bold text-[#0E2440]">Record Payment Transaction</h2>
           </div>
-          <button onClick={onClose} className="p-1.5 text-[#6F5A66] hover:text-[#2B1F27]">
+          <button onClick={onClose} className="p-1.5 text-[#435E7E] hover:text-[#0E2440]">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -69,7 +69,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Client select */}
           <div className="space-y-1.5">
-            <label className="text-[#9C8792] font-semibold uppercase tracking-wider block">
+            <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
               Choose Client / Booking
             </label>
             <select
@@ -84,7 +84,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   if (rem > 0) setAmount(rem);
                 }
               }}
-              className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+              className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
             >
               {clients.map(c => (
                 <option key={c.id} value={c.id}>
@@ -96,7 +96,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
           {/* Type */}
           <div className="space-y-1.5">
-            <label className="text-[#9C8792] font-semibold uppercase tracking-wider block">
+            <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
               Transaction Type
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -108,7 +108,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   className={`py-2 px-3 rounded-xl font-bold transition-colors border ${
                     type === t
                       ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                      : 'bg-[#FFF7FA] text-[#6F5A66] border-[#F1DDE5]'
+                      : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA]'
                   }`}
                 >
                   {t}
@@ -119,7 +119,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
           {/* Amount */}
           <div className="space-y-1.5">
-            <label className="text-[#9C8792] font-semibold uppercase tracking-wider block">
+            <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
               Amount (Rupiah)
             </label>
             <input
@@ -128,19 +128,19 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
               value={amount}
               onChange={e => setAmount(Number(e.target.value))}
               required
-              className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] font-mono text-sm focus:outline-none focus:border-[#D9577F]"
+              className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] font-mono text-sm focus:outline-none focus:border-[#1C73E8]"
             />
           </div>
 
           {/* Payment Method */}
           <div className="space-y-1.5">
-            <label className="text-[#9C8792] font-semibold uppercase tracking-wider block">
+            <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
               Payment Method
             </label>
             <select
               value={paymentMethod}
               onChange={e => setPaymentMethod(e.target.value)}
-              className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+              className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
             >
               <option value={`Transfer ${BRAND.bank.name}`}>`Transfer ${BRAND.bank.name} (${BRAND.bank.accountNumber})`</option>
               <option value="Transfer BCA">Transfer to Bank BCA</option>
@@ -152,7 +152,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
           {/* Admin Notes */}
           <div className="space-y-1.5">
-            <label className="text-[#9C8792] font-semibold uppercase tracking-wider block">
+            <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
               Bank Statement Notes
             </label>
             <input
@@ -160,7 +160,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
               placeholder="e.g. Verified in BCA account, 14:30 WIB"
               value={adminNotes}
               onChange={e => setAdminNotes(e.target.value)}
-              className="w-full px-3 py-2 bg-[#FFF7FA] border border-[#F1DDE5] rounded-xl text-[#2B1F27] focus:outline-none focus:border-[#D9577F]"
+              className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
             />
           </div>
 
@@ -168,7 +168,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 px-4 text-xs font-semibold text-[#6F5A66] hover:text-[#2B1F27] bg-[#FFF7FA] hover:bg-[#FCEEF3] border border-[#F1DDE5] rounded-xl transition-colors"
+              className="flex-1 py-2.5 px-4 text-xs font-semibold text-[#435E7E] hover:text-[#0E2440] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-colors"
             >
               Cancel
             </button>

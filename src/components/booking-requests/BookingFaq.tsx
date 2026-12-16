@@ -70,7 +70,7 @@ export const BookingFaq: React.FC = () => {
   return (
     <section
       id="booking-faq"
-      className="mt-8 p-5 sm:p-6 bg-[#FFFFFF] border border-[#F1DDE5] rounded-2xl space-y-4"
+      className="mt-8 p-5 sm:p-6 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-4"
     >
       <button
         type="button"
@@ -78,12 +78,12 @@ export const BookingFaq: React.FC = () => {
         onClick={() => setExpanded(v => !v)}
         className="w-full flex items-center justify-between gap-3 text-left"
       >
-        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#2B1F27]">
-          <HelpCircle className="w-4 h-4 text-[#C23F69]" />
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0E2440]">
+          <HelpCircle className="w-4 h-4 text-[#1458BA]" />
           Frequently asked questions
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-[#C23F69] shrink-0 transition-transform duration-300 ${
+          className={`w-4 h-4 text-[#1458BA] shrink-0 transition-transform duration-300 ${
             expanded ? 'rotate-180' : ''
           }`}
         />
@@ -91,19 +91,19 @@ export const BookingFaq: React.FC = () => {
 
       {expanded && (
       <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F1DDE5]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#CFE3FA]">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D9577F]/15 border border-[#D9577F]/30 text-[11px] font-semibold text-[#A8335A]">
-            <HelpCircle className="w-3.5 h-3.5 text-[#C23F69]" />
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1C73E8]/15 border border-[#1C73E8]/30 text-[11px] font-semibold text-[#1458BA]">
+            <HelpCircle className="w-3.5 h-3.5 text-[#1458BA]" />
             <span>FAQ Booking</span>
           </div>
-          <h2 className="text-base font-bold text-[#2B1F27]">Frequently asked questions</h2>
+          <h2 className="text-base font-bold text-[#0E2440]">Frequently asked questions</h2>
         </div>
         <a
           href={wa}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#D9577F] hover:bg-[#EE89A8] shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] shrink-0"
         >
           <MessageCircle className="w-4 h-4" />
           <span>Ask Admin on WhatsApp</span>
@@ -117,7 +117,7 @@ export const BookingFaq: React.FC = () => {
             <div
               key={item.id}
               className={`rounded-xl border transition-colors ${
-                isOpen ? 'bg-[#FFF9FB] border-[#D9577F]/50' : 'bg-[#FFF9FB]/90 border-[#F1DDE5]'
+                isOpen ? 'bg-[#F4F9FF] border-[#1C73E8]/50' : 'bg-[#F4F9FF]/90 border-[#CFE3FA]'
               }`}
             >
               <button
@@ -126,9 +126,9 @@ export const BookingFaq: React.FC = () => {
                 onClick={() => setOpen(isOpen ? '' : item.id)}
                 className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3"
               >
-                <span className="text-xs sm:text-sm font-bold text-[#2B1F27]">{item.question}</span>
+                <span className="text-xs sm:text-sm font-bold text-[#0E2440]">{item.question}</span>
                 <ChevronDown
-                  className={`w-4 h-4 text-[#C23F69] shrink-0 transition-transform duration-300 ${
+                  className={`w-4 h-4 text-[#1458BA] shrink-0 transition-transform duration-300 ${
                     isOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -139,10 +139,10 @@ export const BookingFaq: React.FC = () => {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <div className="px-4 pb-4 pt-1 border-t border-[#F1DDE5]/70 space-y-2.5 text-xs">
-                    <p className="text-[#6F5A66] leading-relaxed">{item.answer}</p>
+                  <div className="px-4 pb-4 pt-1 border-t border-[#CFE3FA]/70 space-y-2.5 text-xs">
+                    <p className="text-[#435E7E] leading-relaxed">{item.answer}</p>
                     {item.highlight && (
-                      <div className="px-3 py-2 rounded-xl bg-[#D9577F]/10 border border-[#D9577F]/30 text-[#A8335A] font-medium">
+                      <div className="px-3 py-2 rounded-xl bg-[#1C73E8]/10 border border-[#1C73E8]/30 text-[#1458BA] font-medium">
                         {item.highlight}
                       </div>
                     )}

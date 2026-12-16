@@ -1,4 +1,5 @@
 import { setAdminWhatsapp } from '../utils/adminContact';
+import { findOrphanTransactions, isTransactionOfClient } from '../utils/transactions';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClientBooking,
@@ -11,8 +12,19 @@ import {
   SystemNotification,
   PaymentStatus,
   MessageTemplates,
-  DriveConfigSettings
+  DriveConfigSettings,
+  FgWorkflowState,
+  PhotographerProfile,
+  PhotographerProfiles
 } from '../types';
+import {
+  deleteClientCalendarEvents,
+  isRawTaskActive,
+  mergeWorkflow,
+  runFgAutomation,
+  todayForAutomation
+} from '../services/fgAutomation';
+import { diffDaysIso } from '../utils/fgMessages';
 import {
   INITIAL_CLIENTS,
   SAMPLE_25_CLIENTS,
@@ -74,6 +86,8 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'bestari_notifications_v1',
   SELECTED_YEAR: 'bestari_selected_year_v1',
   PHOTOGRAPHERS: 'bestari_photographers_v1',
+  PHOTOGRAPHER_PROFILES: 'bestari_photographer_profiles_v1',
+  GCAL_PENDING_DELETES: 'bestari_gcal_pending_deletes_v1',
   MESSAGE_TEMPLATES: 'bestari_message_templates_v1',
   DRIVE_CONFIG: 'bestari_drive_config_v1'
 };
@@ -254,13 +268,19 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }));
   });
 
+  const stripSeedNotifications = useCallback((list: SystemNotification[]) => {
+    const seedIds = new Set(INITIAL_NOTIFICATIONS.map(n => n.id));
+    return list.filter(n => !seedIds.has(n.id));
+  }, []);
+
   const [notifications, setNotifications] = useState<SystemNotification[]>(() => {
     if (supabase) return [];
     const loaded = safeStorageParse<SystemNotification[]>(
       STORAGE_KEYS.NOTIFICATIONS,
-      INITIAL_NOTIFICATIONS
+      []
     );
-    return Array.isArray(loaded) ? loaded : INITIAL_NOTIFICATIONS;
+    const seedIds = new Set(INITIAL_NOTIFICATIONS.map(n => n.id));
+    return Array.isArray(loaded) ? loaded.filter(n => !seedIds.has(n.id)) : [];
   });
 
   const [photographers, setPhotographers] = useState<string[]>(() => {
@@ -269,6 +289,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       DEFAULT_PHOTOGRAPHERS
     );
     return Array.isArray(loaded) && loaded.length > 0 ? loaded : DEFAULT_PHOTOGRAPHERS;
+  });
+
+  // Email, WhatsApp, & pilihan Google Calendar per fotografer (key = nama FG)
+  const [photographerProfiles, setPhotographerProfiles] = useState<PhotographerProfiles>(() => {
+    const loaded = safeStorageParse<PhotographerProfiles>(STORAGE_KEYS.PHOTOGRAPHER_PROFILES, {});
+    return loaded && typeof loaded === "object" && !Array.isArray(loaded) ? loaded : {};
   });
 
   const [messageTemplates, setMessageTemplates] = useState<MessageTemplates>(() => {
@@ -363,6 +389,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [photographers]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.PHOTOGRAPHER_PROFILES, JSON.stringify(photographerProfiles));
+  }, [photographerProfiles]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.MESSAGE_TEMPLATES, JSON.stringify(messageTemplates));
     setAdminWhatsapp(messageTemplates.admin_whatsapp);
   }, [messageTemplates]);
@@ -385,6 +415,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   const syncRetryTimerRef = useRef<number | null>(null);
 
   const [isCloudAdminReady, setIsCloudAdminReady] = useState<boolean>(false);
+  /** Server menolak memberi kunci papan Portal FG: jadwal tidak terkirim ke Portal FG. */
+  const [fgBoardKeyMissing, setFgBoardKeyMissing] = useState<boolean>(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -412,6 +444,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       notifications: SystemNotification[];
       selectedYear: number;
       photographers: string[];
+      photographerProfiles: PhotographerProfiles;
       messageTemplates: MessageTemplates;
       driveConfig: DriveConfigSettings;
     }) => {
@@ -443,10 +476,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     if (Array.isArray(s.packages) && s.packages.length > 0) setPackages(s.packages);
     if (Array.isArray(s.addons)) setAddons(s.addons);
     if (Array.isArray(s.logs)) setLogs(s.logs);
-    if (Array.isArray(s.notifications)) setNotifications(s.notifications);
+    if (Array.isArray(s.notifications)) setNotifications(stripSeedNotifications(s.notifications));
     if (typeof s.selectedYear === 'number') setSelectedYear(s.selectedYear);
     if (Array.isArray(s.photographers) && s.photographers.length > 0) {
       setPhotographers(s.photographers);
+    }
+    if (s.photographerProfiles && typeof s.photographerProfiles === 'object' && !Array.isArray(s.photographerProfiles)) {
+      setPhotographerProfiles(s.photographerProfiles);
     }
     if (s.messageTemplates && typeof s.messageTemplates === 'object') {
       setMessageTemplates({ ...DEFAULT_MESSAGE_TEMPLATES, ...s.messageTemplates });
@@ -494,6 +530,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         notifications,
         selectedYear,
         photographers,
+        photographerProfiles,
         messageTemplates,
         driveConfig
       };
@@ -528,6 +565,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
                 Array.isArray(data.state.photographers) && data.state.photographers.length > 0
                   ? data.state.photographers
                   : baseSnapshot.photographers,
+              photographerProfiles:
+                data.state.photographerProfiles && typeof data.state.photographerProfiles === 'object'
+                  ? data.state.photographerProfiles
+                  : baseSnapshot.photographerProfiles,
               messageTemplates: data.state.messageTemplates
                 ? { ...DEFAULT_MESSAGE_TEMPLATES, ...data.state.messageTemplates }
                 : baseSnapshot.messageTemplates,
@@ -557,6 +598,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           const boardHash = await getFgBoardHashFromServer();
           if (cancelled) return;
           fgBoardHashRef.current = boardHash;
+          setFgBoardKeyMissing(!boardHash);
 
           const { hasCloudData, partial } = await loadInitialSupabaseState(
             knownSupabaseRef.current,
@@ -600,7 +642,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
       if (!cancelled) {
         hasHydratedFromServerRef.current = true;
-        // Peringatkan sejak awal jika admin belum login Google (data belum masuk Supabase)
+        if (isCloudAdminReady) window.setTimeout(() => setSyncRetryTick(t => t + 1), 2000);
         if (!isCloudAdminReady) setSyncStatus('local_only');
       }
     })();
@@ -727,8 +769,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           )
         );
         clientsToLock.forEach(c => {
-          void lockClientGallerySubfoldersToViewer(c);
+          void lockClientGallerySubfoldersToViewer(c).then(lockRes =>
+            handleDriveLockResult(c, lockRes)
+          );
         });
+
+        const rawReports = pending.filter(u => u.action === 'mark_raw_uploaded');
+        rawReports.forEach(u => forceRawCheckIdsRef.current.add(u.client_id));
 
         const nowIso = new Date().toISOString();
         setClients(prev =>
@@ -737,7 +784,24 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
             if (matches.length === 0) return c;
             let updated = { ...c };
             for (const u of matches) {
-              if (u.action === 'mark_photo_session' && updated.status === 'confirmed') {
+              if (u.action === 'mark_raw_uploaded') {
+                const prevRaw = updated.fg_workflow?.raw;
+                updated = {
+                  ...updated,
+                  fg_workflow: mergeWorkflow(updated.fg_workflow, {
+                    raw: {
+                      status: prevRaw?.status || 'waiting',
+                      expected: prevRaw?.expected ?? (updated.selected_photo_ids?.length || 0),
+                      found: prevRaw?.found || 0,
+                      missing: prevRaw?.missing || (updated.selected_photo_ids || []).slice(0, 100),
+                      ...prevRaw,
+                      fg_reported_at: u.created_at || nowIso,
+                      fg_reported_by: u.fg_name || updated.photographer
+                    }
+                  }),
+                  updated_at: nowIso
+                };
+              } else if (u.action === 'mark_photo_session' && updated.status === 'confirmed') {
                 updated = { ...updated, status: 'photo_session', updated_at: nowIso };
               } else if (
                 u.action === 'mark_jpg_uploaded' &&
@@ -759,6 +823,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           'fg_updates',
           pending.map(p => p.id)
         );
+
+        rawReports.forEach(u => {
+          const target = clientsRef.current.find(c => c.id === u.client_id);
+          addLog({
+            action: 'FG Lapor RAW Diunggah',
+            event_type: 'portal_action',
+            details: `${u.fg_name || "Tim FG"} menandai RAW pilihan ${
+              target?.client_name || u.client_id
+            } sudah diunggah. Sistem mencocokkan isi folder RAW dengan list edit.`,
+            order_id: target?.order_id,
+            client_id: u.client_id,
+            client_name: target?.client_name,
+            actor: u.fg_name || 'Portal Tim FG'
+          });
+        });
+        if (rawReports.length > 0) requestAutomationRun(1500);
       }
     });
 
@@ -785,6 +865,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       notifications,
       selectedYear,
       photographers,
+      photographerProfiles,
       messageTemplates,
       driveConfig
     };
@@ -796,13 +877,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const timer = window.setTimeout(() => {
       const serverPromise = pushStateToServer(snapshot);
       const cloudPromise: Promise<void> = isCloudAdminReady
-        ? fgBoardHashRef.current
-          ? syncSnapshotToSupabase(
-              snapshot,
-              knownSupabaseRef.current,
-              fgBoardHashRef.current
-            )
-          : Promise.reject(new Error('Photographer board not ready, retrying...'))
+        ? (async () => {
+            if (!fgBoardHashRef.current) {
+              fgBoardHashRef.current = await getFgBoardHashFromServer();
+              setFgBoardKeyMissing(!fgBoardHashRef.current);
+            }
+            await syncSnapshotToSupabase(snapshot, knownSupabaseRef.current, fgBoardHashRef.current);
+          })()
         : Promise.resolve();
 
       void Promise.allSettled([serverPromise, cloudPromise]).then(([, cloud]) => {
@@ -842,6 +923,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     notifications,
     selectedYear,
     photographers,
+    photographerProfiles,
     messageTemplates,
     driveConfig,
     pushStateToServer,
@@ -946,6 +1028,298 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setLogs(prev => [newLog, ...prev]);
   };
 
+  // ==========================================================================
+  // Otomatisasi FG: Google Calendar, cek folder RAW, ulang kunci folder Drive
+  // ==========================================================================
+  const [fgAutomationStatus, setFgAutomationStatus] = useState<{
+    running: boolean;
+    lastRunAt: string | null;
+    authExpired: boolean;
+    calendarScopeMissing: boolean;
+    calendarError: string | null;
+  }>({
+    running: false,
+    lastRunAt: null,
+    authExpired: false,
+    calendarScopeMissing: false,
+    calendarError: null
+  });
+  const forceRawCheckIdsRef = useRef<Set<string>>(new Set());
+  const automationRunningRef = useRef(false);
+  const automationRerunRef = useRef(false);
+  const automationTimerRef = useRef<number | null>(null);
+  const profilesRef = useRef<PhotographerProfiles>(photographerProfiles);
+  profilesRef.current = photographerProfiles;
+  const addonsRef = useRef<AddOnItem[]>(addons);
+  addonsRef.current = addons;
+  const automationEnabledRef = useRef(false);
+  automationEnabledRef.current = isAdminAuthenticated && isDriveConnected;
+
+  const patchClientWorkflow = (
+    clientId: string,
+    patch?: Partial<FgWorkflowState>,
+    remove?: Array<keyof FgWorkflowState>
+  ) => {
+    setClients(prev =>
+      prev.map(c =>
+        c.id === clientId ? { ...c, fg_workflow: mergeWorkflow(c.fg_workflow, patch, remove) } : c
+      )
+    );
+  };
+
+  const handleDriveLockResult = (
+    client: ClientBooking,
+    lockRes: { ok: boolean; errorMessage?: string }
+  ) => {
+    if (lockRes.ok) {
+      addLog({
+        action: 'Drive Folder Permissions Updated',
+        event_type: 'data_update',
+        details:
+          'JPG, Edited Photos, and Announcement subfolders locked to Everyone Viewer (View Only); RAW subfolder remains Editor.',
+        order_id: client.order_id,
+        client_id: client.id,
+        client_name: client.client_name
+      });
+      return;
+    }
+    patchClientWorkflow(client.id, { drive_lock_pending: true });
+    addLog({
+      action: 'Kunci Folder Drive Tertunda',
+      event_type: 'data_update',
+      details: `Gagal mengunci subfolder JPG/Edited/Announcement ${client.client_name}: ${
+        lockRes.errorMessage || "Google Drive tidak terhubung"
+      }. Sistem akan mencoba lagi otomatis saat Google terhubung.`,
+      order_id: client.order_id,
+      client_id: client.id,
+      client_name: client.client_name,
+      actor: 'Sistem Otomatis'
+    });
+  };
+
+  const executeAutomationRun = async () => {
+    if (!automationEnabledRef.current || !getDriveAccessToken()) return;
+    if (!hasHydratedFromServerRef.current) {
+      requestAutomationRun(5000);
+      return;
+    }
+    if (automationRunningRef.current) {
+      automationRerunRef.current = true;
+      return;
+    }
+    automationRunningRef.current = true;
+    setFgAutomationStatus(prev => ({ ...prev, running: true }));
+    const forced = new Set(forceRawCheckIdsRef.current);
+    forceRawCheckIdsRef.current.clear();
+    try {
+      const result = await runFgAutomation(
+        clientsRef.current,
+        {
+          origin: window.location.origin,
+          addons: addonsRef.current,
+          profiles: profilesRef.current,
+          today: todayForAutomation()
+        },
+        { forceRawCheckIds: forced }
+      );
+
+      if (result.results.length > 0) {
+        const byId = new Map(result.results.map(r => [r.clientId, r]));
+        setClients(prev =>
+          prev.map(c => {
+            const r = byId.get(c.id);
+            if (!r || (!r.workflowPatch && !r.workflowRemove)) return c;
+            return { ...c, fg_workflow: mergeWorkflow(c.fg_workflow, r.workflowPatch, r.workflowRemove) };
+          })
+        );
+        result.results.forEach(r => {
+          const target = clientsRef.current.find(c => c.id === r.clientId);
+          r.logs.forEach(l =>
+            addLog({
+              action: l.action,
+              event_type: 'data_update',
+              details: l.details,
+              order_id: target?.order_id,
+              client_id: r.clientId,
+              client_name: target?.client_name,
+              actor: 'Sistem Otomatis'
+            })
+          );
+        });
+      }
+
+      if (result.authExpired) forced.forEach(id => forceRawCheckIdsRef.current.add(id));
+
+      setFgAutomationStatus({
+        running: false,
+        lastRunAt: result.ranAt,
+        authExpired: result.authExpired,
+        calendarScopeMissing: result.calendarScopeMissing,
+        calendarError: result.calendarError || null
+      });
+    } catch (err) {
+      console.error('FG automation error:', err);
+      setFgAutomationStatus(prev => ({
+        ...prev,
+        running: false,
+        calendarError: err instanceof Error ? err.message : 'Otomatisasi FG gagal dijalankan.'
+      }));
+    } finally {
+      automationRunningRef.current = false;
+      if (automationRerunRef.current) {
+        automationRerunRef.current = false;
+        requestAutomationRun(3000);
+      }
+    }
+  };
+
+  const requestAutomationRun = (delayMs = 4000) => {
+    if (automationTimerRef.current) window.clearTimeout(automationTimerRef.current);
+    automationTimerRef.current = window.setTimeout(() => {
+      automationTimerRef.current = null;
+      void executeAutomationRunRef.current();
+    }, delayMs);
+  };
+  const executeAutomationRunRef = useRef(executeAutomationRun);
+  executeAutomationRunRef.current = executeAutomationRun;
+
+  const automationSignature = JSON.stringify([
+    photographerProfiles,
+    clients.map(c => [
+      c.id,
+      c.status,
+      c.photographer,
+      c.photo_date,
+      c.session_time,
+      c.client_name,
+      c.campus,
+      c.photo_location,
+      c.phone,
+      c.instagram,
+      c.notes,
+      c.package_name,
+      c.edit_quota,
+      c.selected_addons,
+      c.drive_folder_url,
+      c.drive_raw_folder_url,
+      c.selected_photo_ids?.length || 0,
+      c.fg_workflow?.raw?.status,
+      c.fg_workflow?.raw?.fg_reported_at,
+      Boolean(c.fg_workflow?.drive_lock_pending)
+    ])
+  ]);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected) return;
+    requestAutomationRun(4000);
+  }, [automationSignature, isAdminAuthenticated, isDriveConnected]);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected) return;
+    const id = window.setInterval(() => requestAutomationRun(0), 15 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [isAdminAuthenticated, isDriveConnected]);
+
+  const queueCalendarDeletion = (targets: ClientBooking[]) => {
+    const withEvents = targets.filter(c => c.fg_workflow?.gcal_session || c.fg_workflow?.gcal_raw);
+    if (withEvents.length === 0) return;
+    withEvents.forEach(c => {
+      void deleteClientCalendarEvents(c).then(ok => {
+        if (ok) return;
+        const pendingList = safeStorageParse<ClientBooking[]>(STORAGE_KEYS.GCAL_PENDING_DELETES, []);
+        const slim = {
+          id: c.id,
+          fg_workflow: { gcal_session: c.fg_workflow?.gcal_session, gcal_raw: c.fg_workflow?.gcal_raw }
+        } as ClientBooking;
+        localStorage.setItem(
+          STORAGE_KEYS.GCAL_PENDING_DELETES,
+          JSON.stringify([...pendingList.filter(p => p.id !== c.id), slim].slice(-200))
+        );
+      });
+    });
+  };
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected) return;
+    const pendingList = safeStorageParse<ClientBooking[]>(STORAGE_KEYS.GCAL_PENDING_DELETES, []);
+    if (!Array.isArray(pendingList) || pendingList.length === 0) return;
+    void (async () => {
+      const remaining: ClientBooking[] = [];
+      for (const item of pendingList) {
+        if (!(await deleteClientCalendarEvents(item))) remaining.push(item);
+      }
+      localStorage.setItem(STORAGE_KEYS.GCAL_PENDING_DELETES, JSON.stringify(remaining));
+    })();
+  }, [isAdminAuthenticated, isDriveConnected]);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const today = todayForAutomation();
+    const overdue = clients.filter(c => {
+      if (!isRawTaskActive(c) || !c.selection_submitted_at) return false;
+      const submitted = c.selection_submitted_at.slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(submitted) && diffDaysIso(submitted, today) >= 1;
+    });
+    const overdueIds = new Set(overdue.map(c => `notif-raw-${c.id}`));
+    setNotifications(prev => {
+      const existingIds = new Set(prev.map(n => n.id));
+      const fresh: SystemNotification[] = overdue
+        .filter(c => !existingIds.has(`notif-raw-${c.id}`))
+        .map(c => {
+          const raw = c.fg_workflow?.raw;
+          const total = raw?.expected || c.selected_photo_ids?.length || 0;
+          return {
+            id: `notif-raw-${c.id}`,
+            type: 'raw_pending' as const,
+            title: `RAW Belum Lengkap · ${c.client_name}`,
+            message: `${c.photographer || "FG"} belum mengunggah semua RAW pilihan (${raw?.found || 0}/${total}). Buka detail klien untuk mengingatkan FG via WhatsApp.`,
+            timestamp: new Date().toISOString(),
+            read: false,
+            order_id: c.order_id,
+            client_id: c.id
+          };
+        });
+      const cleaned = prev.filter(n => n.type !== 'raw_pending' || overdueIds.has(n.id));
+      if (fresh.length === 0 && cleaned.length === prev.length) return prev;
+      return [...fresh, ...cleaned].slice(0, 100);
+    });
+  }, [clients, isAdminAuthenticated]);
+
+  const markRawCompleteManually = (clientId: string) => {
+    const target = clients.find(c => c.id === clientId);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const prevRaw = target.fg_workflow?.raw;
+    const expected = prevRaw?.expected || target.selected_photo_ids?.length || 0;
+    patchClientWorkflow(clientId, {
+      raw: {
+        ...(prevRaw || { found: 0, missing: [] }),
+        status: 'complete',
+        expected,
+        found: expected,
+        missing: [],
+        checked_at: prevRaw?.checked_at || nowIso,
+        completed_at: nowIso,
+        completed_by: 'manual',
+        error: undefined
+      }
+    });
+    addLog({
+      action: 'RAW Ditandai Lengkap (Manual)',
+      event_type: 'data_update',
+      details: `Admin menandai RAW pilihan ${target.client_name} sudah lengkap secara manual.`,
+      order_id: target.order_id,
+      client_id: target.id,
+      client_name: target.client_name
+    });
+  };
+
+  const runFgAutomationNow = (clientId?: string) => {
+    if (clientId) forceRawCheckIdsRef.current.add(clientId);
+    else clients.filter(isRawTaskActive).forEach(c => forceRawCheckIdsRef.current.add(c.id));
+    requestAutomationRun(0);
+  };
+
   // 1. Confirm Booking Request into Main Database & Auto-Create Structured Google Drive Folder
   const confirmBookingRequest = (requestId: string) => {
     const req = requests.find(r => r.id === requestId);
@@ -961,9 +1335,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       const fromId = parseInt(c.client_id_display || '', 10);
       return Math.max(m, Number.isFinite(fromId) ? fromId : 0, c.booking_sequence || 0);
     }, 0);
-    const nextSeq = maxSeq + 1;
     if (targetYear !== selectedYear) setSelectedYear(targetYear);
     const bookingDateStr = new Date().toISOString().split('T')[0];
+    const usedOrderIds = new Set([...clients.map(c => c.order_id), ...transactions.map(t => t.order_id)]);
+    let nextSeq = maxSeq + 1;
+    while (usedOrderIds.has(generateBookingId(nextSeq, bookingDateStr)) && nextSeq < maxSeq + 1000) {
+      nextSeq += 1;
+    }
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);
     const pin = generateRandomPin();
     const pkg = packages.find(p => p.id === req.package_id) || {
@@ -1080,7 +1458,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         ...existingClient,
         ...updates
       }).then(lockRes => {
-        if (lockRes.ok) {
+        if (!lockRes.ok) {
+          handleDriveLockResult(existingClient, lockRes);
+        } else {
           addLog({
             action: 'Drive Folder Permissions Updated',
             event_type: 'data_update',
@@ -1249,7 +1629,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const target = clients.find(c => c.id === clientId);
     if (!target) return;
 
+    queueCalendarDeletion([target]);
     setClients(prev => prev.filter(c => c.id !== clientId));
+    setTransactions(prev => prev.filter(t => !isTransactionOfClient(t, target)));
     setNotifications(prev =>
       prev.filter(n => n.client_id !== clientId && n.order_id !== target.order_id)
     );
@@ -1271,7 +1653,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     if (targets.length === 0) return 0;
     const orderIdSet = new Set(targets.map(c => c.order_id));
 
+    queueCalendarDeletion(targets);
     setClients(prev => prev.filter(c => !idSet.has(c.id)));
+    setTransactions(prev => prev.filter(t => !targets.some(c => isTransactionOfClient(t, c))));
     setNotifications(prev =>
       prev.filter(
         n => !(n.client_id && idSet.has(n.client_id)) && !(n.order_id && orderIdSet.has(n.order_id))
@@ -1294,11 +1678,11 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   };
 
   // Google Drive Connect / Disconnect actions
-  const connectGoogleDrive = async (): Promise<boolean> => {
+  const connectGoogleDrive = async (options: { force?: boolean } = {}): Promise<boolean> => {
     setIsConnectingDrive(true);
     setDriveAuthError(null);
     try {
-      const res = await googleDriveSignIn();
+      const res = await googleDriveSignIn({ force: options.force === true });
       if (res) {
         setDriveUser(res.user);
         setIsDriveConnected(true);
@@ -1665,7 +2049,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
     if (targetStatus === 'file_uploaded') {
       targets.forEach(c => {
-        void lockClientGallerySubfoldersToViewer(c);
+        void lockClientGallerySubfoldersToViewer(c).then(lockRes =>
+          handleDriveLockResult(c, lockRes)
+        );
       });
     }
 
@@ -1706,6 +2092,24 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return targets.length;
   };
 
+  /** Hapus transaksi milik klien yang sudah tidak ada (sisa penghapusan klien versi lama). */
+  const removeOrphanTransactions = (): number => {
+    const orphans = findOrphanTransactions(transactions, clients);
+    if (orphans.length === 0) return 0;
+    const orphanIds = new Set(orphans.map(t => t.id));
+    setTransactions(prev => prev.filter(t => !orphanIds.has(t.id)));
+    const total = orphans.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    addLog({
+      action: 'Bersihkan Transaksi Klien Terhapus',
+      event_type: 'payment',
+      details: `Menghapus ${orphans.length} transaksi (total Rp ${total.toLocaleString("id-ID")}) milik klien yang sudah dihapus: ${orphans
+        .slice(0, 10)
+        .map(t => `${t.type} ${t.client_name} (${t.order_id})`)
+        .join(", ")}`
+    });
+    return orphans.length;
+  };
+
   // 4. Record New Transaction
   const addTransaction = (newTx: Omit<Transaction, 'id' | 'created_at'>) => {
     const fullTx: Transaction = {
@@ -1724,7 +2128,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         transactions
           .filter(
             t =>
-              (t.client_id === client.id || t.order_id === client.order_id) &&
+              isTransactionOfClient(t, client) &&
               t.status === 'verified'
           )
           .reduce((sum, t) => sum + t.amount, 0) + newTx.amount;
@@ -1826,12 +2230,29 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
   };
 
+  const deleteNotification = (notifId: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== notifId));
+  };
+
+  const clearAllNotifications = () => {
+    setNotifications([]);
+  };
+
   // 6. Settings CRUD: Photographers, Packages, Message Templates
-  const addPhotographer = (name: string): boolean => {
+  const cleanProfile = (profile: PhotographerProfile): PhotographerProfile => ({
+    email: profile.email?.trim().toLowerCase() || undefined,
+    whatsapp: profile.whatsapp?.trim() || undefined,
+    calendar_enabled: Boolean(profile.calendar_enabled && profile.email?.trim())
+  });
+
+  const addPhotographer = (name: string, profile?: PhotographerProfile): boolean => {
     const cleaned = name.trim();
     if (!cleaned) return false;
     if (photographers.some(fg => fg.toLowerCase() === cleaned.toLowerCase())) return false;
     setPhotographers(prev => [...prev, cleaned]);
+    if (profile) {
+      setPhotographerProfiles(prev => ({ ...prev, [cleaned]: cleanProfile(profile) }));
+    }
     addLog({
       action: 'Add Photographer',
       event_type: 'data_update',
@@ -1850,6 +2271,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       return false;
     }
     setPhotographers(prev => prev.map(fg => (fg === oldName ? cleaned : fg)));
+    setPhotographerProfiles(prev => {
+      if (oldName === cleaned || !prev[oldName]) return prev;
+      const next = { ...prev, [cleaned]: prev[oldName] };
+      delete next[oldName];
+      return next;
+    });
     setClients(prev =>
       prev.map(c => (c.photographer === oldName ? { ...c, photographer: cleaned } : c))
     );
@@ -1861,8 +2288,33 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return true;
   };
 
+  const updatePhotographerProfile = (name: string, profile: PhotographerProfile) => {
+    const next = cleanProfile(profile);
+    const prevProfile = photographerProfiles[name] || {};
+    setPhotographerProfiles(prev => ({ ...prev, [name]: next }));
+    if (
+      prevProfile.email !== next.email ||
+      Boolean(prevProfile.calendar_enabled) !== Boolean(next.calendar_enabled) ||
+      prevProfile.whatsapp !== next.whatsapp
+    ) {
+      addLog({
+        action: 'Update Kontak Fotografer',
+        event_type: 'data_update',
+        details: `Memperbarui kontak ${name}: email ${next.email || "-"}, WhatsApp ${
+          next.whatsapp || "-"
+        }, Google Calendar ${next.calendar_enabled ? "aktif" : "nonaktif"}.`
+      });
+    }
+  };
+
   const deletePhotographer = (name: string) => {
     setPhotographers(prev => prev.filter(fg => fg !== name));
+    setPhotographerProfiles(prev => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
     addLog({
       action: 'Delete Photographer',
       event_type: 'data_update',
@@ -2032,6 +2484,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       Array.isArray(payload.photographers) && payload.photographers.length > 0
         ? (payload.photographers as string[])
         : photographers;
+    const nextProfiles: PhotographerProfiles =
+      payload.photographerProfiles && typeof payload.photographerProfiles === 'object'
+        ? (payload.photographerProfiles as PhotographerProfiles)
+        : photographerProfiles;
     const nextTemplates =
       payload.messageTemplates && typeof payload.messageTemplates === 'object'
         ? { ...DEFAULT_MESSAGE_TEMPLATES, ...payload.messageTemplates }
@@ -2051,6 +2507,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setPackages(nextPackages);
     setAddons(nextAddons);
     setPhotographers(nextPhotographers);
+    setPhotographerProfiles(nextProfiles);
     setMessageTemplates(nextTemplates);
     setDriveConfig(nextDriveConfig);
     setLogs([
@@ -2088,6 +2545,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     logs,
     notifications,
     photographers,
+    photographerProfiles,
+    updatePhotographerProfile,
+    fgAutomationStatus,
+    fgBoardKeyMissing,
+    runFgAutomationNow,
+    markRawCompleteManually,
     messageTemplates,
     driveConfig,
     driveUser,
@@ -2104,6 +2567,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     getClientDrivePathPreview: buildClientDrivePathParts,
     markNotificationRead,
     markAllNotificationsRead,
+    deleteNotification,
+    clearAllNotifications,
     confirmBookingRequest,
     updateClient,
     deleteClient,
@@ -2114,6 +2579,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     bulkAssignPhotographer,
     bulkDeleteClients,
     addTransaction,
+    removeOrphanTransactions,
     addBookingRequest,
     addPhotographer,
     updatePhotographer,

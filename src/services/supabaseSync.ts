@@ -1,6 +1,7 @@
 import type { User, RealtimeChannel } from '@supabase/supabase-js';
 import { ADMIN_EMAIL, sha256Hex, supabase } from '../lib/supabase';
-import { getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
+import { GOOGLE_OAUTH_SCOPES, getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
+import { isTransactionOfClient } from '../utils/transactions';
 import type {
   ActivityLogItem,
   AddOnItem,
@@ -9,6 +10,8 @@ import type {
   DriveConfigSettings,
   MessageTemplates,
   PackagePlan,
+  PhotographerProfiles,
+  RawUploadState,
   SystemNotification,
   Transaction
 } from '../types';
@@ -28,6 +31,7 @@ export interface BestariSnapshotPayload {
   notifications: SystemNotification[];
   selectedYear: number;
   photographers: string[];
+  photographerProfiles?: PhotographerProfiles;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
 }
@@ -48,13 +52,25 @@ export interface PortalSubmissionDoc {
   created_at: string;
 }
 
+export type FgFieldAction = 'mark_photo_session' | 'mark_jpg_uploaded' | 'mark_raw_uploaded';
+
 export interface FgFieldUpdateDoc {
   id: string;
   board_hash: string;
   client_id: string;
-  action: 'mark_photo_session' | 'mark_jpg_uploaded';
+  action: FgFieldAction;
   fg_name: string;
   created_at: string;
+}
+
+export interface FgSessionDetail {
+  phone?: string;
+  instagram?: string;
+  addons?: string[];
+  drive_raw_folder_url?: string;
+  selection_submitted_at?: string;
+  selected_photos_count?: number;
+  raw?: RawUploadState;
 }
 
 export interface PortalCardDoc {
@@ -122,6 +138,7 @@ export interface FgSessionCardDoc {
   drive_edited_folder_url?: string;
   selected_photo_ids: string[];
   editing_deadline?: string;
+  fg_detail?: FgSessionDetail;
 }
 
 // Cache in-memory agar pemindaian folder Drive tidak berulang terlalu sering
@@ -191,7 +208,7 @@ export async function signInAdminWithGoogleSupabase(): Promise<void> {
     provider: 'google',
     options: {
       redirectTo: window.location.origin,
-      scopes: 'https://www.googleapis.com/auth/drive',
+      scopes: GOOGLE_OAUTH_SCOPES.join(' '),
       queryParams: {
         access_type: 'offline',
         prompt: 'consent'
@@ -234,7 +251,7 @@ function buildPortalCardPayload(
   galleryFiles: MirroredGalleryFile[]
 ): PortalCardDoc {
   const clientTxs = transactions
-    .filter(t => t.client_id === c.id || t.order_id === c.order_id)
+    .filter(t => isTransactionOfClient(t, c))
     .slice(0, 20)
     .map(t => ({
       id: t.id,
@@ -259,7 +276,7 @@ function buildPortalCardPayload(
     package_name: c.package_name,
     package_price: Number(c.package_price || 0),
     total_price: Number(c.total_price || c.package_price || 0),
-    selected_addons: Array.isArray(c.selected_addons) ? c.selected_addons.slice(0, 30) : [],
+    selected_addons: Array.isArray(c.selected_addons) ? c.selected_addons.slice(0, 20) : [],
     payment_status: c.payment_status,
     paid_amount: Number(c.paid_amount || 0),
     status: c.status,
@@ -284,7 +301,15 @@ function buildPortalCardPayload(
   });
 }
 
-function buildFgSessionPayload(c: ClientBooking, boardHash: string): FgSessionCardDoc {
+function buildFgSessionPayload(
+  c: ClientBooking,
+  boardHash: string,
+  addons: AddOnItem[]
+): FgSessionCardDoc {
+  const addonNames = (Array.isArray(c.selected_addons) ? c.selected_addons : [])
+    .map(id => addons.find(a => a.id === id)?.name || id)
+    .filter(Boolean)
+    .slice(0, 30);
   return sanitizeForDb({
     id: c.id,
     board_hash: boardHash,
@@ -307,7 +332,18 @@ function buildFgSessionPayload(c: ClientBooking, boardHash: string): FgSessionCa
     selected_photo_ids: Array.isArray(c.selected_photo_ids)
       ? c.selected_photo_ids.slice(0, 200)
       : [],
-    editing_deadline: c.editing_deadline
+    editing_deadline: c.editing_deadline,
+    fg_detail: {
+      phone: c.phone || undefined,
+      instagram: c.instagram || undefined,
+      addons: addonNames,
+      drive_raw_folder_url: c.drive_raw_folder_url || undefined,
+      selection_submitted_at: c.selection_submitted_at || undefined,
+      selected_photos_count: c.selected_photos_count,
+      raw: c.fg_workflow?.raw
+        ? { ...c.fg_workflow.raw, missing: c.fg_workflow.raw.missing.slice(0, 100) }
+        : undefined
+    }
   });
 }
 
@@ -458,7 +494,7 @@ export async function syncSnapshotToSupabase(
       }
 
       if (c.status !== 'cancelled' && fgBoardHash) {
-        fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash));
+        fgSessionsList.push(buildFgSessionPayload(c, fgBoardHash, snapshot.addons));
       }
     }
 
@@ -467,7 +503,9 @@ export async function syncSnapshotToSupabase(
     await Promise.all([
       upsertAndPruneTable('clients', 'id', cleanClients as unknown as Record<string, unknown>[], known.clients),
       upsertAndPruneTable('portal_cards', 'card_hash', portalCardsList as unknown as Record<string, unknown>[], known.portalCards),
-      upsertAndPruneTable('fg_sessions', 'id', fgSessionsList as unknown as Record<string, unknown>[], known.fgSessions),
+      fgBoardHash
+        ? upsertAndPruneTable('fg_sessions', 'id', fgSessionsList as unknown as Record<string, unknown>[], known.fgSessions)
+        : Promise.resolve(),
       upsertAndPruneTable(
         'booking_requests',
         'id',
@@ -533,6 +571,7 @@ export async function syncSnapshotToSupabase(
       id: 'studio',
       selected_year: Math.round(Number(snapshot.selectedYear || 2027)),
       photographers: snapshot.photographers.slice(0, 100),
+      photographer_profiles: snapshot.photographerProfiles || {},
       message_templates: snapshot.messageTemplates,
       drive_config: snapshot.driveConfig,
       updated_at: new Date().toISOString()
@@ -540,6 +579,7 @@ export async function syncSnapshotToSupabase(
     const settingsSig = JSON.stringify({
       selected_year: settingsRow.selected_year,
       photographers: settingsRow.photographers,
+      photographer_profiles: settingsRow.photographer_profiles,
       message_templates: settingsRow.message_templates,
       drive_config: settingsRow.drive_config
     });
@@ -556,6 +596,7 @@ export async function syncSnapshotToSupabase(
       updated_at: new Date().toISOString()
     });
     const fgBoardSig = JSON.stringify({
+      board_hash: fgBoardHash,
       selected_year: fgBoardRow.selected_year,
       photographers: fgBoardRow.photographers
     });
@@ -606,7 +647,9 @@ export async function loadInitialSupabaseState(
     supabase.from('notifications').select('*'),
     supabase.from('studio_settings').select('*').eq('id', 'studio').maybeSingle(),
     supabase.from('portal_cards').select('*'),
-    supabase.from('fg_sessions').select('*').eq('board_hash', fgBoardHash)
+    fgBoardHash
+      ? supabase.from('fg_sessions').select('*').eq('board_hash', fgBoardHash)
+      : Promise.resolve({ data: [] as FgSessionCardDoc[] })
   ]);
 
   const clients = (clientsRes.data || []) as ClientBooking[];
@@ -663,11 +706,15 @@ export async function loadInitialSupabaseState(
     known.settingsSig = JSON.stringify({
       selected_year: sData.selected_year,
       photographers: sData.photographers,
+      photographer_profiles: sData.photographer_profiles || {},
       message_templates: sData.message_templates,
       drive_config: sData.drive_config
     });
     if (typeof sData.selected_year === 'number') partial.selectedYear = sData.selected_year;
     if (Array.isArray(sData.photographers)) partial.photographers = sData.photographers;
+    if (sData.photographer_profiles && typeof sData.photographer_profiles === 'object') {
+      partial.photographerProfiles = sData.photographer_profiles as PhotographerProfiles;
+    }
     if (sData.message_templates) partial.messageTemplates = sData.message_templates;
     if (sData.drive_config) partial.driveConfig = sData.drive_config;
   }
@@ -935,8 +982,17 @@ export async function fetchFgBoardByPin(pin: string): Promise<{
   if (!supabase) return null;
   const cleanPin = pin.trim();
   if (!cleanPin) return null;
+  return fetchFgBoardByHash(await sha256Hex(`fg:${cleanPin}`));
+}
 
-  const boardHash = await sha256Hex(`fg:${cleanPin}`);
+/** Muat papan FG dari hash kode akses yang tersimpan di perangkat FG (tanpa menyimpan kodenya). */
+export async function fetchFgBoardByHash(boardHash: string): Promise<{
+  boardHash: string;
+  selectedYear: number;
+  photographers: string[];
+  sessions: FgSessionCardDoc[];
+} | null> {
+  if (!supabase || !/^[a-f0-9]{64}$/.test(boardHash)) return null;
   try {
     const { data, error } = await supabase.rpc('get_fg_board', { p_board_hash: boardHash });
     const payload = data as { board?: { selected_year?: number; photographers?: string[] }; sessions?: FgSessionCardDoc[] } | null;
@@ -957,7 +1013,7 @@ export async function fetchFgBoardByPin(pin: string): Promise<{
 export async function submitFgUpdateToSupabase(params: {
   boardHash: string;
   clientId: string;
-  action: 'mark_photo_session' | 'mark_jpg_uploaded';
+  action: FgFieldAction;
   fgName: string;
 }): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
