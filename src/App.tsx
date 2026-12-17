@@ -20,6 +20,7 @@ import { runDriveBackup, isWeeklyBackupDue } from './services/driveBackup';
 import { AdminLoginGate } from './components/auth/AdminLoginGate';
 import { NewBookingModal } from './components/modals/NewBookingModal';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
+import { AnalogiAiAssistant } from './components/common/AnalogiAiAssistant';
 import { supabase } from './lib/supabase';
 import { isSupabaseAdminUser } from './services/supabaseSync';
 import { useBestariStore } from './hooks/useBestariStore';
@@ -340,6 +341,8 @@ export default function App() {
             }
           );
         }}
+        packages={store.packages}
+        onRequestClientEdit={store.submitClientChangeRequest}
       />
     );
   }
@@ -482,6 +485,8 @@ export default function App() {
               onDriveSignIn={store.connectGoogleDrive}
               onDriveSignOut={store.disconnectGoogleDrive}
               onUpdateClient={store.updateClient}
+              onApproveChangeRequest={store.approveClientChangeRequest}
+              onRejectChangeRequest={store.rejectClientChangeRequest}
               onDeleteClient={store.deleteClient}
               onFinishEditingAndOpenFinalAccess={store.finishEditingAndOpenFinalAccess}
               onVerifyFullPayment={store.verifyFullPayment}
@@ -607,6 +612,19 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* Floating Analogi AI Assistant (Hybrid Local + Gemini Free Tier) */}
+      <AnalogiAiAssistant
+        clients={store.clients}
+        requests={store.requests}
+        transactions={store.transactions}
+        selectedYear={store.selectedYear}
+        onSelectClient={handleSelectClientFromDashboard}
+        onNavigateTab={tab => {
+          setSelectedClientForDatabase(null);
+          setCurrentTab(tab);
+        }}
+      />
 
       {/* Global Modals */}
       <NewBookingModal

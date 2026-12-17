@@ -187,6 +187,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         0
       );
 
+      const rawPendingCount = yearClients.filter(
+        c =>
+          (c.status === 'editing' || c.status === 'selection_submitted') &&
+          (c.selected_photo_ids?.length || 0) > 0 &&
+          c.fg_workflow?.raw?.status !== 'complete'
+      ).length;
+
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const monthCounts = new Array(12).fill(0) as number[];
+      yearClients.forEach(c => {
+        if (c.status === 'cancelled') return;
+        const m = Number(String(c.photo_date || '').slice(5, 7)) - 1;
+        if (m >= 0 && m < 12) monthCounts[m] += 1;
+      });
+      const monthlyBookings = monthNames
+        .map((month, idx) => ({ month, count: monthCounts[idx] }))
+        .filter(item => item.count > 0);
+
       const recentReviews = yearClients
         .filter(c => (c.feedback_rating && c.feedback_rating > 0) || c.feedback_comment)
         .slice(0, 8)
@@ -209,10 +227,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           completedCount,
           unassignedFgCount,
           editingOverdueCount,
+          rawPendingCount,
           outstandingCount: outstandingClients.length,
           outstandingAmount,
           ratedCount: ratedClients.length,
           overallVendorAvg,
+          monthlyBookings,
           topPackages: packageEntries.slice(0, 6).map(([name, count]) => ({ name, count })),
           topCampuses: campusEntries.slice(0, 6).map(([name, count]) => ({ name, count })),
           leaderboard: fgLeaderboard.slice(0, 8),
@@ -222,27 +242,45 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       const data = (await res.json().catch(() => null)) as {
         report?: string;
+        provider?: string;
         model?: string;
         error?: string;
       } | null;
 
       if (!res.ok || !data?.report) {
         throw new Error(
-          data?.error || `Failed to generate AI Insights (HTTP ${res.status}).`
+          data?.error || `Gagal menghasilkan AI Insights (HTTP ${res.status}).`
         );
       }
 
       setAiInsightReport(data.report);
-      setAiModelLabel(data.model ? `Gemini · ${data.model}` : 'Gemini AI');
+      setAiModelLabel(
+        data.provider && data.model
+          ? `${data.provider} · ${data.model}`
+          : data.model || 'AI Insights'
+      );
     } catch (err) {
       setAiError(
         err instanceof Error
           ? err.message
-          : 'Failed to connect to the Gemini AI server.'
+          : 'Gagal terhubung ke server AI Insights.'
       );
     } finally {
       setIsGeneratingAi(false);
     }
+  };
+
+  const renderInlineBold = (line: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part, idx) =>
+      part.startsWith('**') && part.endsWith('**') ? (
+        <strong key={idx} className="font-bold text-[#0E2440]">
+          {part.slice(2, -2)}
+        </strong>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      )
+    );
   };
 
   return (
@@ -257,35 +295,35 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </h2>
           </div>
           <p className="text-xs text-[#435E7E]">
-            Studio satisfaction summary, photographer leaderboard, package trends &amp; campus distribution.
+            Rekapan performa studio, leaderboard fotografer, tren paket, distribusi kampus &amp; analisis AI otomatis.
           </p>
         </div>
 
         <button
           onClick={handleGenerateAiInsights}
           disabled={isGeneratingAi}
-          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] hover:from-[#4BA3F7] hover:to-[#1C73E8] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0"
+          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-gradient-to-r from-[#1C73E8] to-[#4BA3F7] hover:from-[#1458BA] hover:to-[#1C73E8] rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
         >
           {isGeneratingAi ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
           ) : (
             <Sparkles className="w-4 h-4 text-[#FFFFFF]" />
           )}
-          <span>{isGeneratingAi ? 'Analyzing with Gemini...' : 'Generate AI Insights'}</span>
+          <span>{isGeneratingAi ? 'Menganalisis data dengan AI...' : 'Generate AI Insights'}</span>
         </button>
       </div>
 
-      {/* AI Error Banner if Gemini API fails or key missing */}
+      {/* AI Error Banner if AI API fails or key missing */}
       {aiError && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 leading-relaxed">
-          <strong className="block text-rose-600 mb-1">AI Insights Could Not Run</strong>
+        <div className="p-4 bg-rose-50/95 border border-rose-200 rounded-2xl text-xs text-rose-700 leading-relaxed">
+          <strong className="block text-rose-700 mb-1">AI Insights Belum Dapat Dijalankan</strong>
           <span>{aiError}</span>
         </div>
       )}
 
       {/* AI Insights Card if generated */}
       {aiInsightReport && (
-        <div className="p-6 bg-gradient-to-br from-[#FFFFFF] to-[#EAF4FF] border border-[#1C73E8]/40 rounded-2xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="p-6 bg-gradient-to-br from-white/95 to-[#EAF4FF]/95 backdrop-blur-xl border border-[#1C73E8]/35 rounded-2xl space-y-3 shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#1458BA]" />
@@ -293,12 +331,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 Analogi Operational AI Insights
               </h3>
             </div>
-            <span className="text-[11px] font-mono text-[#1458BA]">
-              {aiModelLabel} · Period Data {selectedYear}
+            <span className="px-2.5 py-1 rounded-full bg-white/85 border border-[#CFE3FA] text-[11px] font-mono text-[#1458BA]">
+              {aiModelLabel} · Data {selectedYear}
             </span>
           </div>
-          <div className="text-xs text-[#435E7E] leading-relaxed space-y-2 whitespace-pre-line border-t border-[#CFE3FA] pt-3">
-            {aiInsightReport}
+          <div className="text-xs sm:text-[13px] text-[#35506F] leading-relaxed space-y-2 border-t border-[#CFE3FA] pt-3">
+            {aiInsightReport.split('\n').map((line, i) => {
+              const trimmed = line.trim();
+              if (!trimmed) return <div key={i} className="h-1" />;
+              return <p key={i}>{renderInlineBold(trimmed.replace(/^#{1,3}\s+/, '**') + (trimmed.startsWith('#') ? '**' : ''))}</p>;
+            })}
           </div>
         </div>
       )}

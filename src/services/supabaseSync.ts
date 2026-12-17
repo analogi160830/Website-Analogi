@@ -45,7 +45,8 @@ export interface PortalSubmissionDoc {
     | 'submit_selection'
     | 'complete_final'
     | 'submit_feedback'
-    | 'skip_feedback';
+    | 'skip_feedback'
+    | 'request_edit';
   selected_ids?: string[];
   rating?: number;
   comment?: string;
@@ -164,7 +165,7 @@ async function resolveGalleryFilesForPortal(c: ClientBooking): Promise<MirroredG
   try {
     const listing = await listDriveFolderImages(targetFolder);
     if (listing.ok && listing.photos.length > 0) {
-      const mirrored = listing.photos.slice(0, 200).map(p => ({
+      const mirrored = listing.photos.slice(0, 1500).map(p => ({
         id: p.id,
         name: p.name
       }));
@@ -290,7 +291,7 @@ function buildPortalCardPayload(
     drive_folder_url: c.drive_folder_url,
     drive_jpg_folder_url: c.drive_jpg_folder_url,
     drive_edited_folder_url: c.drive_edited_folder_url,
-    gallery_files: galleryFiles.slice(0, 200),
+    gallery_files: galleryFiles.slice(0, 1500),
     feedback_rating: c.feedback_rating,
     feedback_comment: c.feedback_comment,
     feedback_skipped: c.feedback_skipped,
@@ -879,7 +880,7 @@ export async function submitPortalActionToSupabase(params: {
       typeof params.rating === 'number' && params.rating >= 1 && params.rating <= 5
         ? Math.round(params.rating)
         : undefined,
-    comment: params.comment ? params.comment.slice(0, 600) : undefined,
+    comment: params.comment ? params.comment.slice(0, 2000) : undefined,
     created_at: new Date().toISOString()
   });
 

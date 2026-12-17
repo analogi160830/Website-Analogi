@@ -21,16 +21,27 @@ import {
   AlertTriangle,
   HelpCircle,
   ExternalLink,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Edit3,
+  Search,
+  Maximize2
 } from 'lucide-react';
-import { ClientBooking, BookingStatus, Transaction, AddOnItem } from '../../types';
+import {
+  ClientBooking,
+  BookingStatus,
+  Transaction,
+  AddOnItem,
+  PackagePlan,
+  ClientChangeRequest,
+  ClientChangeRequestProposal
+} from '../../types';
 import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
 import { useAdminWhatsapp } from '../../utils/adminContact';
 import { downloadInvoicePdf } from '../../utils/invoiceGenerator';
 import { ClientHelpCenter } from './ClientHelpCenter';
+import { ClientEditRequestModal } from './ClientEditRequestModal';
 import {
   listDriveFolderImages,
-  fetchDriveImageBlobUrl,
   DriveGalleryPhoto
 } from '../../services/googleDriveAuth';
 import {
@@ -49,6 +60,7 @@ interface MirroredGalleryFile {
 interface ClientPortalProps {
   clients: ClientBooking[];
   transactions?: Transaction[];
+  packages?: PackagePlan[];
   addons?: AddOnItem[];
   activeClientId?: string;
   initialClientIdQuery?: string;
@@ -58,6 +70,11 @@ interface ClientPortalProps {
   onCompleteFinalAccess: (clientId: string) => void;
   onSubmitFeedback: (clientId: string, rating: number | undefined, comment: string) => void;
   onSkipFeedback: (clientId: string) => void;
+  onRequestClientEdit?: (
+    clientId: string,
+    proposed: ClientChangeRequestProposal,
+    reason: string
+  ) => void;
 }
 
 const PORTAL_STEPS = [
@@ -103,8 +120,8 @@ function extractDriveFileId(urlOrId?: string): string | null {
   return null;
 }
 
-function buildPublicDriveThumbnailUrl(fileId: string): string {
-  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1000`;
+function buildPublicDriveThumbnailUrl(fileId: string, width = 400): string {
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w${width}`;
 }
 
 function normalizeMirroredGallery(rawGallery: unknown): MirroredGalleryFile[] {
@@ -157,6 +174,7 @@ const writeLoginGuard = (g: { fails: number; lockUntil: number }) => {
 export const ClientPortal: React.FC<ClientPortalProps> = ({
   clients,
   transactions = [],
+  packages = [],
   addons = [],
   activeClientId,
   initialClientIdQuery = '',
@@ -165,9 +183,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   onSubmitPhotoSelection,
   onCompleteFinalAccess,
   onSubmitFeedback,
-  onSkipFeedback
+  onSkipFeedback,
+  onRequestClientEdit
 }) => {
   const adminWaNumber = useAdminWhatsapp();
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [localChangeReq, setLocalChangeReq] = useState<ClientChangeRequest | null>(null);
 
   // Auto-open directly if opened via Admin ("Buka Portal" with activeClientId), otherwise require ID & PIN
   useEffect(() => {
@@ -221,7 +242,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Live Google Drive JPG subfolder photos + fallback mirrored gallery_files from portal_cards
-  const [drivePhotos, setDrivePhotos] = useState<Array<{ id: string; title: string; src: string }>>([]);
+  const GALLERY_PAGE_SIZE = 40;
+  const [drivePhotos, setDrivePhotos] = useState<
+    Array<{ id: string; title: string; src: string; fullSrc?: string }>
+  >([]);
+  const [visiblePhotoCount, setVisiblePhotoCount] = useState<number>(GALLERY_PAGE_SIZE);
+  const [photoSearchQuery, setPhotoSearchQuery] = useState('');
+  const [showOnlySelected, setShowOnlySelected] = useState(false);
   const [isLoadingDriveGallery, setIsLoadingDriveGallery] = useState(false);
   const [isUsingLiveDriveGallery, setIsUsingLiveDriveGallery] = useState(false);
 
@@ -242,6 +269,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setReviewSkipped(
       Boolean(client.feedback_skipped && !client.feedback_rating && !client.feedback_comment)
     );
+    setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+    setPhotoSearchQuery('');
+    setShowOnlySelected(false);
     if (client.status !== 'selection_pending' && client.status !== 'file_uploaded') {
       setIsPickingPhotos(false);
     }
@@ -256,7 +286,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   // Load images from client's Google Drive JPG folder; fallback to mirrored gallery_files when OAuth token is absent (e.g. client phone)
   useEffect(() => {
     let active = true;
-    const createdBlobUrls: string[] = [];
 
     const applyMirroredFallback = () => {
       if (serverGalleryFiles.length > 0) {
@@ -265,7 +294,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           return {
             id: cleanCode,
             title: file.name,
-            src: buildPublicDriveThumbnailUrl(file.id)
+            src: buildPublicDriveThumbnailUrl(file.id, 400),
+            fullSrc: buildPublicDriveThumbnailUrl(file.id, 1200)
           };
         });
         setDrivePhotos(mirrored);
@@ -304,27 +334,21 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         return;
       }
 
-      const resolved = await Promise.all(
-        listing.photos.map(async (item: DriveGalleryPhoto, index: number) => {
-          const mediaUrl = index < 48 ? await fetchDriveImageBlobUrl(item.id) : null;
-          if (mediaUrl && mediaUrl.startsWith('blob:')) {
-            createdBlobUrls.push(mediaUrl);
-          }
-          const fallbackSrc =
-            item.thumbnailLink ||
-            (extractDriveFileId(item.id) ? buildPublicDriveThumbnailUrl(item.id) : '');
-          return {
-            id: item.code || item.name,
-            title: item.name,
-            src: mediaUrl || fallbackSrc
-          };
-        })
-      );
-
-      if (!active) {
-        createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
-        return;
-      }
+      const resolved = listing.photos.map((item: DriveGalleryPhoto) => {
+        const fid = extractDriveFileId(item.id);
+        const gridThumb = fid
+          ? buildPublicDriveThumbnailUrl(fid, 400)
+          : item.thumbnailLink || '';
+        const fullThumb = fid
+          ? buildPublicDriveThumbnailUrl(fid, 1200)
+          : item.thumbnailLink || gridThumb;
+        return {
+          id: item.code || item.name,
+          title: item.name,
+          src: gridThumb,
+          fullSrc: fullThumb
+        };
+      });
 
       setDrivePhotos(resolved);
       setIsUsingLiveDriveGallery(true);
@@ -335,7 +359,6 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
     return () => {
       active = false;
-      createdBlobUrls.forEach(url => URL.revokeObjectURL(url));
     };
   }, [
     isLoggedIn,
@@ -348,6 +371,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   // Galeri = mirror folder JPG Google Drive klien. Jika belum ada foto yang diunggah, galeri kosong.
   const samplePhotoGallery = drivePhotos;
+
+  const filteredPhotoGallery = useMemo(() => {
+    const q = photoSearchQuery.trim().toLowerCase();
+    return samplePhotoGallery.filter(photo => {
+      if (showOnlySelected && !selectedPhotos.includes(photo.id)) return false;
+      if (q && !photo.id.toLowerCase().includes(q) && !photo.title.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [samplePhotoGallery, photoSearchQuery, showOnlySelected, selectedPhotos]);
+
+  const visiblePhotoGallery = useMemo(
+    () => filteredPhotoGallery.slice(0, visiblePhotoCount),
+    [filteredPhotoGallery, visiblePhotoCount]
+  );
 
   const galleryEmptyState = (
     <div className="col-span-full flex flex-col items-center justify-center gap-2 py-14 px-6 text-center border border-dashed border-[#CFE3FA] rounded-2xl bg-white/84 backdrop-blur-xl/60">
@@ -632,7 +671,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       | 'submit_selection'
       | 'complete_final'
       | 'submit_feedback'
-      | 'skip_feedback',
+      | 'skip_feedback'
+      | 'request_edit',
     payload: Record<string, unknown> = {}
   ) => {
     if (!client) return;
@@ -781,6 +821,74 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     onSkipFeedback(client.id);
     setReviewSkipped(true);
     setReviewSubmitted(false);
+  };
+
+  useEffect(() => {
+    if (!client?.id) {
+      setLocalChangeReq(null);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`analogi_portal_edit_req_${client.id}`);
+      if (!raw) {
+        setLocalChangeReq(null);
+        return;
+      }
+      const saved = JSON.parse(raw) as ClientChangeRequest;
+      const p = saved.proposed || {};
+      const allApplied =
+        (!p.photo_date || p.photo_date === client.photo_date) &&
+        (!p.session_time || p.session_time === client.session_time) &&
+        (!p.campus || p.campus === client.campus) &&
+        (p.photo_location === undefined || p.photo_location === (client.photo_location || '')) &&
+        (!p.package_name || p.package_name === client.package_name);
+      if (saved.status === 'pending' && allApplied) {
+        const approvedReq: ClientChangeRequest = { ...saved, status: 'approved' };
+        setLocalChangeReq(approvedReq);
+        localStorage.setItem(`analogi_portal_edit_req_${client.id}`, JSON.stringify(approvedReq));
+      } else {
+        setLocalChangeReq(saved);
+      }
+    } catch {
+      setLocalChangeReq(null);
+    }
+  }, [
+    client?.id,
+    client?.photo_date,
+    client?.session_time,
+    client?.campus,
+    client?.photo_location,
+    client?.package_name
+  ]);
+
+  const activeChangeRequest: ClientChangeRequest | undefined =
+    client?.fg_workflow?.change_request || localChangeReq || undefined;
+
+  const handleSubmitEditRequest = (
+    proposed: ClientChangeRequestProposal,
+    reason: string
+  ) => {
+    if (!client) return;
+    const nowIso = new Date().toISOString();
+    const pendingReq: ClientChangeRequest = {
+      id: `creq-${Date.now()}`,
+      status: 'pending',
+      requested_at: nowIso,
+      reason: reason || undefined,
+      proposed
+    };
+    setLocalChangeReq(pendingReq);
+    try {
+      localStorage.setItem(`analogi_portal_edit_req_${client.id}`, JSON.stringify(pendingReq));
+    } catch {
+      // ignore storage quota
+    }
+    void syncPortalActionToServer('request_edit', {
+      comment: JSON.stringify({ reason, proposed })
+    });
+    if (onRequestClientEdit) {
+      onRequestClientEdit(client.id, proposed, reason);
+    }
   };
 
   // 1. MANDATORY LOGIN SCREEN (No demo bypass, no auto-login)
@@ -943,6 +1051,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {currentStep < 6 && (
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="px-3 py-1.5 text-xs font-semibold text-[#1458BA] bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#1C73E8]/35 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[#1C73E8]" />
+                <span>Edit Data</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -1026,6 +1145,81 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 space-y-8">
+        {/* Status Pengajuan Edit Data Klien */}
+        {activeChangeRequest && (
+          <div
+            className={`rounded-2xl p-4 sm:p-5 border backdrop-blur-xl shadow-sm text-xs space-y-2 ${
+              activeChangeRequest.status === 'pending'
+                ? 'bg-amber-50/90 border-amber-300/80 text-amber-900'
+                : activeChangeRequest.status === 'approved'
+                ? 'bg-emerald-50/90 border-emerald-300/80 text-emerald-900'
+                : 'bg-rose-50/90 border-rose-300/80 text-rose-900'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="font-bold text-sm">
+                {activeChangeRequest.status === 'pending' &&
+                  'Pengajuan Perubahan Data Sedang Ditinjau Admin'}
+                {activeChangeRequest.status === 'approved' &&
+                  'Pengajuan Perubahan Data Disetujui (ACC)'}
+                {activeChangeRequest.status === 'rejected' &&
+                  'Pengajuan Perubahan Data Ditolak Admin'}
+              </div>
+              {activeChangeRequest.status !== 'pending' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalChangeReq(null);
+                    try {
+                      localStorage.removeItem(`analogi_portal_edit_req_${client.id}`);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="text-[11px] opacity-80 hover:opacity-100 underline cursor-pointer shrink-0 font-semibold"
+                >
+                  Tutup
+                </button>
+              )}
+            </div>
+            <p className="opacity-90 leading-relaxed">
+              {activeChangeRequest.status === 'pending' &&
+                `Admin ${BRAND.name} sedang mengecek ketersediaan fotografer dan jadwal terbaru. Data resmi Anda akan diperbarui otomatis setelah disetujui.`}
+              {activeChangeRequest.status === 'approved' &&
+                'Perubahan jadwal/paket Anda sudah disetujui dan diterapkan pada data sesi foto di bawah.'}
+              {activeChangeRequest.status === 'rejected' &&
+                'Mohon maaf, pengajuan perubahan belum dapat disetujui sehingga jadwal/paket Anda tetap mengikuti data sebelumnya.'}
+            </p>
+            {activeChangeRequest.admin_note && (
+              <div className="pt-1 text-[11px] font-semibold">
+                Catatan Admin: <span className="font-normal">{activeChangeRequest.admin_note}</span>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
+              {activeChangeRequest.proposed.photo_date && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-[#CFE3FA] text-[#0E2440] font-medium">
+                  Tanggal diajukan: {formatDateIndo(activeChangeRequest.proposed.photo_date)}
+                </span>
+              )}
+              {activeChangeRequest.proposed.session_time && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-[#CFE3FA] text-[#0E2440] font-medium">
+                  Jam: {activeChangeRequest.proposed.session_time}
+                </span>
+              )}
+              {activeChangeRequest.proposed.package_name && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-[#CFE3FA] text-[#0E2440] font-medium">
+                  Paket: {activeChangeRequest.proposed.package_name}
+                </span>
+              )}
+              {activeChangeRequest.proposed.campus && (
+                <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-[#CFE3FA] text-[#0E2440] font-medium">
+                  Kampus: {activeChangeRequest.proposed.campus}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* STAGE 1: "01 Booking Confirmed" */}
         {currentStep === 1 && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1324,10 +1518,53 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   </div>
                 </div>
 
-                {/* Selectable Photos Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-24">
+                {/* Filter & Search Bar for Large Galleries (500+ Photos) */}
+                {samplePhotoGallery.length > 0 && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl p-3 text-xs shadow-sm">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-[#547294] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={photoSearchQuery}
+                        onChange={e => {
+                          setPhotoSearchQuery(e.target.value);
+                          setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                        }}
+                        placeholder="Cari kode foto (mis. DSC00204)..."
+                        className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] placeholder:text-[#6C86A6] focus:border-[#1C73E8] focus:bg-white outline-none transition-colors"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowOnlySelected(prev => !prev);
+                          setVisiblePhotoCount(GALLERY_PAGE_SIZE);
+                        }}
+                        className={`min-h-[38px] px-3.5 rounded-xl font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                          showOnlySelected
+                            ? 'bg-[#1C73E8] text-white border-[#1C73E8] shadow-sm'
+                            : 'bg-[#EAF4FF] text-[#1458BA] border-[#CFE3FA] hover:bg-[#D9ECFF]'
+                        }`}
+                      >
+                        Dipilih ({selectedPhotos.length})
+                      </button>
+                      <span className="text-[11px] font-mono text-[#547294] whitespace-nowrap">
+                        {visiblePhotoGallery.length}/{filteredPhotoGallery.length} foto
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Selectable Photos Grid (40 per wave for smooth mobile performance) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4">
                   {samplePhotoGallery.length === 0 && galleryEmptyState}
-                  {samplePhotoGallery.map(photo => {
+                  {samplePhotoGallery.length > 0 && visiblePhotoGallery.length === 0 && (
+                    <div className="col-span-2 sm:col-span-4 py-10 text-center text-xs text-[#547294] bg-white/80 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl">
+                      Tidak ada foto yang cocok dengan pencarian/filter saat ini.
+                    </div>
+                  )}
+                  {visiblePhotoGallery.map(photo => {
                     const isSelected = selectedPhotos.includes(photo.id);
                     const isLimitReached = !isSelected && selectedPhotos.length >= editQuota;
 
@@ -1348,16 +1585,30 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           alt={photo.title}
                           referrerPolicy="no-referrer"
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0E2440]/80 via-transparent to-transparent opacity-80" />
+
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setLightboxImage(photo.fullSrc || photo.src);
+                          }}
+                          aria-label={`Perbesar foto ${photo.id}`}
+                          title="Perbesar foto (HD)"
+                          className="absolute top-3 left-3 w-7 h-7 rounded-full bg-[#0E2440]/60 hover:bg-[#0E2440]/85 border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </button>
 
                         <div className="absolute top-3 right-3">
                           <div
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold transition-all shadow-md ${
                               isSelected
                                 ? 'bg-[#1C73E8] text-[#FFFFFF] scale-110'
-                                : 'bg-[#3A2631]/30 border border-white/40 text-transparent'
+                                : 'bg-[#0E2440]/35 border border-white/50 text-transparent'
                             }`}
                           >
                             ✓
@@ -1365,12 +1616,30 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         </div>
 
                         <div className="absolute bottom-3 left-3 right-3 text-xs">
-                          <span className="font-mono text-[10px] text-[#1458BA] block">{photo.id}</span>
-                          <span className="font-medium text-[#0E2440] truncate block">{photo.title}</span>
+                          <span className="font-mono text-[10px] text-[#BEE0FF] block">{photo.id}</span>
+                          <span className="font-medium text-white truncate block">{photo.title}</span>
                         </div>
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Load More Bar for 500+ Photo Galleries */}
+                <div className="pb-24 flex flex-col items-center gap-2">
+                  {filteredPhotoGallery.length > visiblePhotoCount && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setVisiblePhotoCount(prev => prev + GALLERY_PAGE_SIZE)}
+                        className="min-h-[44px] px-6 rounded-full text-xs font-bold text-[#1458BA] bg-white/90 hover:bg-[#EAF4FF] border border-[#1C73E8]/40 shadow-md transition-colors cursor-pointer"
+                      >
+                        Muat {Math.min(GALLERY_PAGE_SIZE, filteredPhotoGallery.length - visiblePhotoCount)} Foto Berikutnya (Tersisa {filteredPhotoGallery.length - visiblePhotoCount} foto)
+                      </button>
+                      <span className="text-[11px] text-[#547294] font-mono">
+                        Menampilkan {visiblePhotoGallery.length} dari {filteredPhotoGallery.length} foto · Thumbnail ringan aktif
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* Fixed Bottom Selection Counter & Submit Bar */}
@@ -1793,6 +2062,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             'Not sent yet. Don\'t close this page; it will retry automatically when the connection is back.'}
         </div>
       )}
+
+      {/* Edit Data Request Modal */}
+      <ClientEditRequestModal
+        isOpen={isEditModalOpen}
+        client={client}
+        packages={packages}
+        onClose={() => setIsEditModalOpen(false)}
+        onSubmit={handleSubmitEditRequest}
+      />
 
       {/* Lightbox Modal */}
       {lightboxImage && (

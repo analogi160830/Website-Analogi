@@ -286,17 +286,123 @@ function writeServerState(nextState: PersistedBestariState): Promise<PersistedBe
   return writeQueue.then(() => payload);
 }
 
-function createGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build'
-      }
-    }
+interface AiProviderConfig {
+  provider: 'DeepSeek' | 'OpenRouter' | 'Groq' | 'Custom AI' | 'Gemini';
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+}
+
+function resolveAiProviderConfig(): AiProviderConfig | null {
+  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
+  if (deepseekKey) {
+    return {
+      provider: 'DeepSeek',
+      apiKey: deepseekKey,
+      model: process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash',
+      baseUrl: 'https://api.deepseek.com/chat/completions'
+    };
+  }
+
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) {
+    return {
+      provider: 'OpenRouter',
+      apiKey: openRouterKey,
+      model: process.env.OPENROUTER_MODEL?.trim() || 'openrouter/free',
+      baseUrl: 'https://openrouter.ai/api/v1/chat/completions'
+    };
+  }
+
+  const groqKey = process.env.GROQ_API_KEY?.trim();
+  if (groqKey) {
+    return {
+      provider: 'Groq',
+      apiKey: groqKey,
+      model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+      baseUrl: 'https://api.groq.com/openai/v1/chat/completions'
+    };
+  }
+
+  const customKey = process.env.AI_API_KEY?.trim();
+  const customUrl = process.env.AI_BASE_URL?.trim();
+  if (customKey && customUrl) {
+    return {
+      provider: 'Custom AI',
+      apiKey: customKey,
+      model: process.env.AI_MODEL?.trim() || 'deepseek-flash',
+      baseUrl: customUrl
+    };
+  }
+
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey && geminiKey !== 'MY_GEMINI_API_KEY') {
+    return {
+      provider: 'Gemini',
+      apiKey: geminiKey,
+      model: process.env.GEMINI_MODEL?.trim() || 'gemini-4-hydrogen'
+    };
+  }
+
+  return null;
+}
+
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash'
+];
+
+async function callOpenAiCompatibleChat(
+  cfg: AiProviderConfig,
+  systemInstruction: string,
+  userPrompt: string
+): Promise<{ text: string; resolvedModel: string }> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${cfg.apiKey}`
+  };
+  if (cfg.provider === 'OpenRouter') {
+    headers['HTTP-Referer'] = 'https://website-analogi.vercel.app';
+    headers['X-Title'] = 'Analogi Pict Analytics';
+  }
+
+  const res = await fetch(cfg.baseUrl!, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: cfg.model,
+      temperature: 0.4,
+      max_tokens: 1200,
+      messages: [
+        { role: 'system', content: systemInstruction },
+        { role: 'user', content: userPrompt }
+      ]
+    })
   });
+
+  const payload = (await res.json().catch(() => null)) as {
+    model?: string;
+    choices?: Array<{ message?: { content?: string } }>;
+    error?: { message?: string } | string;
+  } | null;
+
+  if (!res.ok) {
+    const errMsg =
+      typeof payload?.error === 'string'
+        ? payload.error
+        : payload?.error?.message || `${cfg.provider} API gagal merespons (HTTP ${res.status}).`;
+    throw new Error(`[${res.status}] ${errMsg}`);
+  }
+
+  const content = (payload?.choices?.[0]?.message?.content || '').trim();
+  // Bersihkan blok <think>...</think> bila model reasoning mengirimkannya
+  const cleaned = content.replace(/<think>[\s\S]*?<\/think>\s*/gi, '').trim();
+  return {
+    text: cleaned,
+    resolvedModel: payload?.model || cfg.model
+  };
 }
 
 const app = express();
@@ -317,13 +423,13 @@ const PORT = Number(process.env.PORT) || 3000;
 
   // 1. Health & Phase 2 Capabilities
   app.get('/api/health', (_req, res) => {
-    const hasGeminiKey = Boolean(
-      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
-    );
+    const aiCfg = resolveAiProviderConfig();
     res.json({
       ok: true,
       phase: 2,
-      geminiConfigured: hasGeminiKey,
+      aiConfigured: Boolean(aiCfg),
+      aiProvider: aiCfg?.provider || null,
+      geminiConfigured: Boolean(aiCfg),
       timestamp: new Date().toISOString()
     });
   });
@@ -828,6 +934,46 @@ const PORT = Number(process.env.PORT) || 3000;
         };
         logAction = 'Client Skipped Review';
         logDetails = `${current.client_name} finished the session without leaving a rating.`;
+      } else if (action === 'request_edit') {
+        const rawComment = typeof req.body?.comment === 'string' ? req.body.comment.slice(0, 2000) : '';
+        let parsed: { reason?: string; proposed?: Record<string, unknown> } = {};
+        try {
+          parsed = rawComment ? JSON.parse(rawComment) : {};
+        } catch {
+          parsed = { reason: rawComment };
+        }
+        const proposed = (parsed.proposed || {}) as ClientBooking['fg_workflow'] extends infer _
+          ? Record<string, string | undefined>
+          : never;
+        const changeReq = {
+          id: `creq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          status: 'pending' as const,
+          requested_at: nowIso,
+          reason: (parsed.reason || '').trim() || undefined,
+          proposed,
+          previous: {
+            photo_date: current.photo_date,
+            session_time: current.session_time,
+            campus: current.campus,
+            photo_location: current.photo_location,
+            package_name: current.package_name,
+            notes: current.notes
+          }
+        };
+        updated = {
+          ...updated,
+          fg_workflow: {
+            ...(current.fg_workflow || {}),
+            change_request: changeReq
+          }
+        };
+        notifType = 'upcoming_session';
+        notifTitle = `Pengajuan Edit Data · ${current.client_name}`;
+        notifMsg = `${current.client_name} mengajukan perubahan jadwal/data melalui Portal Klien. Silakan periksa dan ACC atau tolak.`;
+        logAction = 'Pengajuan Edit Data Klien';
+        logDetails = `${current.client_name} mengajukan perubahan data via Portal Klien${
+          changeReq.reason ? ` (${changeReq.reason})` : ''
+        }. Menunggu verifikasi Admin.`;
       } else {
         res.status(400).json({ error: 'Unknown portal action.' });
         return;
@@ -1107,13 +1253,13 @@ const PORT = Number(process.env.PORT) || 3000;
     }
   });
 
-  // 6. Server-Side Gemini AI Operational Insights (Protected by Admin Session)
+  // 6. Server-Side AI Operational Insights (DeepSeek / OpenRouter Free / Groq Free / Gemini Free)
   app.post('/api/ai/insights', requireAdminSession, async (req, res) => {
-    const ai = createGeminiClient();
-    if (!ai) {
+    const aiCfg = resolveAiProviderConfig();
+    if (!aiCfg) {
       res.status(503).json({
         error:
-          'GEMINI_API_KEY is not configured. Add your Gemini API key to the Vercel environment variables to enable AI Insights.'
+          'API Key AI belum dikonfigurasi. Tambahkan salah satu di Vercel Environment Variables: DEEPSEEK_API_KEY, OPENROUTER_API_KEY (gratis), GROQ_API_KEY (gratis), atau GEMINI_API_KEY (gratis), lalu Redeploy.'
       });
       return;
     }
@@ -1127,10 +1273,14 @@ const PORT = Number(process.env.PORT) || 3000;
       const completedCount = Number(body.completedCount || 0);
       const unassignedFgCount = Number(body.unassignedFgCount || 0);
       const editingOverdueCount = Number(body.editingOverdueCount || 0);
+      const rawPendingCount = Number(body.rawPendingCount || 0);
       const outstandingCount = Number(body.outstandingCount || 0);
       const outstandingAmount = Number(body.outstandingAmount || 0);
       const ratedCount = Number(body.ratedCount || 0);
       const overallVendorAvg = Number(body.overallVendorAvg || 0);
+      const monthlyBookings = Array.isArray(body.monthlyBookings)
+        ? (body.monthlyBookings as Array<{ month?: string; count?: number }>)
+        : [];
       const topPackages = Array.isArray(body.topPackages)
         ? (body.topPackages as Array<{ name?: string; count?: number }>)
         : [];
@@ -1156,36 +1306,91 @@ const PORT = Number(process.env.PORT) || 3000;
           }>)
         : [];
 
-      const prompt = `Analyze the operational data of the graduation photography business **Analogi Pict** (Malang & Surabaya areas) for the year ${selectedYear}:\n\nKEY METRICS:\n- Total Active Clients: ${totalClients}\n- Total Booking Value: Rp ${Math.round(totalRevenue).toLocaleString('id-ID')}
-- Average Order Value (AOV): Rp ${Math.round(avgOrderValue).toLocaleString('id-ID')}\n- Clients in Final/Completed Stage: ${completedCount}\n- Clients Without a Photographer: ${unassignedFgCount}
-- Editing Queue Past SLA (Overdue): ${editingOverdueCount}\n- Clients Not Fully Paid: ${outstandingCount} clients (Total Outstanding: Rp ${Math.round(outstandingAmount).toLocaleString('id-ID')})\n- Overall Studio Rating: ${ratedCount > 0 ? `${overallVendorAvg.toFixed(2)}/5.0 from ${ratedCount} reviews` : 'No ratings yet'}\n\nMOST POPULAR PACKAGES:\n${topPackages.map(p => `- ${p.name || '-'}: ${Number(p.count || 0)} order`).join('\n') || '- No data yet'}\n\nTOP CAMPUSES:\n${topCampuses.map(c => `- ${c.name || '-'}: ${Number(c.count || 0)} clients`).join('\n') || '- No data yet'}\n\nPHOTOGRAPHER TEAM PERFORMANCE:\n${leaderboard.map(fg => `- ${fg.name || '-'}: ${Number(fg.sessions || 0)} sessions, ${Number(fg.completedUpload || 0)} gallery uploads completed, rating ${Number(fg.ratedCount || 0) > 0 ? `${Number(fg.avgRating || 0).toFixed(1)}/5 (${Number(fg.ratedCount || 0)} reviews)` : 'no reviews yet'}`).join('\n') || '- No photographer data yet'}\n\nLATEST CLIENT REVIEWS:\n${recentReviews.map(r => `- ${r.clientName || 'Client'} (${r.campus || '-'}, FG: ${r.photographer || '-'}) [${r.rating ?? '-'}★]: "${r.comment || '-'}"`).join('\n') || '- No review comments yet'}`;
+      const systemInstruction =
+        'Kamu adalah analis operasional & strategi bisnis senior untuk studio fotografi wisuda **Analogi Pict** (area Malang & Surabaya). Berikan rekapan performa yang tajam, jujur, konkret, dan saran aksi praktis berdasarkan angka yang diberikan dalam Bahasa Indonesia yang ringkas dan profesional. Wajib gunakan 4 bagian bernomor dengan judul tebal: **1. Rekapan Performa & Pendapatan**, **2. Kapasitas Kampus, Tren Bulanan & Tim Fotografer**, **3. Kepuasan Klien & Bottleneck Operasional (Editing/RAW/Pelunasan)**, **4. Saran Strategis & Prioritas Aksi Minggu Ini**. Jangan mengarang angka di luar data yang diberikan.';
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a senior operations analyst for the graduation photography studio Analogi Pict. Provide sharp, concrete analysis based on the numbers given, in concise professional English (maximum 4 numbered points with bold headings: 1. Revenue & Package Performance, 2. Campus Capacity & Photographer Team, 3. Satisfaction & Service Quality, 4. Priority Action Recommendations). Do not invent numbers outside the data.'
+      const prompt = `Analisis data operasional studio fotografi wisuda **Analogi Pict** untuk tahun ${selectedYear}:
+
+RINGKASAN METRIK UTAMA:
+- Total Klien Aktif: ${totalClients}
+- Total Nilai Booking: Rp ${Math.round(totalRevenue).toLocaleString('id-ID')}
+- Rata-rata Nilai Order (AOV): Rp ${Math.round(avgOrderValue).toLocaleString('id-ID')}
+- Klien Tahap Final / Selesai: ${completedCount}
+- Klien Belum Punya Fotografer (FG): ${unassignedFgCount}
+- Antrean Editing Melewati SLA (Overdue): ${editingOverdueCount}
+- Tugas Upload RAW Pilihan Belum Lengkap: ${rawPendingCount}
+- Klien Belum Lunas (DP): ${outstandingCount} klien (Total Piutang: Rp ${Math.round(outstandingAmount).toLocaleString('id-ID')})
+- Rating Keseluruhan Studio: ${ratedCount > 0 ? `${overallVendorAvg.toFixed(2)}/5.0 dari ${ratedCount} ulasan` : 'Belum ada rating'}
+
+SEBARAN BOOKING PER BULAN:
+${monthlyBookings.map(m => `- ${m.month || '-'}: ${Number(m.count || 0)} sesi`).join('\n') || '- Belum ada data bulanan'}
+
+PAKET TERLARIS:
+${topPackages.map(p => `- ${p.name || '-'}: ${Number(p.count || 0)} order`).join('\n') || '- Belum ada data'}
+
+KAMPUS TERBANYAK:
+${topCampuses.map(c => `- ${c.name || '-'}: ${Number(c.count || 0)} klien`).join('\n') || '- Belum ada data'}
+
+PERFORMA TIM FOTOGRAFER:
+${leaderboard.map(fg => `- ${fg.name || '-'}: ${Number(fg.sessions || 0)} sesi, ${Number(fg.completedUpload || 0)} galeri terunggah, rating ${Number(fg.ratedCount || 0) > 0 ? `${Number(fg.avgRating || 0).toFixed(1)}/5 (${Number(fg.ratedCount || 0)} ulasan)` : 'belum ada ulasan'}`).join('\n') || '- Belum ada data fotografer'}
+
+ULASAN KLIEN TERBARU:
+${recentReviews.map(r => `- ${r.clientName || 'Klien'} (${r.campus || '-'}, FG: ${r.photographer || '-'}) [${r.rating ?? '-'}★]: "${r.comment || '-'}"`).join('\n') || '- Belum ada komentar ulasan'}`;
+
+      let report = '';
+      let resolvedModel = aiCfg.model;
+
+      if (aiCfg.provider === 'Gemini') {
+        const ai = new GoogleGenAI({ apiKey: aiCfg.apiKey });
+        const candidates = Array.from(new Set([aiCfg.model, ...GEMINI_FALLBACK_MODELS]));
+        let lastErr: unknown = null;
+        for (const candidate of candidates) {
+          try {
+            const response = await ai.models.generateContent({
+              model: candidate,
+              contents: prompt,
+              config: { systemInstruction }
+            });
+            const text = (response.text || '').trim();
+            if (text) {
+              report = text;
+              resolvedModel = candidate;
+              lastErr = null;
+              break;
+            }
+          } catch (err) {
+            lastErr = err;
+            const msg = err instanceof Error ? err.message : '';
+            // Jangan lanjut fallback bila API key salah atau ditolak
+            if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(msg)) {
+              throw err;
+            }
+          }
         }
-      });
+        if (!report && lastErr) throw lastErr;
+      } else {
+        const result = await callOpenAiCompatibleChat(aiCfg, systemInstruction, prompt);
+        report = result.text;
+        resolvedModel = result.resolvedModel;
+      }
 
-      const report = (response.text || '').trim();
       if (!report) {
-        res.status(502).json({ error: 'The Gemini API did not return any report content.' });
+        res.status(502).json({ error: `${aiCfg.provider} API tidak mengembalikan isi laporan.` });
         return;
       }
 
       res.json({
         ok: true,
-        model: 'gemini-4-hydrogen',
+        provider: aiCfg.provider,
+        model: resolvedModel,
         generatedAt: new Date().toISOString(),
         report
       });
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : 'An error occurred while calling the Gemini API.';
+        err instanceof Error ? err.message : `Terjadi kesalahan saat memanggil ${aiCfg.provider} API.`;
       const statusCode =
-        message.includes('403') || message.includes('PERMISSION_DENIED')
+        message.includes('401') || message.includes('403') || message.includes('PERMISSION_DENIED')
           ? 403
           : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
           ? 429
@@ -1193,6 +1398,93 @@ const PORT = Number(process.env.PORT) || 3000;
           ? 400
           : 500;
       res.status(statusCode).json({ error: message });
+    }
+  });
+
+  app.post('/api/ai-assistant', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        res.status(503).json({
+          error: 'GEMINI_API_KEY belum diatur di Environment Variables.'
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const question = String(body.question || '').trim();
+      if (!question) {
+        res.status(400).json({ error: 'Pertanyaan tidak boleh kosong.' });
+        return;
+      }
+
+      const selectedYear = Number(body.selectedYear || new Date().getFullYear());
+      const pendingRequestsCount = Number(body.pendingRequestsCount || 0);
+      const clientList = Array.isArray(body.clients)
+        ? (body.clients as Array<Record<string, unknown>>).slice(0, 40)
+        : [];
+
+      const ai = new GoogleGenAI({ apiKey });
+
+      const contextText =
+        `Tahun aktif: ${selectedYear}\n` +
+        `Booking requests menunggu: ${pendingRequestsCount}\n` +
+        `Daftar klien (ringkas):\n` +
+        (clientList
+          .map(
+            c =>
+              `- ${c.name || '-'} | Order: ${c.order_id || '-'} | PIN: ${c.pin || '-'} | Tgl: ${
+                c.date || '-'
+              } (${c.time || '-'}) | Kampus: ${c.campus || '-'} | Paket: ${c.pkg || '-'} | FG: ${
+                c.fg || '-'
+              } | Status: ${c.status || '-'} | Bayar: ${c.payment || '-'}`
+          )
+          .join('\n') || '- Belum ada data klien');
+
+      const systemInstruction =
+        'Anda adalah Analogi AI Assistant, asisten operasional untuk admin studio fotografi wisuda Analogi Pict. Jawab dalam Bahasa Indonesia yang ramah, ringkas, dan akurat hanya berdasarkan data studio yang diberikan atau panduan penggunaan web Analogi Pict (Main Database untuk cek ID & PIN, Portal Klien untuk Edit Data / Ajukan Perubahan, Auto-Move Google Drive, Portal FG, Finance, Analytics & AI). Jangan mengarang data klien yang tidak ada di daftar.';
+
+      const candidates = Array.from(
+        new Set(['gemini-3.5-flash-lite', ...GEMINI_FALLBACK_MODELS])
+      );
+      let answer = '';
+      let resolvedModel = candidates[0];
+      let lastErr: unknown = null;
+
+      for (const candidate of candidates) {
+        try {
+          const response = await ai.models.generateContent({
+            model: candidate,
+            contents: `DATA STUDIO:\n${contextText}\n\nPERTANYAAN ADMIN:\n${question}`,
+            config: { systemInstruction }
+          });
+          const text = (response.text || '').trim();
+          if (text) {
+            answer = text;
+            resolvedModel = candidate;
+            lastErr = null;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : '';
+          if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(msg)) {
+            throw err;
+          }
+        }
+      }
+
+      if (!answer) {
+        if (lastErr) throw lastErr;
+        res.status(502).json({ error: 'Model tidak mengembalikan jawaban.' });
+        return;
+      }
+
+      res.json({ ok: true, model: resolvedModel, answer });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal menghubungi Gemini AI Assistant.';
+      res.status(500).json({ error: message });
     }
   });
 

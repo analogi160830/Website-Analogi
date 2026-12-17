@@ -530,6 +530,166 @@ export async function createStructuredClientDriveFolders({
   }
 }
 
+export interface MoveClientDriveResult {
+  ok: boolean;
+  moved?: boolean;
+  reason?: 'no_token' | 'invalid_config' | 'no_folder' | 'api_error';
+  fullPath?: string;
+  clientFolderUrl?: string;
+  errorMessage?: string;
+}
+
+/**
+ * Memindahkan folder klien yang sudah ada (ID Drive & link tetap sama, seluruh isi JPG/Edited Photos/RAW/Announcement ikut terbawa)
+ * ke path Tahun / Bulan / Tanggal terbaru saat tanggal sesi foto, nama klien, atau kampus berubah.
+ */
+export async function moveClientDriveFolderToDatePath({
+  client,
+  mainDriveUrl = DEFAULT_MAIN_DRIVE_URL
+}: {
+  client: Pick<
+    ClientBooking,
+    'client_name' | 'campus' | 'photo_date' | 'booking_date' | 'booking_year' | 'drive_folder_url'
+  >;
+  mainDriveUrl?: string;
+}): Promise<MoveClientDriveResult> {
+  const accessToken = getDriveAccessToken();
+  if (!accessToken) {
+    return {
+      ok: false,
+      reason: 'no_token',
+      errorMessage: 'Akun Google Drive belum terhubung.'
+    };
+  }
+
+  if (!client.drive_folder_url || isPlaceholderDriveFolder(client.drive_folder_url)) {
+    return {
+      ok: false,
+      reason: 'no_folder',
+      errorMessage: 'Folder Drive klien belum dibuat.'
+    };
+  }
+
+  const clientFolderId = extractDriveFolderId(client.drive_folder_url);
+  const mainRootId = extractDriveFolderId(mainDriveUrl);
+  if (!clientFolderId || !mainRootId) {
+    return {
+      ok: false,
+      reason: 'invalid_config',
+      errorMessage: 'ID folder Drive klien atau Main Drive Root tidak valid.'
+    };
+  }
+
+  const parts = buildClientDrivePathParts(client);
+
+  try {
+    const metaRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        clientFolderId
+      )}?fields=id,name,parents,webViewLink&supportsAllDrives=true`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }
+    );
+    if (!metaRes.ok) {
+      const errText = await metaRes.text();
+      return {
+        ok: false,
+        reason: 'api_error',
+        fullPath: parts.fullPath,
+        errorMessage: `Gagal membaca folder klien di Drive (${metaRes.status}): ${errText.slice(0, 140)}`
+      };
+    }
+
+    const meta = (await metaRes.json()) as {
+      id: string;
+      name?: string;
+      parents?: string[];
+      webViewLink?: string;
+    };
+
+    const { folder: yearFolder } = await findOrCreateFolder(
+      mainRootId,
+      parts.yearFolder,
+      accessToken
+    );
+    const { folder: monthFolder } = await findOrCreateFolder(
+      yearFolder.id,
+      parts.monthFolder,
+      accessToken
+    );
+    const { folder: dateFolder } = await findOrCreateFolder(
+      monthFolder.id,
+      parts.dateFolder,
+      accessToken,
+      parts.dateAlternates
+    );
+
+    const currentParents = Array.isArray(meta.parents) ? meta.parents : [];
+    const parentsToRemove = currentParents.filter(pid => pid !== dateFolder.id);
+    const needsAddParent = !currentParents.includes(dateFolder.id);
+    const needsRename = (meta.name || '').trim() !== parts.clientFolder;
+
+    if (!needsAddParent && parentsToRemove.length === 0 && !needsRename) {
+      return {
+        ok: true,
+        moved: false,
+        fullPath: parts.fullPath,
+        clientFolderUrl: meta.webViewLink || client.drive_folder_url
+      };
+    }
+
+    const query = new URLSearchParams({
+      fields: 'id,name,parents,webViewLink',
+      supportsAllDrives: 'true'
+    });
+    if (needsAddParent) query.set('addParents', dateFolder.id);
+    if (parentsToRemove.length > 0) query.set('removeParents', parentsToRemove.join(','));
+
+    const patchRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+        clientFolderId
+      )}?${query.toString()}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(needsRename ? { name: parts.clientFolder } : {})
+      }
+    );
+
+    if (!patchRes.ok) {
+      const errText = await patchRes.text();
+      return {
+        ok: false,
+        reason: 'api_error',
+        fullPath: parts.fullPath,
+        errorMessage: `Gagal memindahkan folder Drive (${patchRes.status}): ${errText.slice(0, 140)}`
+      };
+    }
+
+    const patched = (await patchRes.json()) as { webViewLink?: string };
+    return {
+      ok: true,
+      moved: true,
+      fullPath: parts.fullPath,
+      clientFolderUrl: patched.webViewLink || meta.webViewLink || client.drive_folder_url
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'api_error',
+      fullPath: parts.fullPath,
+      errorMessage:
+        err instanceof Error
+          ? err.message
+          : 'Terjadi kesalahan saat memindahkan folder Google Drive.'
+    };
+  }
+}
+
 /**
  * Dipanggil saat Admin masuk ke 03 Photo Gallery:
  * - Folder induk, JPG, Edited Photos, dan Announcement dikunci ke Everyone Viewer (View Only)
@@ -747,30 +907,46 @@ export const listDriveFolderImages = async (
     const query = encodeURIComponent(
       `'${folderId}' in parents and mimeType contains 'image/' and trashed=false`
     );
-    const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true`;
-    const url = accessToken ? baseUrl : `${baseUrl}&key=${encodeURIComponent(publicApiKey)}`;
-    const res = await fetch(
-      url,
-      accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
-    );
+    const MAX_GALLERY_PHOTOS = 1500;
+    const allFiles: DriveGalleryPhoto[] = [];
+    let pageToken: string | undefined;
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => null);
-      return {
-        ok: false,
-        reason: 'api_error',
-        photos: [],
-        errorMessage: err?.error?.message || `Failed to load Drive photos (HTTP ${res.status}).`
+    do {
+      const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&orderBy=name&fields=nextPageToken,files(id,name,mimeType,webViewLink,thumbnailLink)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${tokenParam}`;
+      const url = accessToken ? baseUrl : `${baseUrl}&key=${encodeURIComponent(publicApiKey)}`;
+      const res = await fetch(
+        url,
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
+      );
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        return {
+          ok: false,
+          reason: 'api_error',
+          photos: [],
+          errorMessage: err?.error?.message || `Failed to load Drive photos (HTTP ${res.status}).`
+        };
+      }
+
+      const data = (await res.json()) as {
+        files?: DriveGalleryPhoto[];
+        nextPageToken?: string;
       };
-    }
+      if (Array.isArray(data.files)) {
+        for (const f of data.files) {
+          allFiles.push({
+            ...f,
+            code: f.name.replace(/\.[^.]+$/, '')
+          });
+          if (allFiles.length >= MAX_GALLERY_PHOTOS) break;
+        }
+      }
+      pageToken = allFiles.length < MAX_GALLERY_PHOTOS ? data.nextPageToken : undefined;
+    } while (pageToken);
 
-    const data = (await res.json()) as { files?: DriveGalleryPhoto[] };
-    const photos = (data.files || []).map(f => ({
-      ...f,
-      code: f.name.replace(/\.[^.]+$/, '')
-    }));
-
-    return { ok: true, photos };
+    return { ok: true, photos: allFiles };
   } catch (err) {
     return {
       ok: false,
