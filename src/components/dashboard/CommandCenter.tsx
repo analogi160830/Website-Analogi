@@ -491,12 +491,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
 
   return (
     <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
-      {/* ABOVE THE FOLD — V4 APPLE LIQUID GLASS BENTO LAYOUT */}
-      <div className="space-y-3.5 sm:space-y-[18px]">
-        {/* TOP ROW (Sleek & Compact): Upcoming (3 cols) | Dominant Command Center (6 cols, no photo) | Editing (3 cols) */}
+      {/* ABOVE THE FOLD — V6 FULL-VIEWPORT APPLE LIQUID GLASS BENTO LAYOUT */}
+      <div className="flex flex-col lg:grid lg:grid-rows-[minmax(256px,0.88fr)_minmax(340px,1.12fr)] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-146px)]">
+        {/* TOP ROW (Balanced & Breathable ~44-46% height): Upcoming (3 cols) | Dominant Command Center (6 cols, no photo) | Editing (3 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-[18px] items-stretch">
           {/* LEFT: UPCOMING */}
-          <section className="order-2 lg:order-1 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col justify-between gap-2.5 min-w-0">
+          <section className="order-2 lg:order-1 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0">
             <div className="flex items-start justify-between gap-2">
               <button
                 type="button"
@@ -507,12 +507,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 <h2 className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[#435E7E]">
                   Upcoming
                 </h2>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-figure-inter text-[34px] sm:text-[40px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[38px] sm:text-[46px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
                     <CountUp value={upcomingSessions.length} />
                   </span>
                 </div>
-                <div className="mt-1 text-[11px] text-[#435E7E] whitespace-nowrap">
+                <div className="mt-1.5 text-[11.5px] text-[#435E7E] whitespace-nowrap">
                   <span className="text-[#1458BA] font-semibold">{sessionsToday.length} hari ini</span>
                   <span> · Semua wilayah</span>
                 </div>
@@ -528,7 +528,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               </button>
             </div>
 
-            <div className="pt-2 border-t border-white/60 flex flex-col gap-1.5">
+            <div className="pt-3 border-t border-white/60 flex flex-col gap-2">
               {upcomingPreview.length === 0 ? (
                 <span className="text-[11.5px] text-[#547294]">Belum ada sesi terjadwal.</span>
               ) : (
@@ -538,11 +538,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     type="button"
                     data-no-scale
                     onClick={() => onSelectClient(c)}
-                    className="w-full min-h-[26px] flex items-center justify-between gap-2 text-left text-[12px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                    className="w-full min-h-[28px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
                   >
                     <span className="flex items-baseline gap-1 min-w-0">
                       <span className="font-semibold truncate">{c.client_name}</span>
-                      <span className="text-[10.5px] text-[#547294] whitespace-nowrap shrink-0">
+                      <span className="text-[11px] text-[#547294] whitespace-nowrap shrink-0">
                         · {formatShortDate(c.photo_date)}
                       </span>
                     </span>
@@ -557,38 +557,38 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           </section>
 
           {/* CENTER (Dominant & Wider, NO Client Photo): COMMAND CENTER */}
-          <section className="order-1 lg:order-2 lg:col-span-6 bestari-hero-glass relative overflow-hidden rounded-[20px] p-4 sm:px-7 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0">
+          <section className="order-1 lg:order-2 lg:col-span-6 bestari-hero-glass relative overflow-hidden rounded-[20px] p-5 sm:px-7 sm:py-6 flex flex-col justify-between gap-5 min-w-0">
             <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-45">
-              <EmberSparks count={10} rise="-220px" />
+              <EmberSparks count={10} rise="-240px" />
             </div>
 
-            <div className="relative z-10 space-y-2">
+            <div className="relative z-10 space-y-2.5 sm:space-y-3">
               <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#1458BA]">
-                <span className="h-px w-5 bg-[#1C73E8]" aria-hidden="true" />
+                <span className="h-px w-6 bg-[#1C73E8]" aria-hidden="true" />
                 <span>Command Center</span>
               </div>
 
-              <h1 className="font-display-figtree text-[22px] sm:text-[28px] xl:text-[32px] font-bold leading-[1.12] tracking-[-0.025em] text-[#0E2440]">
+              <h1 className="font-display-figtree text-[24px] sm:text-[30px] xl:text-[35px] font-bold leading-[1.12] tracking-[-0.025em] text-[#0E2440]">
                 Capture Every Moment,{' '}
                 <span className="text-[#1C73E8] whitespace-nowrap">Frame It!</span>
               </h1>
 
-              <blockquote className="border-l-2 border-[#1C73E8]/55 pl-3.5">
-                <p className="text-[11.5px] sm:text-[13px] italic text-[#1E3A5F] leading-snug">
+              <blockquote className="border-l-2 border-[#1C73E8]/55 pl-4">
+                <p className="text-[12px] sm:text-[13.5px] italic text-[#1E3A5F] leading-relaxed">
                   “Learn from yesterday, live for today, hope for tomorrow. The important thing is not to stop questioning.”
                 </p>
-                <footer className="mt-0.5 text-[11.5px] sm:text-[12px] font-bold not-italic text-[#0E2440]">
+                <footer className="mt-1 text-[11.5px] sm:text-[12.5px] font-bold not-italic text-[#0E2440]">
                   — Albert Einstein
                 </footer>
               </blockquote>
             </div>
 
             {/* Quick Actions (Clean single row on desktop) */}
-            <div className="relative z-10 flex flex-wrap items-center gap-2">
+            <div className="relative z-10 flex flex-wrap items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={onOpenNewBookingModal}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 rounded-full text-[12.5px] font-bold text-white bg-gradient-to-br from-[#2B86F5] to-[#1662CC] hover:from-[#1C73E8] hover:to-[#1252B0] shadow-[0_10px_24px_-10px_rgba(28,115,232,0.55)] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4.5 rounded-full text-[12.5px] font-bold text-white bg-gradient-to-br from-[#2B86F5] to-[#1662CC] hover:from-[#1C73E8] hover:to-[#1252B0] shadow-[0_10px_24px_-10px_rgba(28,115,232,0.55)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Tambah Booking</span>
@@ -597,7 +597,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('requests')}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <Inbox className="w-3.5 h-3.5 text-[#1C73E8] shrink-0" aria-hidden="true" />
                 <span>Requests ({requests.length})</span>
@@ -606,7 +606,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewTransactionModal}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <DollarSign className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
                 <span>Catat Transaksi</span>
@@ -615,7 +615,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('database')}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
               >
                 <Search className="w-3.5 h-3.5 text-[#435E7E] shrink-0" aria-hidden="true" />
                 <span>Cari Klien</span>
@@ -624,7 +624,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           </section>
 
           {/* RIGHT: EDITING */}
-          <section className="order-3 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col justify-between gap-2.5 min-w-0">
+          <section className="order-3 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0">
             <div className="flex items-start justify-between gap-2">
               <button
                 type="button"
@@ -635,12 +635,12 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 <h2 className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[#435E7E]">
                   Editing
                 </h2>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-figure-inter text-[34px] sm:text-[40px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[38px] sm:text-[46px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
                     <CountUp value={activeEditing.length} />
                   </span>
                 </div>
-                <div className="mt-1 text-[11px] text-[#435E7E] whitespace-nowrap">
+                <div className="mt-1.5 text-[11.5px] text-[#435E7E] whitespace-nowrap">
                   <span>{editingDeadlinesNear.length} dekat SLA · </span>
                   <span className="text-[#1458BA] font-semibold">Max 10 hari</span>
                 </div>
@@ -656,7 +656,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
               </button>
             </div>
 
-            <div className="pt-2 border-t border-white/60 flex flex-col gap-1.5">
+            <div className="pt-3 border-t border-white/60 flex flex-col gap-2">
               {editingPreview.length === 0 ? (
                 <span className="text-[11.5px] text-[#547294]">Tidak ada antrean editing.</span>
               ) : (
@@ -666,11 +666,11 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                     type="button"
                     data-no-scale
                     onClick={() => onSelectClient(c)}
-                    className="w-full min-h-[26px] flex items-center justify-between gap-2 text-left text-[12px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                    className="w-full min-h-[28px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
                   >
                     <span className="flex items-baseline gap-1 min-w-0">
                       <span className="font-semibold truncate">{c.client_name}</span>
-                      <span className="text-[10.5px] text-[#547294] whitespace-nowrap shrink-0">
+                      <span className="text-[11px] text-[#547294] whitespace-nowrap shrink-0">
                         · {formatDeadlineTag(c.editing_deadline)}
                       </span>
                     </span>
@@ -685,8 +685,8 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
           </section>
         </div>
 
-        {/* BOTTOM ROW (Spacious & Taller): Solid Map (4 cols) | Need Attention (4 cols) | Trend Chart (4 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-[18px] items-stretch lg:min-h-[340px]">
+        {/* BOTTOM ROW (Spacious & Seated Cleanly Near Bottom Edge): Solid Map (4 cols) | Need Attention (4 cols) | Trend Chart (4 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-[18px] items-stretch">
           {/* LEFT: LIVE WEATHER & MAP (Solid, NOT transparent) */}
           <div className="lg:col-span-4 flex min-w-0">
             <div className="w-full flex flex-col [&>section]:flex-1 [&>section]:min-h-[310px] [&>section]:border-white/75">
