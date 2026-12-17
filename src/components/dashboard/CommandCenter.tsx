@@ -491,314 +491,211 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
 
   return (
     <div className="dashboard-container-90 space-y-4 sm:space-y-6 font-ui-inter">
-      {/* ABOVE THE FOLD: Hero + Need Attention + Live Map (8 cols) and Trend Chart + Upcoming + Editing (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3.5 sm:gap-[18px] lg:min-h-[calc(100svh-164px)]">
-        {/* HERO CARD */}
-        <section className="lg:col-span-8 lg:row-start-1 bestari-hero-glass relative overflow-hidden rounded-[20px] p-4 sm:p-6 lg:px-8 lg:py-7 flex flex-col justify-between gap-4 sm:gap-6">
-          <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-55">
-            <EmberSparks count={12} rise="-260px" />
-          </div>
-
-          <div className="relative z-10 flex items-center gap-3 sm:gap-6">
-            <div className="flex-1 min-w-0 space-y-2 sm:space-y-3.5">
-              <div className="flex items-center gap-2 text-[9.5px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#1C73E8]">
-                <span className="hidden sm:block h-px w-6 bg-[#1C73E8]" aria-hidden="true" />
-                <span>Command Center</span>
-              </div>
-
-              <h1 className="font-display-figtree text-[20px] sm:text-[30px] lg:text-[36px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0E2440]">
-                Capture Every Moment,{' '}
-                <span className="text-[#1C73E8] whitespace-nowrap">Frame It!</span>
-              </h1>
-
-              <blockquote className="sm:border-l-2 sm:border-[#1C73E8]/50 sm:pl-4">
-                <p className="text-[11.5px] sm:text-[15px] italic text-[#435E7E] leading-relaxed max-w-[54ch]">
-                  “Your time is limited, so don't waste it living someone else's life.”
-                </p>
-                <footer className="mt-1 sm:mt-1.5 text-[11.5px] sm:text-[13px] font-semibold not-italic text-[#1C73E8]">
-                  — Steve Jobs.
-                </footer>
-              </blockquote>
-            </div>
-
-            {/* Single lightweight portrait */}
-            <div className="w-[88px] h-[124px] sm:w-[150px] sm:h-[210px] lg:w-[166px] lg:h-[234px] rounded-xl sm:rounded-2xl overflow-hidden border border-white bg-[#EAF4FF] shadow-[0_18px_36px_-14px_rgba(14,52,102,0.32)] shrink-0">
-              <img
-                src={customHeroImage?.trim() || "/images/analogi/hero.jpg"}
-                alt="Potret wisudawan Analogi Pict"
-                width={166}
-                height={234}
-                fetchPriority="high"
-                className="w-full h-full object-cover object-[center_20%]"
-              />
-            </div>
-          </div>
-
-          {/* Quick Actions */}
-          <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenNewBookingModal}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full text-[13px] font-bold text-white bg-gradient-to-br from-[#2B86F5] to-[#1662CC] hover:from-[#1C73E8] hover:to-[#1252B0] shadow-[0_10px_24px_-10px_rgba(28,115,232,0.55)] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Tambah Booking</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('requests')}
-              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Inbox className="w-4 h-4 text-[#1C73E8] shrink-0" aria-hidden="true" />
-              <span>Requests ({requests.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenNewTransactionModal}
-              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <DollarSign className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-              <span>Catat Transaksi</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('database')}
-              className="hidden sm:inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-[13px] font-medium text-[#16365E] bg-white/85 hover:bg-white border border-[#CFE3FA] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Search className="w-4 h-4 text-[#547294] shrink-0" aria-hidden="true" />
-              <span>Cari Klien</span>
-            </button>
-          </div>
-        </section>
-
-        {/* RIGHT COLUMN: Trend Chart + Upcoming + Editing */}
-        <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3.5 sm:gap-[18px] min-w-0">
-          {/* Booking Trend Chart (replaces Total Clients) */}
-          <section className="bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-[18px] flex flex-col gap-2.5">
+      {/* ABOVE THE FOLD — V4 APPLE LIQUID GLASS BENTO LAYOUT */}
+      <div className="space-y-3.5 sm:space-y-[18px]">
+        {/* TOP ROW (Sleek & Compact): Upcoming (3 cols) | Dominant Command Center (6 cols, no photo) | Editing (3 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-[18px] items-stretch">
+          {/* LEFT: UPCOMING */}
+          <section className="order-2 lg:order-1 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col justify-between gap-2.5 min-w-0">
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-[10px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">
-                  Tren Sesi Foto {selectedYear}
-                </h2>
-                <div className="mt-1.5 flex items-baseline gap-2">
-                  <span className="font-figure-inter text-[24px] sm:text-[30px] font-bold leading-none text-[#0E2440]">
-                    <CountUp value={totalClients} />
-                  </span>
-                  <span className="text-[11px] sm:text-[12.5px] font-semibold text-emerald-600">
-                    Total Klien · Aktif
-                  </span>
-                </div>
-              </div>
               <button
                 type="button"
-                onClick={() => onNavigateTab('database')}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-[12.5px] font-semibold text-[#1C73E8] hover:underline cursor-pointer min-h-[32px] shrink-0"
+                data-no-scale
+                onClick={() => scrollToSection('upcoming-sessions')}
+                className="text-left cursor-pointer"
               >
-                <span>Main Database</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <h2 className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[#435E7E]">
+                  Upcoming
+                </h2>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[34px] sm:text-[40px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
+                    <CountUp value={upcomingSessions.length} />
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-[#435E7E] whitespace-nowrap">
+                  <span className="text-[#1458BA] font-semibold">{sessionsToday.length} hari ini</span>
+                  <span> · Semua wilayah</span>
+                </div>
               </button>
-            </div>
 
-            <button
-              type="button"
-              data-no-scale
-              onClick={() => onNavigateTab('database')}
-              aria-label="Buka Main Database dari grafik tren booking"
-              className="block w-full cursor-pointer"
-            >
-              <svg viewBox="0 0 360 120" className="block w-full h-auto">
-                <defs>
-                  <linearGradient id="analogiTrendArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#1C73E8" stopOpacity="0.34" />
-                    <stop offset="100%" stopColor="#1C73E8" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <line x1="8" y1="96" x2="352" y2="96" stroke="rgba(28,115,232,0.14)" />
-                {trendChart.coords.map((c, i) => (
-                  <rect
-                    key={`bar-${c.label}`}
-                    x={c.x - 6}
-                    y={c.y}
-                    width="12"
-                    height={Math.max(2, trendChart.bottom - c.y)}
-                    rx="3"
-                    fill={
-                      c.value > 0 && i === trendChart.peakIndex
-                        ? 'rgba(28,115,232,0.42)'
-                        : c.value > 0
-                        ? 'rgba(28,115,232,0.20)'
-                        : 'rgba(28,115,232,0.06)'
-                    }
-                  />
-                ))}
-                {trendChart.area && <path d={trendChart.area} fill="url(#analogiTrendArea)" />}
-                {trendChart.line && (
-                  <path d={trendChart.line} fill="none" stroke="#1C73E8" strokeWidth="2.2" strokeLinecap="round" />
-                )}
-                {trendChart.coords.map((c, i) =>
-                  c.value > 0 ? (
-                    <g key={`pt-${c.label}`}>
-                      <circle
-                        cx={c.x}
-                        cy={c.y}
-                        r={i === trendChart.peakIndex ? 4.5 : 3}
-                        fill="#1C73E8"
-                        stroke="#FFFFFF"
-                        strokeWidth="1.6"
-                      />
-                      <text
-                        x={c.x}
-                        y={Math.max(10, c.y - 8)}
-                        textAnchor="middle"
-                        fill={i === trendChart.peakIndex ? '#1458BA' : '#435E7E'}
-                        fontSize="9.5"
-                        fontWeight={i === trendChart.peakIndex ? 700 : 600}
-                      >
-                        {c.value}
-                      </text>
-                    </g>
-                  ) : null
-                )}
-                {trendChart.coords.map((c, i) => (
-                  <text
-                    key={`lbl-${c.label}`}
-                    x={c.x}
-                    y="114"
-                    textAnchor="middle"
-                    fill={c.value > 0 && i === trendChart.peakIndex ? '#1C73E8' : c.value > 0 ? '#435E7E' : '#8AA2BE'}
-                    fontSize="9.5"
-                    fontWeight={c.value > 0 && i === trendChart.peakIndex ? 700 : 400}
-                  >
-                    {c.label}
-                  </text>
-                ))}
-              </svg>
-            </button>
-          </section>
-
-          {/* Upcoming */}
-          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
-            <div className="hidden sm:flex items-center justify-between">
-              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Upcoming</h2>
               <button
                 type="button"
                 onClick={() => scrollToSection('upcoming-sessions')}
                 aria-label="Lihat semua sesi upcoming"
-                className="w-8 h-8 rounded-[10px] bg-[#EAF4FF] border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] cursor-pointer"
+                className="w-8 h-8 rounded-[10px] bg-white/65 hover:bg-white/90 border border-white/80 flex items-center justify-center text-[#1C73E8] cursor-pointer shrink-0 transition-colors"
               >
                 <Calendar className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
-              <button
-                type="button"
-                data-no-scale
-                onClick={() => scrollToSection('upcoming-sessions')}
-                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
-              >
-                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Upcoming</span>
-                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#0E2440] mt-1 sm:mt-0">
-                  <CountUp value={upcomingSessions.length} />
-                </span>
-                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#547294] whitespace-nowrap">
-                  <span className="text-[#1C73E8] font-semibold">{sessionsToday.length} hari ini</span>
-                  <span className="hidden sm:inline"> · Semua wilayah</span>
-                </span>
-              </button>
-              <div className="flex-1 min-w-0 self-stretch border-l border-[#DCEBFA] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
-                {upcomingPreview.length === 0 ? (
-                  <span className="text-[12px] text-[#647F9F]">Belum ada sesi terjadwal.</span>
-                ) : (
-                  upcomingPreview.map((c, i) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      data-no-scale
-                      onClick={() => onSelectClient(c)}
-                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#1A3960] hover:text-[#0E2440] cursor-pointer group ${
-                        i === 2 ? 'hidden sm:flex' : ''
-                      }`}
-                    >
-                      <span className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="truncate">{c.client_name}</span>
-                        <span className="text-[11px] text-[#647F9F] whitespace-nowrap shrink-0">· {formatShortDate(c.photo_date)}</span>
+
+            <div className="pt-2 border-t border-white/60 flex flex-col gap-1.5">
+              {upcomingPreview.length === 0 ? (
+                <span className="text-[11.5px] text-[#547294]">Belum ada sesi terjadwal.</span>
+              ) : (
+                upcomingPreview.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    data-no-scale
+                    onClick={() => onSelectClient(c)}
+                    className="w-full min-h-[26px] flex items-center justify-between gap-2 text-left text-[12px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                  >
+                    <span className="flex items-baseline gap-1 min-w-0">
+                      <span className="font-semibold truncate">{c.client_name}</span>
+                      <span className="text-[10.5px] text-[#547294] whitespace-nowrap shrink-0">
+                        · {formatShortDate(c.photo_date)}
                       </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
-                    </button>
-                  ))
-                )}
-              </div>
+                    </span>
+                    <ArrowRight
+                      className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))
+              )}
             </div>
           </section>
 
-          {/* Editing */}
-          <section className="bestari-glass rounded-[20px] p-3.5 sm:px-6 sm:pt-[18px] sm:pb-5 flex-1 flex flex-col min-h-[124px] lg:min-h-[180px]">
-            <div className="hidden sm:flex items-center justify-between">
-              <h2 className="text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Editing</h2>
+          {/* CENTER (Dominant & Wider, NO Client Photo): COMMAND CENTER */}
+          <section className="order-1 lg:order-2 lg:col-span-6 bestari-hero-glass relative overflow-hidden rounded-[20px] p-4 sm:px-7 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0">
+            <div aria-hidden="true" className="hero-embers-subtle absolute inset-0 pointer-events-none opacity-45">
+              <EmberSparks count={10} rise="-220px" />
+            </div>
+
+            <div className="relative z-10 space-y-2">
+              <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-[#1458BA]">
+                <span className="h-px w-5 bg-[#1C73E8]" aria-hidden="true" />
+                <span>Command Center</span>
+              </div>
+
+              <h1 className="font-display-figtree text-[22px] sm:text-[28px] xl:text-[32px] font-bold leading-[1.12] tracking-[-0.025em] text-[#0E2440]">
+                Capture Every Moment,{' '}
+                <span className="text-[#1C73E8] whitespace-nowrap">Frame It!</span>
+              </h1>
+
+              <blockquote className="border-l-2 border-[#1C73E8]/55 pl-3.5">
+                <p className="text-[11.5px] sm:text-[13px] italic text-[#1E3A5F] leading-snug">
+                  “Learn from yesterday, live for today, hope for tomorrow. The important thing is not to stop questioning.”
+                </p>
+                <footer className="mt-0.5 text-[11.5px] sm:text-[12px] font-bold not-italic text-[#0E2440]">
+                  — Albert Einstein
+                </footer>
+              </blockquote>
+            </div>
+
+            {/* Quick Actions (Clean single row on desktop) */}
+            <div className="relative z-10 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenNewBookingModal}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 rounded-full text-[12.5px] font-bold text-white bg-gradient-to-br from-[#2B86F5] to-[#1662CC] hover:from-[#1C73E8] hover:to-[#1252B0] shadow-[0_10px_24px_-10px_rgba(28,115,232,0.55)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Tambah Booking</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('requests')}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+              >
+                <Inbox className="w-3.5 h-3.5 text-[#1C73E8] shrink-0" aria-hidden="true" />
+                <span>Requests ({requests.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenNewTransactionModal}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+              >
+                <DollarSign className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
+                <span>Catat Transaksi</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('database')}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full text-[12.5px] font-semibold text-[#0E2440] bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+              >
+                <Search className="w-3.5 h-3.5 text-[#435E7E] shrink-0" aria-hidden="true" />
+                <span>Cari Klien</span>
+              </button>
+            </div>
+          </section>
+
+          {/* RIGHT: EDITING */}
+          <section className="order-3 lg:col-span-3 bestari-glass rounded-[20px] p-4 sm:px-5 sm:py-4 flex flex-col justify-between gap-2.5 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                data-no-scale
+                onClick={() => scrollToSection('editing-monitor')}
+                className="text-left cursor-pointer"
+              >
+                <h2 className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[#435E7E]">
+                  Editing
+                </h2>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[34px] sm:text-[40px] font-bold leading-none tracking-[-0.04em] text-[#0E2440]">
+                    <CountUp value={activeEditing.length} />
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-[#435E7E] whitespace-nowrap">
+                  <span>{editingDeadlinesNear.length} dekat SLA · </span>
+                  <span className="text-[#1458BA] font-semibold">Max 10 hari</span>
+                </div>
+              </button>
+
               <button
                 type="button"
                 onClick={() => scrollToSection('editing-monitor')}
                 aria-label="Lihat semua progres editing"
-                className="w-8 h-8 rounded-[10px] bg-[#EAF4FF] border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] cursor-pointer"
+                className="w-8 h-8 rounded-[10px] bg-white/65 hover:bg-white/90 border border-white/80 flex items-center justify-center text-[#1C73E8] cursor-pointer shrink-0 transition-colors"
               >
                 <PenLine className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 flex items-center gap-3.5 sm:gap-5 sm:-mt-1.5 sm:pb-2">
-              <button
-                type="button"
-                data-no-scale
-                onClick={() => scrollToSection('editing-monitor')}
-                className="w-[82px] sm:w-[142px] shrink-0 flex flex-col items-center justify-center text-center cursor-pointer"
-              >
-                <span className="sm:hidden text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#547294]">Editing</span>
-                <span className="font-figure-inter text-[44px] sm:text-[72px] xl:text-[88px] font-bold leading-[0.9] tracking-[-0.05em] text-[#0E2440] mt-1 sm:mt-0">
-                  <CountUp value={activeEditing.length} />
-                </span>
-                <span className="mt-1.5 sm:mt-2.5 text-[10px] sm:text-[11.5px] text-[#547294] whitespace-nowrap">
-                  <span className="hidden sm:inline">{editingDeadlinesNear.length} dekat SLA · </span>
-                  <span className="text-[#1C73E8] font-semibold">Max 10 hari</span>
-                </span>
-              </button>
-              <div className="flex-1 min-w-0 self-stretch border-l border-[#DCEBFA] pl-3.5 sm:pl-5 flex flex-col justify-center gap-2 sm:gap-3">
-                {editingPreview.length === 0 ? (
-                  <span className="text-[12px] text-[#647F9F]">Tidak ada antrean editing.</span>
-                ) : (
-                  editingPreview.map((c, i) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      data-no-scale
-                      onClick={() => onSelectClient(c)}
-                      className={`w-full min-h-[36px] sm:min-h-[30px] flex items-center justify-between gap-2 text-left text-[12.5px] sm:text-[13.5px] text-[#1A3960] hover:text-[#0E2440] cursor-pointer group ${
-                        i === 2 ? 'hidden sm:flex' : ''
-                      }`}
-                    >
-                      <span className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="truncate">{c.client_name}</span>
-                        <span className="text-[11px] text-[#647F9F] whitespace-nowrap shrink-0">· {formatDeadlineTag(c.editing_deadline)}</span>
+
+            <div className="pt-2 border-t border-white/60 flex flex-col gap-1.5">
+              {editingPreview.length === 0 ? (
+                <span className="text-[11.5px] text-[#547294]">Tidak ada antrean editing.</span>
+              ) : (
+                editingPreview.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    data-no-scale
+                    onClick={() => onSelectClient(c)}
+                    className="w-full min-h-[26px] flex items-center justify-between gap-2 text-left text-[12px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                  >
+                    <span className="flex items-baseline gap-1 min-w-0">
+                      <span className="font-semibold truncate">{c.client_name}</span>
+                      <span className="text-[10.5px] text-[#547294] whitespace-nowrap shrink-0">
+                        · {formatDeadlineTag(c.editing_deadline)}
                       </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
-                    </button>
-                  ))
-                )}
-              </div>
+                    </span>
+                    <ArrowRight
+                      className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ))
+              )}
             </div>
           </section>
         </div>
 
-        {/* MIDDLE PAIR: Need Attention + Live Weather Map (replaces Pending DP) */}
-        <div className="lg:col-span-8 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-[18px] min-w-0">
-          <div className="order-1 md:order-2 flex">
-            <div className="w-full flex flex-col [&>section]:flex-1">
+        {/* BOTTOM ROW (Spacious & Taller): Solid Map (4 cols) | Need Attention (4 cols) | Trend Chart (4 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-[18px] items-stretch lg:min-h-[340px]">
+          {/* LEFT: LIVE WEATHER & MAP (Solid, NOT transparent) */}
+          <div className="lg:col-span-4 flex min-w-0">
+            <div className="w-full flex flex-col [&>section]:flex-1 [&>section]:min-h-[310px] [&>section]:border-white/75">
               <LiveWeatherMapCard />
             </div>
           </div>
 
-          <section className="order-2 md:order-1 bestari-attention-glass rounded-[20px] p-4 sm:px-[22px] sm:py-5 flex flex-col justify-between gap-3">
+          {/* CENTER: NEED ATTENTION */}
+          <section className="lg:col-span-4 bestari-attention-glass rounded-[20px] p-4 sm:px-[22px] sm:py-5 flex flex-col justify-between gap-3.5 min-w-0">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-rose-700">
@@ -810,35 +707,45 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 <button
                   type="button"
                   onClick={() => scrollToSection('need-attention-panel')}
-                  className="text-[12px] font-medium text-rose-700 hover:text-[#0E2440] underline underline-offset-4 cursor-pointer min-h-[32px]"
+                  className="text-[12px] font-semibold text-rose-700 hover:text-[#0E2440] underline underline-offset-4 cursor-pointer min-h-[30px]"
                 >
                   Lihat daftar
                 </button>
               </div>
-              <p className="text-[12px] sm:text-[13px] text-rose-800/85 leading-snug">
+              <p className="text-[12px] sm:text-[12.5px] text-rose-900/85 leading-snug">
                 Prioritas tindakan: FG kosong, deadline editing, dan seleksi foto klien.
               </p>
             </div>
 
             {attentionItems.length === 0 ? (
-              <div className="rounded-xl bg-white/75 border border-[#DCEBFA] px-3.5 py-3 flex items-center gap-2.5 text-xs text-emerald-700">
+              <div className="flex-1 flex items-center justify-center rounded-xl bg-white/62 backdrop-blur-md border border-white/80 px-3.5 py-4 gap-2.5 text-xs text-emerald-700 font-medium">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Semua jadwal, FG, dan deadline dalam kondisi aman.</span>
               </div>
             ) : (
-              <div className="space-y-2">
-                {attentionItems.slice(0, 3).map(item => (
+              <div className="flex-1 flex flex-col justify-center space-y-2">
+                {attentionItems.slice(0, 4).map(item => (
                   <button
                     key={item.id}
                     type="button"
                     data-no-scale
                     onClick={() => onSelectClient(item.client)}
-                    className="w-full text-left rounded-xl bg-white/82 hover:bg-white border border-[#DCEBFA] px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
+                    className="w-full text-left rounded-xl bg-white/62 hover:bg-white/88 backdrop-blur-md border border-white/80 px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer shadow-xs"
                   >
-                    <span className="mt-1.5 w-[7px] h-[7px] rounded-full bg-[#F4647B] shrink-0" />
+                    <span
+                      className={`mt-1.5 w-[7px] h-[7px] rounded-full shrink-0 ${
+                        item.severity === 'critical'
+                          ? 'bg-rose-500'
+                          : item.severity === 'high'
+                          ? 'bg-amber-500'
+                          : 'bg-[#1C73E8]'
+                      }`}
+                    />
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-semibold text-[#0E2440] line-clamp-2">{item.title}</div>
-                      <div className="text-[11px] text-rose-700/85 truncate mt-0.5">
+                      <div className="text-[12.5px] font-semibold text-[#0E2440] line-clamp-1">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-rose-700/90 truncate mt-0.5 font-medium">
                         {item.badgeLabel} · {item.client.order_id}
                       </div>
                     </div>
@@ -846,6 +753,109 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 ))}
               </div>
             )}
+          </section>
+
+          {/* RIGHT: TREN SESI FOTO (12-Month Chart) */}
+          <section className="lg:col-span-4 bestari-glass cd-card-wash rounded-[20px] p-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[10.5px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#435E7E]">
+                  Tren Sesi Foto {selectedYear}
+                </h2>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="font-figure-inter text-[28px] sm:text-[34px] font-bold leading-none text-[#0E2440]">
+                    <CountUp value={totalClients} />
+                  </span>
+                  <span className="text-[11.5px] sm:text-[12.5px] font-semibold text-emerald-700">
+                    Total Klien · Aktif
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('database')}
+                className="inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold text-[#1458BA] hover:underline cursor-pointer min-h-[32px] shrink-0"
+              >
+                <span>Main Database</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-no-scale
+              onClick={() => onNavigateTab('database')}
+              aria-label="Buka Main Database dari grafik tren booking"
+              className="flex-1 flex items-end w-full cursor-pointer pt-2"
+            >
+              <svg viewBox="0 0 360 124" className="block w-full h-auto max-h-[210px]">
+                <defs>
+                  <linearGradient id="analogiTrendArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#1C73E8" stopOpacity="0.38" />
+                    <stop offset="100%" stopColor="#1C73E8" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <line x1="8" y1="96" x2="352" y2="96" stroke="rgba(20,88,186,0.18)" />
+                {trendChart.coords.map((c, i) => (
+                  <rect
+                    key={`bar-${c.label}`}
+                    x={c.x - 6}
+                    y={c.y}
+                    width="12"
+                    height={Math.max(2, trendChart.bottom - c.y)}
+                    rx="3"
+                    fill={
+                      c.value > 0 && i === trendChart.peakIndex
+                        ? 'rgba(28,115,232,0.44)'
+                        : c.value > 0
+                        ? 'rgba(28,115,232,0.22)'
+                        : 'rgba(28,115,232,0.06)'
+                    }
+                  />
+                ))}
+                {trendChart.area && <path d={trendChart.area} fill="url(#analogiTrendArea)" />}
+                {trendChart.line && (
+                  <path d={trendChart.line} fill="none" stroke="#1C73E8" strokeWidth="2.4" strokeLinecap="round" />
+                )}
+                {trendChart.coords.map((c, i) =>
+                  c.value > 0 ? (
+                    <g key={`pt-${c.label}`}>
+                      <circle
+                        cx={c.x}
+                        cy={c.y}
+                        r={i === trendChart.peakIndex ? 4.5 : 3.2}
+                        fill="#1C73E8"
+                        stroke="#FFFFFF"
+                        strokeWidth="1.8"
+                      />
+                      <text
+                        x={c.x}
+                        y={Math.max(11, c.y - 8)}
+                        textAnchor="middle"
+                        fill={i === trendChart.peakIndex ? '#0E2440' : '#1E3A5F'}
+                        fontSize="10"
+                        fontWeight={i === trendChart.peakIndex ? 700 : 600}
+                      >
+                        {c.value}
+                      </text>
+                    </g>
+                  ) : null
+                )}
+                {trendChart.coords.map((c, i) => (
+                  <text
+                    key={`lbl-${c.label}`}
+                    x={c.x}
+                    y="115"
+                    textAnchor="middle"
+                    fill={c.value > 0 && i === trendChart.peakIndex ? '#1458BA' : c.value > 0 ? '#1E3A5F' : '#547294'}
+                    fontSize="9.5"
+                    fontWeight={c.value > 0 && i === trendChart.peakIndex ? 700 : 500}
+                  >
+                    {c.label}
+                  </text>
+                ))}
+              </svg>
+            </button>
           </section>
         </div>
       </div>

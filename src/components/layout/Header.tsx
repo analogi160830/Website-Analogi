@@ -12,7 +12,9 @@ import {
   Inbox,
   CreditCard,
   Search,
-  MoreHorizontal
+  MoreHorizontal,
+  Check,
+  Loader2
 } from 'lucide-react';
 import { SystemNotification } from '../../types';
 import { formatDateIndo } from '../../utils/formatters';
@@ -81,25 +83,29 @@ export const Header: React.FC<HeaderProps> = ({
   const [showNotifications, setShowNotifications] = useState(false);
   const [showYearMenu, setShowYearMenu] = useState(false);
   const [showAccountMenu, setShowAccountMenu] = useState(false);
+  const [showDesktopAdminMenu, setShowDesktopAdminMenu] = useState(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const yearRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const desktopAdminRef = useRef<HTMLDivElement>(null);
   const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
-    if (!showNotifications && !showYearMenu && !showAccountMenu && !showMobileDrawer) return;
+    if (!showNotifications && !showYearMenu && !showAccountMenu && !showDesktopAdminMenu && !showMobileDrawer) return;
     const onDown = (e: MouseEvent | TouchEvent) => {
       const t = e.target as Node;
       if (notifRef.current && !notifRef.current.contains(t)) setShowNotifications(false);
       if (yearRef.current && !yearRef.current.contains(t)) setShowYearMenu(false);
       if (accountRef.current && !accountRef.current.contains(t)) setShowAccountMenu(false);
+      if (desktopAdminRef.current && !desktopAdminRef.current.contains(t)) setShowDesktopAdminMenu(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowNotifications(false);
         setShowYearMenu(false);
         setShowAccountMenu(false);
+        setShowDesktopAdminMenu(false);
         setShowMobileDrawer(false);
       }
     };
@@ -111,7 +117,7 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('touchstart', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [showNotifications, showYearMenu, showAccountMenu, showMobileDrawer]);
+  }, [showNotifications, showYearMenu, showAccountMenu, showDesktopAdminMenu, showMobileDrawer]);
 
   useEffect(() => {
     const activeBtn = mobileTabRefs.current[currentTab];
@@ -262,20 +268,8 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* Right: Drive, Year, Notifications, Admin Profile & Logout */}
+            {/* Right: Year, Notifications, Admin Profile (with Drive badge) & Logout */}
             <div className="flex items-center gap-2 shrink-0">
-              {onDriveSignIn && onDriveSignOut && (
-                <div className="hidden lg:block">
-                  <GoogleDriveButton
-                    isConnected={isDriveConnected}
-                    userEmail={driveUserEmail}
-                    isConnecting={isConnectingDrive}
-                    onSignIn={onDriveSignIn}
-                    onSignOut={onDriveSignOut}
-                    compact
-                  />
-                </div>
-              )}
 
               {/* Year Selector */}
               <div className="relative hidden sm:block" ref={yearRef}>
@@ -589,16 +583,80 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </div>
 
-              {/* Desktop Admin Pill Chip & Logout */}
+              {/* Desktop Admin Pill Chip (with Google Drive check/cross corner badge) & Logout */}
               <div className="hidden lg:flex items-center gap-2">
-                <div
-                  className="h-9 pl-[5px] pr-3.5 rounded-full bg-white/75 border border-white/90 inline-flex items-center gap-2 text-[12.5px] font-semibold text-[#0E2440] shadow-xs"
-                  title={`${BRAND.shortName} Admin`}
-                >
-                  <span className="w-[26px] h-[26px] rounded-full bg-[#1C73E8] flex items-center justify-center text-[10.5px] font-bold text-white">
-                    AP
-                  </span>
-                  <span>{BRAND.shortName} Admin</span>
+                <div className="relative" ref={desktopAdminRef}>
+                  <button
+                    type="button"
+                    data-no-scale
+                    onClick={() => {
+                      setShowYearMenu(false);
+                      setShowNotifications(false);
+                      setShowDesktopAdminMenu(prev => !prev);
+                    }}
+                    className="relative h-9 pl-[5px] pr-3.5 rounded-full bg-white/75 hover:bg-white/95 border border-white/90 inline-flex items-center gap-2 text-[12.5px] font-semibold text-[#0E2440] shadow-xs transition-colors cursor-pointer"
+                    title={
+                      isConnectingDrive
+                        ? 'Menghubungkan Google Drive...'
+                        : isDriveConnected
+                        ? `Google Drive Aktif (${driveUserEmail || 'Terhubung'}) — Klik untuk kelola`
+                        : 'Google Drive Belum Terhubung — Klik untuk hubungkan'
+                    }
+                    aria-expanded={showDesktopAdminMenu}
+                  >
+                    <span className="w-[26px] h-[26px] rounded-full bg-[#1C73E8] flex items-center justify-center text-[10.5px] font-bold text-white">
+                      AP
+                    </span>
+                    <span>{BRAND.shortName} Admin</span>
+
+                    {/* Corner Drive Status Badge: Green Check or Red Cross */}
+                    <span
+                      aria-label={isDriveConnected ? 'Google Drive aktif' : 'Google Drive belum terhubung'}
+                      className={`absolute -top-1 -right-1 w-[17px] h-[17px] rounded-full ring-2 ring-white flex items-center justify-center shadow-sm ${
+                        isConnectingDrive
+                          ? 'bg-[#1C73E8] text-white'
+                          : isDriveConnected
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-rose-500 text-white'
+                      }`}
+                    >
+                      {isConnectingDrive ? (
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
+                      ) : isDriveConnected ? (
+                        <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                      ) : (
+                        <X className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+
+                  {showDesktopAdminMenu && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white/95 backdrop-blur-2xl border border-white rounded-2xl shadow-[0_20px_45px_-14px_rgba(14,52,102,0.3)] p-3 space-y-2.5 z-50">
+                      <div className="pb-2 border-b border-[#E3EFFC]">
+                        <div className="text-xs font-bold text-[#0E2440]">{BRAND.shortName} Admin</div>
+                        <div className="text-[11px] text-[#547294] mt-0.5 truncate">
+                          {isDriveConnected
+                            ? `Drive aktif · ${driveUserEmail || 'Terhubung'}`
+                            : 'Google Drive belum terhubung'}
+                        </div>
+                      </div>
+                      {onDriveSignIn && onDriveSignOut && (
+                        <GoogleDriveButton
+                          isConnected={isDriveConnected}
+                          userEmail={driveUserEmail}
+                          isConnecting={isConnectingDrive}
+                          onSignIn={() => {
+                            setShowDesktopAdminMenu(false);
+                            onDriveSignIn();
+                          }}
+                          onSignOut={() => {
+                            setShowDesktopAdminMenu(false);
+                            onDriveSignOut();
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
                 {onAdminLogout && (
                   <button

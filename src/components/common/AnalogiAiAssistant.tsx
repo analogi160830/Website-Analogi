@@ -145,13 +145,14 @@ function buildLocalAnswer(
     };
   }
 
-  // 4. Technical How-To: Google Drive status
-  if (/\b(drive|google drive|koneksi)\b/.test(q)) {
+  // 4. Technical How-To: Google Drive status (green check / red cross)
+  if (/\b(drive|centang|silang|google drive|koneksi)\b/.test(q)) {
     return {
       text:
-        'Status Google Drive & Calendar tampil di bar atas dashboard Admin.\n' +
-        '• Jika aktif, pembuatan folder klien, auto-relokasi tanggal baru, dan sinkronisasi jadwal Google Calendar berjalan otomatis.\n' +
-        '• Klik tombol Google Drive di bar atas atau di menu Settings kapan saja untuk menghubungkan atau memutuskan akun.',
+        `Status Google Drive kini ditampilkan lewat lencana kecil di pojok kanan atas chip "${BRAND.shortName} Admin":\n` +
+        '• Centang hijau (✓) = Google Drive & Calendar aktif.\n' +
+        '• Silang merah (✕) = Drive belum terhubung.\n' +
+        `Klik chip "${BRAND.shortName} Admin" di pojok kanan atas kapan saja untuk menghubungkan atau memutuskan Google Drive.`,
       source: 'local'
     };
   }
