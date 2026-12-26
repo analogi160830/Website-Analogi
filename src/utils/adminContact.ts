@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { supabase } from '../lib/supabase';
 
 /**
  * Nomor WhatsApp admin yang dipakai semua tombol "Hubungi Admin" (form booking, portal klien,
@@ -73,21 +72,28 @@ export function useAdminWhatsapp(): string {
   useEffect(() => {
     if (fetched) return;
     fetched = true;
-    if (supabase) {
-      void supabase
-        .rpc('get_public_contact')
-        .then(({ data }) => {
+    void (async () => {
+      try {
+        const { supabase } = await import('../lib/supabase');
+        if (supabase) {
+          // Nomor WA admin dibaca lewat RPC publik (tabel studio_settings hanya untuk admin).
+          const { data } = await supabase.rpc('get_public_contact');
           const wa = (data as { admin_whatsapp?: string } | null)?.admin_whatsapp;
-          if (wa) setAdminWhatsapp(wa);
+          if (wa && isValidWhatsapp(wa)) {
+            setAdminWhatsapp(wa);
+            return;
+          }
+        }
+      } catch {
+        /* fallback ke /api/public/catalog */
+      }
+      fetch('/api/public/catalog')
+        .then(r => (r.ok ? r.json() : null))
+        .then((d: { admin_whatsapp?: string } | null) => setAdminWhatsapp(d?.admin_whatsapp))
+        .catch(() => {
+          /* tetap pakai nilai tersimpan */
         });
-      return;
-    }
-    fetch('/api/public/catalog')
-      .then(r => (r.ok ? r.json() : null))
-      .then((d: { admin_whatsapp?: string } | null) => setAdminWhatsapp(d?.admin_whatsapp))
-      .catch(() => {
-        /* tetap pakai nilai tersimpan */
-      });
+    })();
   }, []);
   return value;
 }

@@ -24,6 +24,7 @@ import {
   Layers
 } from 'lucide-react';
 import {
+  ActivityLogItem,
   AddOnItem,
   ClientBooking,
   Transaction,
@@ -32,18 +33,30 @@ import {
   PhotographerProfiles
 } from '../../types';
 import { formatDateIndo, getStatusDetails } from '../../utils/formatters';
+import { downloadBestariExcelReport } from '../../utils/excelExport';
 import type { DriveUploadResult } from '../../services/googleDriveAuth';
 import { ClientDetailDrawer } from './ClientDetailDrawer';
+import { DateRangeCalendarFilter } from './DateRangeCalendarFilter';
 import { InvoicePreviewModal } from '../modals/InvoicePreviewModal';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
+
+function parseStartMinutesForSort(timeStr?: string): number {
+  if (!timeStr) return 9999;
+  const match = timeStr.match(/(\d{1,2})[:.](\d{2})/);
+  if (!match) return 9999;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
 
 interface MainDatabaseProps {
   clients: ClientBooking[];
   transactions: Transaction[];
+  logs?: ActivityLogItem[];
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
   photographerProfiles?: PhotographerProfiles;
+  onMarkRawComplete?: (clientId: string) => void;
+  onCheckRawNow?: (clientId: string) => void;
   messageTemplates: MessageTemplates;
   selectedYear: number;
   isDriveConnected: boolean;
@@ -76,8 +89,6 @@ interface MainDatabaseProps {
   onSendInvoiceToDrive: (clientId: string) => Promise<DriveUploadResult>;
   onOpenNewTransactionModal: () => void;
   onOpenClientPortalPreview: (clientId: string) => void;
-  onMarkRawComplete?: (clientId: string) => void;
-  onCheckRawNow?: (clientId: string) => void;
   selectedClientFromParent?: ClientBooking | null;
   onClearSelectedClient?: () => void;
 }
@@ -91,10 +102,13 @@ type BulkActionKind =
 export const MainDatabase: React.FC<MainDatabaseProps> = ({
   clients,
   transactions,
+  logs = [],
   packages,
   addons,
   photographers,
-  photographerProfiles = {},
+  photographerProfiles,
+  onMarkRawComplete,
+  onCheckRawNow,
   messageTemplates,
   selectedYear,
   isDriveConnected,
@@ -117,12 +131,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   onSendInvoiceToDrive,
   onOpenNewTransactionModal,
   onOpenClientPortalPreview,
-  onMarkRawComplete,
-  onCheckRawNow,
   selectedClientFromParent,
   onClearSelectedClient
 }) => {
-  const [exportStatus, setExportStatus] = useState<'csv' | 'json' | null>(null);
+  const [exportStatus, setExportStatus] = useState<'csv' | 'csv' | 'json' | null>(null);
   const [clientToDelete, setClientToDelete] = useState<ClientBooking | null>(null);
   const [selectedClientIds, setSelectedClientIds] = useState<string[]>([]);
   const [bulkFgName, setBulkFgName] = useState<string>('');
@@ -138,6 +150,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   const [filterPhotographer, setFilterPhotographer] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterPayment, setFilterPayment] = useState<string>('all');
+  const [filterDateStart, setFilterDateStart] = useState<string | null>(null);
+  const [filterDateEnd, setFilterDateEnd] = useState<string | null>(null);
   const [isCrossYearSearch, setIsCrossYearSearch] = useState(false);
 
   // Selected client ID for side panel (derives fresh client object from store)
@@ -157,6 +171,26 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     }
   }, [selectedClientFromParent]);
 
+  // Reset date range when switching active year
+  React.useEffect(() => {
+    setFilterDateStart(null);
+    setFilterDateEnd(null);
+  }, [selectedYear]);
+
+  // Count sessions per photo_date for visual dots in calendar popover
+  const sessionDateCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    clients.forEach(c => {
+      if (c.status === 'cancelled') return;
+      if (!isCrossYearSearch && c.booking_year !== selectedYear) return;
+      const d = (c.photo_date || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        counts[d] = (counts[d] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [clients, selectedYear, isCrossYearSearch]);
+
   // Extract unique campus, package, FG values
   const campusList = useMemo(() => {
     return Array.from(new Set(clients.map(c => c.campus))).sort();
@@ -167,12 +201,18 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   }, [clients]);
 
   const photographerList = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...photographers,
-        ...clients.map(c => c.photographer).filter(fg => fg && fg.trim() !== '' && fg !== 'Unassigned')
-      ])
-    ).sort();
+    const names = new Set<string>(photographers);
+    clients.forEach(c => {
+      if (c.photographer && c.photographer.trim() !== '' && c.photographer !== 'Unassigned') {
+        names.add(c.photographer);
+      }
+      c.sessions?.forEach(s => {
+        if (s.photographer && s.photographer.trim() !== '' && s.photographer !== 'Unassigned') {
+          names.add(s.photographer);
+        }
+      });
+    });
+    return Array.from(names).sort();
   }, [clients, photographers]);
 
   // Filtered clients list
@@ -181,6 +221,15 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       // Cross year vs single year
       if (!isCrossYearSearch && c.booking_year !== selectedYear) {
         return false;
+      }
+
+      // Photo date single/range calendar filter
+      if (filterDateStart) {
+        const pDate = (c.photo_date || '').trim();
+        const rangeEnd = filterDateEnd || filterDateStart;
+        if (!pDate || pDate < filterDateStart || pDate > rangeEnd) {
+          return false;
+        }
       }
 
       // Region filter
@@ -198,12 +247,15 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         return false;
       }
 
-      // FG filter
+      // FG filter (supports multi-session photographers too)
       if (filterPhotographer !== 'all') {
+        const sessionFgs = (c.sessions || []).map(s => (s.photographer || '').trim());
         const fgVal = (c.photographer || '').trim();
+        const allFgs = sessionFgs.length > 0 ? sessionFgs : [fgVal];
         if (filterPhotographer === '__unassigned__') {
-          if (fgVal !== '' && fgVal !== 'Unassigned') return false;
-        } else if (fgVal !== filterPhotographer) {
+          const hasUnassigned = allFgs.some(f => f === '' || f === 'Unassigned');
+          if (!hasUnassigned) return false;
+        } else if (!allFgs.includes(filterPhotographer)) {
           return false;
         }
       }
@@ -227,27 +279,49 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       // Global text search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
+        const sessionFgText = (c.sessions || []).map(s => s.photographer || '').join(' ').toLowerCase();
         const match =
           c.client_name.toLowerCase().includes(q) ||
           c.order_id.toLowerCase().includes(q) ||
           c.phone.includes(q) ||
           c.campus.toLowerCase().includes(q) ||
           (c.instagram && c.instagram.toLowerCase().includes(q)) ||
-          (c.photographer || '').toLowerCase().includes(q);
+          (c.photographer || '').toLowerCase().includes(q) ||
+          sessionFgText.includes(q);
         if (!match) return false;
       }
 
       return true;
     }).sort((a, b) => {
-      // Urutan klien berdasarkan tanggal sesi foto (Evaluasi poin 2)
-      if (!a.photo_date) return 1;
-      if (!b.photo_date) return -1;
-      return new Date(a.photo_date).getTime() - new Date(b.photo_date).getTime();
+      // 1. Urutkan berdasarkan tanggal sesi foto (paling awal ke akhir)
+      if (!a.photo_date && !b.photo_date) {
+        // lanjut ke jam sesi
+      } else if (!a.photo_date) {
+        return 1;
+      } else if (!b.photo_date) {
+        return -1;
+      } else {
+        const dateDiff = a.photo_date.localeCompare(b.photo_date);
+        if (dateDiff !== 0) return dateDiff;
+      }
+
+      // 2. Jika tanggal sama, urutkan berdasarkan jam sesi mulai paling pagi
+      const timeDiff =
+        parseStartMinutesForSort(a.session_time) -
+        parseStartMinutesForSort(b.session_time);
+      if (timeDiff !== 0) return timeDiff;
+
+      // 3. Jika tanggal & jam sama, urutkan berdasarkan nama klien A-Z
+      return (a.client_name || '')
+        .trim()
+        .localeCompare((b.client_name || '').trim(), 'id', { sensitivity: 'base' });
     });
   }, [
     clients,
     selectedYear,
     isCrossYearSearch,
+    filterDateStart,
+    filterDateEnd,
     filterRegion,
     filterCampus,
     filterPackage,
@@ -265,6 +339,8 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     setFilterPhotographer('all');
     setFilterStatus('all');
     setFilterPayment('all');
+    setFilterDateStart(null);
+    setFilterDateEnd(null);
     setIsCrossYearSearch(false);
   };
 
@@ -337,6 +413,12 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
     link.download = `analogi-main-database-backup-${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    setExportStatus('csv');
+    setTimeout(() => setExportStatus(null), 2500);
+  };
+
+  const handleExportDatabaseExcel = () => {
+    downloadBestariExcelReport(clients, selectedYear, transactions);
     setExportStatus('csv');
     setTimeout(() => setExportStatus(null), 2500);
   };
@@ -477,16 +559,30 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           <button
             type="button"
-            onClick={handleExportDatabaseCsv}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors shadow-sm"
-            title="Download all Main Database data as CSV (Excel)"
+            onClick={handleExportDatabaseExcel}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-lg transition-colors shadow-sm cursor-pointer"
+            title="Download a colour Excel report (.xlsx) with SUMMARY, DATA_ORDER, and DASHBOARD tabs"
           >
             {exportStatus === 'csv' ? (
               <Check className="w-3.5 h-3.5" />
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            <span>{exportStatus === 'csv' ? 'CSV Terunduh!' : 'Export Backup CSV'}</span>
+            <span>{exportStatus === 'csv' ? 'Excel Terunduh!' : 'Export Excel (.xlsx)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportDatabaseCsv}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1458BA] bg-white hover:bg-[#EAF4FF] border border-[#1C73E8]/35 rounded-lg transition-colors cursor-pointer"
+            title="Download all Main Database data as CSV (Excel)"
+          >
+            {exportStatus === 'csv' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-[#1458BA]" />
+            )}
+            <span>{exportStatus === 'csv' ? 'CSV Terunduh!' : 'CSV'}</span>
           </button>
 
           <button
@@ -506,16 +602,30 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
       </div>
 
       {/* Filter & Search Bar (Section 6.4) */}
-      <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
-        {/* Row 1: Global Search Input */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-[#6C86A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search by Order ID (AP001...), Client Name, Campus, WhatsApp, or Photographer..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-xs text-[#0E2440] placeholder-[#6C86A6] focus:outline-none focus:border-[#1C73E8] transition-colors"
+      <div className="relative z-30 bg-white border border-[#CFE3FA] rounded-xl p-3.5 sm:p-4 space-y-3">
+        {/* Row 1: Global Search Input + Visual Date-Range Calendar Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-[#6C86A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              aria-label="Search clients by Order ID, name, campus, WhatsApp, or photographer"
+              placeholder="Search by Order ID (AP001...), Client Name, Campus, WhatsApp, or Photographer..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-xs text-[#0E2440] placeholder-[#6C86A6] focus:outline-none focus:border-[#1C73E8] transition-colors"
+            />
+          </div>
+
+          <DateRangeCalendarFilter
+            selectedYear={selectedYear}
+            startDate={filterDateStart}
+            endDate={filterDateEnd}
+            sessionDateCounts={sessionDateCounts}
+            onChangeRange={(start, end) => {
+              setFilterDateStart(start);
+              setFilterDateEnd(end);
+            }}
           />
         </div>
 
@@ -523,6 +633,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
           {/* Region */}
           <select
+            aria-label="Filter by region"
             value={filterRegion}
             onChange={e => setFilterRegion(e.target.value)}
             className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
@@ -534,6 +645,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Campus */}
           <select
+            aria-label="Filter by campus"
             value={filterCampus}
             onChange={e => setFilterCampus(e.target.value)}
             className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8] truncate"
@@ -548,6 +660,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Package */}
           <select
+            aria-label="Filter by package"
             value={filterPackage}
             onChange={e => setFilterPackage(e.target.value)}
             className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8] truncate"
@@ -562,6 +675,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Photographer */}
           <select
+            aria-label="Filter by photographer"
             value={filterPhotographer}
             onChange={e => setFilterPhotographer(e.target.value)}
             className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8] truncate"
@@ -577,6 +691,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Status */}
           <select
+            aria-label="Filter status"
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
             className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
@@ -593,6 +708,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
           {/* Reset button */}
           <button
+            type="button"
             onClick={handleResetFilters}
             className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs text-[#435E7E] hover:text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg transition-colors"
           >
@@ -613,7 +729,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
             <button
               type="button"
               onClick={onClearDriveAuthError}
-              className="p-1 text-rose-600 hover:text-white shrink-0"
+              className="p-1 text-rose-600 hover:text-[#0E2440] shrink-0"
               aria-label="Close error message"
             >
               <X className="w-4 h-4" />
@@ -700,7 +816,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
             <button
               type="button"
               onClick={() => setPendingBulkAction({ type: 'verify_pelunasan' })}
-              className="px-3 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl flex items-center gap-1.5 transition-colors shadow-sm"
+              className="px-3 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] rounded-xl flex items-center gap-1.5 transition-colors shadow-sm"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Verify Final Payment + Invoice &amp; Drive</span>
@@ -789,11 +905,13 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                 className="px-2.5 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
               >
                 <option value="">Bulk Assign Photographer...</option>
-                {photographers.map(fg => (
-                  <option key={fg} value={fg}>
-                    {fg}
-                  </option>
-                ))}
+                {[...photographers]
+                  .sort((a, b) => a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' }))
+                  .map(fg => (
+                    <option key={fg} value={fg}>
+                      {fg}
+                    </option>
+                  ))}
               </select>
               <button
                 type="button"
@@ -813,10 +931,158 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* Main Table (Section 6.2) */}
       <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Client Cards (iPhone 14 Pro, zero sideways table scroll) */}
+        <div className="md:hidden">
+          {filteredClients.length > 0 && (
+            <div className="px-3.5 py-2.5 bg-white border-b border-[#CFE3FA] flex items-center justify-between text-xs">
+              <label className="flex items-center gap-2 text-[#435E7E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  ref={el => {
+                    if (el) el.indeterminate = someVisibleSelected;
+                  }}
+                  onChange={toggleSelectAllVisible}
+                  aria-label="Select all visible clients"
+                  className="rounded bg-white border-[#CFE3FA] text-[#1458BA] focus:ring-0 cursor-pointer"
+                />
+                <span>Select all ({filteredClients.length})</span>
+              </label>
+              <span className="text-[11px] text-[#435E7E]">Tap a card for details</span>
+            </div>
+          )}
+
+          {filteredClients.length === 0 ? (
+            <div className="text-center py-10 px-4 text-xs text-[#435E7E]">
+              No client data matches the filter.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#CFE3FA]/70">
+              {filteredClients.map(c => {
+                const statusInfo = getStatusDetails(c.status);
+                const isActiveDrawer = activeClient?.id === c.id;
+                const isChecked = selectedIdSet.has(c.id);
+                const hasFg = Boolean(
+                  c.photographer && c.photographer.trim() !== '' && c.photographer !== 'Unassigned'
+                );
+
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => setActiveClientId(c.id)}
+                    className={`p-3.5 space-y-2.5 cursor-pointer transition-colors ${
+                      isActiveDrawer
+                        ? 'bg-[#1C73E8]/12 border-l-2 border-[#1C73E8]'
+                        : isChecked
+                        ? 'bg-[#1C73E8]/6'
+                        : 'active:bg-white/80'
+                    }`}
+                  >
+                    {/* Top row: Checkbox + Order ID + Status */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          onClick={e => {
+                            e.stopPropagation();
+                            toggleSelectClient(c.id);
+                          }}
+                          className="p-1 -m-1"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => {}}
+                            aria-label={`Select client ${c.client_name}`}
+                            className="w-4 h-4 rounded bg-white border-[#CFE3FA] text-[#1458BA] focus:ring-0 cursor-pointer"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-mono text-xs font-bold text-[#1458BA] block">
+                            {c.order_id}
+                          </span>
+                          <span className="text-sm font-semibold text-[#0E2440] block truncate">
+                            {c.client_name}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
+                      >
+                        {statusInfo.label}
+                      </span>
+                    </div>
+
+                    {/* Meta row */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#435E7E]">
+                      <span>{formatDateIndo(c.photo_date)}</span>
+                      <span>· {c.campus}</span>
+                      <span>
+                        · FG:{' '}
+                        {hasFg ? (
+                          <strong className="text-[#0E2440] font-medium">{c.photographer}</strong>
+                        ) : (
+                          <span className="text-amber-600 font-medium">Not Set</span>
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Bottom row: Package + Payment + Quick Actions */}
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#CFE3FA]/50">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <span className="text-xs text-[#0E2440] font-medium truncate">
+                          {c.package_name}
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-wide border ${
+                            c.payment_status === 'PAID'
+                              ? 'bg-emerald-400/15 text-emerald-700 border-emerald-300/35'
+                              : 'bg-[#1C73E8]/18 text-[#0E2440] border-[#1C73E8]/40'
+                          }`}
+                        >
+                          {c.payment_status === 'PAID' ? 'PAID' : 'DP'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {(c.payment_status === 'PAID' || c.invoice_number) && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              setInvoicePreviewClientId(c.id);
+                            }}
+                            className="min-h-[44px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white text-[#1458BA] border border-[#1C73E8]/40 text-xs font-medium"
+                            title={`View Invoice ${c.client_name}`}
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[#1458BA]" />
+                            <span>Invoice</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setClientToDelete(c);
+                          }}
+                          className="w-11 h-11 inline-flex items-center justify-center rounded-lg bg-white text-[#435E7E] hover:text-rose-600 border border-[#CFE3FA]"
+                          aria-label={`Delete client ${c.client_name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F4F9FF] border-b border-[#CFE3FA] text-[#6C86A6] font-medium tracking-wider uppercase">
+              <tr className="bg-[#EAF4FF] border-b border-[#CFE3FA] text-[#0E2440] font-semibold tracking-wider uppercase">
                 <th className="py-3.5 pl-4 pr-2 w-10">
                   <input
                     type="checkbox"
@@ -826,10 +1092,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                     }}
                     onChange={toggleSelectAllVisible}
                     aria-label="Select all visible clients"
-                    className="rounded bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA] focus:ring-0 cursor-pointer"
+                    className="rounded bg-white border-[#CFE3FA] text-[#0E2440] focus:ring-0 cursor-pointer"
                   />
                 </th>
-                <th className="py-3.5 px-3 font-mono">1. Order ID</th>
+                <th className="py-3.5 px-3">1. Order ID</th>
                 <th className="py-3.5 px-3">2. Status</th>
                 <th className="py-3.5 px-3">3. Photo Date</th>
                 <th className="py-3.5 px-3">4. Package &amp; Payment</th>
@@ -839,10 +1105,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#CFE3FA]/50">
+            <tbody className="divide-y divide-[#CFE3FA]">
               {filteredClients.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="text-center py-12 text-[#6C86A6]">
+                  <td colSpan={9} className="text-center py-12 text-[#0E2440]">
                     No client data matches the filter.
                   </td>
                 </tr>
@@ -851,6 +1117,12 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                   const statusInfo = getStatusDetails(c.status);
                   const isActiveDrawer = activeClient?.id === c.id;
                   const isChecked = selectedIdSet.has(c.id);
+                  const rawSessionTime = (c.session_time || '').trim();
+                  const sessionTimeDisplay = rawSessionTime
+                    ? /wib/i.test(rawSessionTime)
+                      ? rawSessionTime
+                      : `${rawSessionTime} WIB`
+                    : '-';
 
                   return (
                     <tr
@@ -858,10 +1130,10 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                       onClick={() => setActiveClientId(c.id)}
                       className={`cursor-pointer transition-colors ${
                         isActiveDrawer
-                          ? 'bg-[#1C73E8]/12 border-l-2 border-[#1C73E8]'
+                          ? 'bg-[#EAF4FF] border-l-2 border-[#CFE3FA]'
                           : isChecked
-                          ? 'bg-[#1C73E8]/5'
-                          : 'hover:bg-[#EAF4FF]/70'
+                          ? 'bg-[#EAF4FF]'
+                          : 'hover:bg-[#DCEEFF]'
                       }`}
                     >
                       {/* Multi-select Checkbox */}
@@ -877,16 +1149,11 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                           checked={isChecked}
                           onChange={() => {}}
                           aria-label={`Select client ${c.client_name}`}
-                          className="rounded bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA] focus:ring-0 cursor-pointer"
+                          className="rounded bg-white border-[#CFE3FA] text-[#0E2440] focus:ring-0 cursor-pointer"
                         />
                       </td>
 
-                      {/* 1. Order ID */}
-                      <td className="py-3.5 px-3 font-mono font-bold text-[#1458BA]">
-                        {c.order_id}
-                      </td>
-
-                      {/* 2. Status (Only 07 Completed uses green) */}
+                      {/* 1. Status (Only 07 Completed uses green) */}
                       <td className="py-3.5 px-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
@@ -895,38 +1162,42 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                         </span>
                       </td>
 
-                      {/* 3. Tgl Foto */}
+                      {/* 2. Tgl Foto */}
                       <td className="py-3.5 px-3 font-mono text-[#0E2440]">
                         {formatDateIndo(c.photo_date)}
                       </td>
 
-                      {/* 4. Paket & Pembayaran (Non-green badges to keep green exclusive to 07 Completed) */}
+                      {/* 3. Jam Sesi Foto */}
+                      <td className="py-3.5 px-3 font-mono text-[#0E2440]">
+                        {sessionTimeDisplay}
+                      </td>
+
+                      {/* 4. Nama Klien */}
+                      <td className="py-3.5 px-3 font-semibold text-[#0E2440]">
+                        {c.client_name}
+                      </td>
+
+                      {/* 5. Kampus */}
+                      <td className="py-3.5 px-3 text-[#0E2440] font-medium">{c.campus}</td>
+
+                      {/* 6. Paket & Pembayaran (Non-green badges to keep green exclusive to 07 Completed) */}
                       <td className="py-3.5 px-3">
                         <span className="text-[#0E2440] font-medium block">
                           {c.package_name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                          className={`inline-flex items-center mt-0.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold tracking-wide border ${
                             c.payment_status === 'PAID'
-                              ? 'bg-[#1C73E8]/15 text-[#1458BA] border-[#1C73E8]/40'
-                              : 'bg-amber-50 text-amber-600 border-amber-200'
+                              ? 'bg-emerald-400/15 text-emerald-700 border-emerald-300/35'
+                              : 'bg-[#1C73E8]/18 text-[#0E2440] border-[#1C73E8]/40'
                           }`}
                         >
                           {c.payment_status === 'PAID' ? 'PAID' : 'DP'}
-                          {c.invoice_drive_status === 'uploaded' && ' · Drive ✓'}
                         </span>
                       </td>
 
-                      {/* 5. Nama Klien */}
-                      <td className="py-3.5 px-3 font-semibold text-[#0E2440]">
-                        {c.client_name}
-                      </td>
-
-                      {/* 6. Kampus */}
-                      <td className="py-3.5 px-3 text-[#435E7E]">{c.campus}</td>
-
                       {/* 7. Fotografer */}
-                      <td className="py-3.5 px-3 text-[#435E7E]">
+                      <td className="py-3.5 px-3 text-[#0E2440]">
                         {c.photographer && c.photographer.trim() !== '' && c.photographer !== 'Unassigned' ? (
                           <span className="text-[#0E2440] font-medium">{c.photographer}</span>
                         ) : (
@@ -977,7 +1248,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         </div>
 
         {/* Footer pagination / summary */}
-        <div className="p-3 bg-[#F4F9FF] border-t border-[#CFE3FA] flex items-center justify-between text-xs text-[#6C86A6]">
+        <div className="p-3 bg-white border-t border-[#CFE3FA] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-[#435E7E]">
           <span>Showing {filteredClients.length} of {clients.length} total clients</span>
           <span className="font-mono">Operational Year: {selectedYear}</span>
         </div>
@@ -985,7 +1256,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* Delete Client Confirmation Modal */}
       {clientToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/40 backdrop-blur-sm p-4">
           <div className="bg-[#F4F9FF] border border-rose-200 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
@@ -1034,9 +1305,9 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
 
       {/* Bulk Action Confirmation Modal */}
       {pendingBulkAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/40 backdrop-blur-sm p-4">
           <div
-            className={`bg-[#F4F9FF] border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150 ${
+            className={`bg-white border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150 ${
               pendingBulkAction.type === 'delete' ? 'border-rose-200' : 'border-[#1C73E8]/50'
             }`}
           >
@@ -1063,7 +1334,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                     </>
                   ) : pendingBulkAction.type === 'verify_pelunasan' ? (
                     <>
-                      You are about to verify the final payment (<strong className="text-[#0E2440]">PAID</strong>), issue{' '}
+                      You are about to verify the final payment (<strong className="text-[#0E2440]">PAID</strong>), issue the{' '}
                       <strong className="text-[#1458BA]">Invoice PDF</strong>,{' '}
                       {isDriveConnected
                         ? 'and send it automatically to each client\'s Google Drive folder.'
@@ -1111,7 +1382,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
                 className={`px-4 py-2 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 ${
                   pendingBulkAction.type === 'delete'
                     ? 'text-white bg-rose-600 hover:bg-rose-500'
-                    : 'text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7]'
+                    : 'text-white bg-[#1C73E8] hover:bg-[#1458BA]'
                 }`}
               >
                 {isProcessingBulk ? (
@@ -1139,10 +1410,13 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
         <ClientDetailDrawer
           client={activeClient}
           transactions={transactions}
+          logs={logs}
           packages={packages}
           addons={addons}
           photographers={photographers}
           photographerProfiles={photographerProfiles}
+          onMarkRawComplete={onMarkRawComplete}
+          onCheckRawNow={onCheckRawNow}
           messageTemplates={messageTemplates}
           isDriveConnected={isDriveConnected}
           onClose={() => {
@@ -1163,8 +1437,6 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
           onOpenInvoicePreview={client => setInvoicePreviewClientId(client.id)}
           onOpenNewTransactionModal={onOpenNewTransactionModal}
           onOpenClientPortalPreview={onOpenClientPortalPreview}
-          onMarkRawComplete={onMarkRawComplete}
-          onCheckRawNow={onCheckRawNow}
         />
       )}
 

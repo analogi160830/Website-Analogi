@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { buildInvoiceLines } from '../../utils/sessions';
 import { isTransactionOfClient } from '../../utils/transactions';
 import {
   X,
@@ -61,18 +62,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
     t => isTransactionOfClient(t, client) && t.status === 'verified'
   );
 
-  let addonRecordedTotal = 0;
-  const addonRows = (client.selected_addons || []).map(addonName => {
-    const matched = addons.find(a => a.name === addonName);
-    const price = matched?.price ?? 0;
-    addonRecordedTotal += price;
-    return {
-      name: addonName,
-      description: matched?.description || 'Additional graduation session service',
-      price
-    };
-  });
-  const remainingDiff = totalBill - (client.package_price || 0) - addonRecordedTotal;
+  const lines = buildInvoiceLines(client, addons);
 
   const handleConfirmSendDrive = async () => {
     setIsUploading(true);
@@ -85,7 +75,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#3A2631]/42 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-white/42 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden my-6 animate-in zoom-in-95 duration-150">
         {/* Top Control Bar */}
         <div className="px-5 py-3.5 bg-[#F4F9FF] border-b border-[#CFE3FA] flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -183,7 +173,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 type="button"
                 disabled={isUploading}
                 onClick={handleConfirmSendDrive}
-                className="px-3.5 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5"
+                className="px-3.5 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1.5"
               >
                 {isUploading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -198,7 +188,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
 
         {/* Invoice Paper Sheet */}
         <div className="p-5 sm:p-6 max-h-[65vh] overflow-y-auto">
-          <div className="bg-white/84 backdrop-blur-xl text-[#FFFFFF] rounded-xl overflow-hidden border border-[#E6E1D5] shadow-lg">
+          <div className="bg-[#F4F9FF] text-[#0E2440] rounded-xl overflow-hidden border border-[#CFE3FA] shadow-lg">
             {/* Editorial Dark Header */}
             <div className="bg-[#EAF4FF] px-6 py-5 border-b-2 border-[#1C73E8] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -228,10 +218,10 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#6C86A6]">
                     Billed To
                   </span>
-                  <div className="text-sm font-bold text-[#FFFFFF]">{client.client_name}</div>
-                  <div className="text-[#6C86A6]">{client.campus}</div>
-                  <div className="text-[#6C86A6] font-mono">WA: {client.phone}</div>
-                  <div className="text-[#6C86A6]">
+                  <div className="text-sm font-bold text-[#0E2440]">{client.client_name}</div>
+                  <div className="text-[#435E7E]">{client.campus}</div>
+                  <div className="text-[#435E7E] font-mono">WA: {client.phone}</div>
+                  <div className="text-[#435E7E]">
                     Region: {client.region_id.toUpperCase()} · ID Portal: {client.client_id_display}
                   </div>
                 </div>
@@ -239,14 +229,14 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#6C86A6]">
                     Order &amp; Session Details
                   </span>
-                  <div className="font-mono font-semibold text-[#FFFFFF]">
+                  <div className="font-mono font-semibold text-[#0E2440]">
                     Order ID: {client.order_id}
                   </div>
-                  <div className="text-[#6C86A6]">Issue Date: {issuedDate}</div>
-                  <div className="text-[#6C86A6]">
+                  <div className="text-[#435E7E]">Issue Date: {issuedDate}</div>
+                  <div className="text-[#435E7E]">
                     Photo Session: {formatDateIndoLong(client.photo_date)} ({client.session_time} WIB)
                   </div>
-                  <div className="text-[#6C86A6]">
+                  <div className="text-[#435E7E]">
                     FG:{' '}
                     {client.photographer && client.photographer !== 'Unassigned'
                       ? client.photographer
@@ -259,50 +249,31 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
               <div className="border border-[#0E2440] rounded-lg overflow-hidden">
                 <div className="bg-white/84 backdrop-blur-xl text-[#1458BA] px-4 py-2.5 grid grid-cols-12 text-[10px] font-bold uppercase tracking-wider">
                   <div className="col-span-6">Service Description</div>
-                  <div className="col-span-3">Details</div>
-                  <div className="col-span-3 text-right">Nominal</div>
+                  <div className="hidden sm:block sm:col-span-3">Details</div>
+                  <div className="col-span-4 sm:col-span-3 text-right">Nominal</div>
                 </div>
-                <div className="divide-y divide-[#0E2440]">
-                  <div className="px-4 py-3 grid grid-cols-12 items-center">
-                    <div className="col-span-6 font-bold text-[#FFFFFF]">
-                      Package {client.package_name}
-                    </div>
-                    <div className="col-span-3 text-[#6C86A6]">
-                      {client.edit_quota} Edited Photos
-                    </div>
-                    <div className="col-span-3 text-right font-mono font-bold text-[#FFFFFF]">
-                      {formatRupiah(client.package_price || totalBill)}
-                    </div>
-                  </div>
-                  {addonRows.map((addon, idx) => (
-                    <div key={idx} className="px-4 py-2.5 grid grid-cols-12 items-center bg-white/84 backdrop-blur-xl">
-                      <div className="col-span-6 font-semibold text-[#FFFFFF]">
-                        Add-on: {addon.name}
+                <div className="divide-y divide-[#CFE3FA]">
+                  {lines.map((line, idx) => (
+                    <div key={idx} className="px-4 py-3 grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-8 sm:col-span-6 font-semibold text-[#0E2440]">
+                        {line.title}
+                        {line.detail && (
+                          <span className="sm:hidden block font-normal text-[#6C86A6]">{line.detail}</span>
+                        )}
                       </div>
-                      <div className="col-span-3 text-[#6C86A6] truncate">{addon.description}</div>
-                      <div className="col-span-3 text-right font-mono font-semibold text-[#FFFFFF]">
-                        {addon.price > 0 ? formatRupiah(addon.price) : 'Included'}
+                      <div className="hidden sm:block sm:col-span-3 text-[#6C86A6]">{line.detail}</div>
+                      <div className="col-span-4 sm:col-span-3 text-right font-mono font-semibold text-[#0E2440]">
+                        {formatRupiah(line.amount)}
                       </div>
                     </div>
                   ))}
-                  {remainingDiff > 0 && (
-                    <div className="px-4 py-2.5 grid grid-cols-12 items-center">
-                      <div className="col-span-6 font-semibold text-[#FFFFFF]">
-                        Adjustments / Additional Add-ons
-                      </div>
-                      <div className="col-span-3 text-[#6C86A6]">Additional service</div>
-                      <div className="col-span-3 text-right font-mono font-semibold text-[#FFFFFF]">
-                        {formatRupiah(remainingDiff)}
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
               {/* Payment History + Total Box */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold text-[#FFFFFF]">
+                  <div className="text-[11px] font-bold text-[#0E2440]">
                     Verified Payment History:
                   </div>
                   {clientTxs.length === 0 ? (
@@ -319,7 +290,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                           <span>
                             • {tx.type} ({formatDateIndoLong(tx.date)})
                           </span>
-                          <span className="font-mono font-semibold text-[#FFFFFF]">
+                          <span className="font-mono font-semibold text-[#0E2440]">
                             {formatRupiah(tx.amount)}
                           </span>
                         </div>
@@ -329,7 +300,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                 </div>
 
                 <div className="p-3.5 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/60 space-y-1.5">
-                  <div className="flex justify-between text-[#6C86A6]">
+                  <div className="flex justify-between text-[#435E7E]">
                     <span>Total Bill</span>
                     <span className="font-mono font-semibold">{formatRupiah(totalBill)}</span>
                   </div>
@@ -337,18 +308,18 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
                     <span>Total Paid</span>
                     <span className="font-mono font-bold">{formatRupiah(totalBill)}</span>
                   </div>
-                  <div className="pt-1.5 border-t border-[#DED8CA] flex justify-between font-bold text-[#FFFFFF]">
+                  <div className="pt-1.5 border-t border-[#CFE3FA] flex justify-between font-bold text-[#FFFFFF]">
                     <span>Remaining Balance</span>
                     <span className="font-mono text-emerald-700">Rp 0 (PAID)</span>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-[#0E2440] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[#6A6E77]">
+              <div className="pt-3 border-t border-[#0E2440] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[#6C86A6]">
                 <div>
                   Official Account: {BANK_LINE}
                 </div>
-                <div className="font-semibold text-[#967846]">
+                <div className="font-semibold text-[#1458BA]">
                   Electronically Verified · Analogi Admin
                 </div>
               </div>
@@ -382,7 +353,7 @@ export const InvoicePreviewModal: React.FC<InvoicePreviewModalProps> = ({
             type="button"
             disabled={!isDriveConnected || isUploading}
             onClick={() => setConfirmUpload(true)}
-            className="px-4 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] disabled:opacity-45 rounded-xl flex items-center gap-1.5 transition-colors shadow-md"
+            className="px-4 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] disabled:opacity-45 rounded-xl flex items-center gap-1.5 transition-colors shadow-md"
             title={
               isDriveConnected
                 ? 'Upload the PDF invoice directly to the client\'s Google Drive folder'

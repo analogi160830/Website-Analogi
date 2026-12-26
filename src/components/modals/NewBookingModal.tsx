@@ -19,6 +19,7 @@ import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/for
 import { useAdminWhatsapp } from '../../utils/adminContact';
 
 import { BRAND, BANK_LINE } from '../../config/brand';
+import { SessionTimePicker } from '../common/SessionTimePicker';
 
 interface NewBookingModalProps {
   packages: PackagePlan[];
@@ -524,13 +525,7 @@ export const NewBookingModal: React.FC<NewBookingModalProps> = ({
               <label className="text-[#6C86A6] font-semibold uppercase tracking-wider block">
                 Session Time
               </label>
-              <input
-                type="text"
-                value={sessionTime}
-                onChange={e => setSessionTime(e.target.value)}
-                placeholder="15:30 - 17:00 WIB (Golden Hour)"
-                className="w-full px-3.5 py-2 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
-              />
+              <SessionTimePicker value={sessionTime} onChange={setSessionTime} />
             </div>
           </div>
 

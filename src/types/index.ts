@@ -70,16 +70,61 @@ export interface ClientBooking {
   invoice_drive_error?: string;
   /** Status internal alur kerja FG: pengecekan RAW, acara Google Calendar, antrean kunci folder. */
   fg_workflow?: FgWorkflowState;
+  /** Daftar sesi terpisah untuk klien dengan >1 sesi di hari yang sama (1 ID, 1 PIN, FG per sesi). */
+  sessions?: ClientSessionItem[];
   created_at: string;
   updated_at: string;
 }
 
+export interface ClientSessionItem {
+  id: string; // e.g. 's1', 's2'
+  session_no: number; // 1, 2, ...
+  package_id: string;
+  package_name: string;
+  package_price: number;
+  edit_quota: number;
+  selected_addons?: string[];
+  session_time: string;
+  photo_location: string;
+  photographer: string;
+  notes?: string;
+  file_uploaded?: boolean;
+  drive_jpg_subfolder_url?: string;
+  drive_jpg_subfolder_id?: string;
+  drive_raw_subfolder_url?: string;
+  drive_raw_subfolder_id?: string;
+}
+
+export interface FreelancePayoutItem {
+  id: string;
+  date: string;
+  amount: number;
+  payment_method: string;
+  notes?: string;
+  year: number;
+  created_at: string;
+}
+
 /** Data tambahan tiap fotografer (disimpan per nama FG). */
 export interface PhotographerProfile {
+  /** Julukan khusus admin (opsional, mis. domisili/area FG). */
+  nickname?: string;
   email?: string;
   whatsapp?: string;
+  /** Password unik untuk login Portal Tim FG (mis. Hanif33). */
+  portal_password?: string;
+  /** Alias kompatibilitas bila data lama menyimpan di key password. */
+  password?: string;
   /** Kirim undangan Google Calendar ke email FG ini. */
   calendar_enabled?: boolean;
+  /** Tarif fee freelance per 1 jam (Rp). 0 atau kosong = Owner/Internal (tidak masuk tanggungan freelance). */
+  fee_per_hour?: number;
+  /** Aturan hitung sesi <= 30 menit: 'percent_50' (50% dari tarif 1 jam) atau 'fixed' (nominal pasti). */
+  half_hour_mode?: 'percent_50' | 'fixed';
+  /** Nominal pasti (Rp) untuk sesi <= 30 menit bila half_hour_mode === 'fixed'. */
+  fee_half_hour_fixed?: number;
+  /** Riwayat transfer pembayaran fee freelance (tersimpan di studio_settings.photographer_profiles). */
+  payouts?: FreelancePayoutItem[];
 }
 
 export type PhotographerProfiles = Record<string, PhotographerProfile>;
@@ -93,6 +138,8 @@ export interface RawUploadState {
   found: number;
   /** Kode foto yang belum ditemukan di folder RAW (maks. 100). */
   missing: string[];
+  /** Hash daftar selected_photo_ids saat pengecekan RAW ini dilakukan. */
+  list_sig?: string;
   checked_at?: string;
   completed_at?: string;
   completed_by?: 'auto' | 'manual';
@@ -105,6 +152,8 @@ export interface CalendarEventRef {
   event_id: string;
   email: string;
   sig: string;
+  /** Hash daftar foto (khusus tugas RAW) agar revisi list membuat acara baru. */
+  list_sig?: string;
   /** Tanggal acara (khusus tugas RAW yang digeser ke hari ini). */
   date?: string;
   synced_at: string;
@@ -134,6 +183,14 @@ export interface FgWorkflowState {
   raw?: RawUploadState;
   gcal_session?: CalendarEventRef;
   gcal_raw?: CalendarEventRef;
+  /** Status per sesi untuk klien multi-sesi (key = session.id mis. 's1', 's2'). */
+  gcal_sessions?: Record<string, CalendarEventRef>;
+  gcal_raw_sessions?: Record<string, CalendarEventRef>;
+  raw_sessions?: Record<string, RawUploadState>;
+  /** Peta kode foto pilihan klien -> nomor sesi (1, 2, dst.) agar tugas RAW terkirim akurat ke masing-masing FG. */
+  selected_photo_sessions?: Record<string, number>;
+  /** Jumlah revisi list edit setelah setor awal (0/undefined = setor awal, >=1 = revisi). */
+  selection_revision?: number;
   calendar_error?: string;
   /** Penguncian izin folder Drive (tahap 03) gagal dan perlu dicoba lagi. */
   drive_lock_pending?: boolean;
@@ -141,6 +198,8 @@ export interface FgWorkflowState {
   drive_move_pending?: boolean;
   /** Pengajuan perubahan data (reschedule/ganti paket) dari Portal Klien yang menunggu review Admin. */
   change_request?: ClientChangeRequest;
+  /** Salinan internal daftar sesi multi-FG agar tersimpan di kolom fg_workflow jsonb Supabase tanpa migrasi SQL. */
+  _sessions?: ClientSessionItem[];
 }
 
 export interface BookingRequest {
@@ -248,6 +307,8 @@ export interface MessageTemplates {
   dp_followup: string;
   booking_confirmed_copy: string;
   pelunasan_fg_reminder: string;
+  /** Template pesan WhatsApp H-1 dari FG ke klien (dilampirkan di Google Calendar & Portal FG). */
+  fg_h1_client_reminder?: string;
   /** Nomor WhatsApp admin (08xx...). Dipakai semua tombol "Hubungi Admin". */
   admin_whatsapp?: string;
   /** Tagline kustom vendor (kosong = pakai default dari brand.ts). */
@@ -262,3 +323,4 @@ export interface DriveConfigSettings {
   main_drive_url: string;
   announcement_template_url: string;
 }
+

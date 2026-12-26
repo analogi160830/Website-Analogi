@@ -519,3 +519,33 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ---------------------------------------------------------------------
+   Portal Klien (tampilan baru) — kartu terang bertema langit
+   --------------------------------------------------------------------- */
+.portal-ivory-header {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  border-bottom: 1px solid #CFE3FA;
+  box-shadow: 0 6px 20px -14px rgba(14, 36, 64, 0.16);
+}
+
+.portal-ivory-card {
+  background: #FFFFFF;
+  border: 1px solid #CFE3FA;
+  box-shadow: 0 12px 32px -18px rgba(14, 36, 64, 0.18);
+}
+
+.portal-ivory-well {
+  background: #F4F9FF;
+  border: 1px solid #DCEBFA;
+}
+
+.portal-ivory-dock {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid #CFE3FA;
+  box-shadow: 0 16px 36px -12px rgba(14, 36, 64, 0.2);
+}

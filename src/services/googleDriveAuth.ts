@@ -17,8 +17,88 @@ const INDO_MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-// In-memory only per security guidelines (never store access tokens in localStorage/sessionStorage)
+// Access token disimpan di memori; refresh token disimpan lokal untuk perpanjangan otomatis diam-diam
+const REFRESH_TOKEN_KEY = 'bestari_google_refresh_token_v1';
+const REFRESH_INTERVAL_MS = 45 * 60 * 1000; // Perpanjang otomatis tiap 45 menit (sebelum batas 60 menit Google)
+const REFRESH_LEAD_MS = 10 * 60 * 1000;
+
 let cachedAccessToken: string | null = null;
+let cachedTokenExpiresAt = 0;
+let inflightRefresh: Promise<string | null> | null = null;
+
+function readSavedRefreshToken(): string | null {
+  try {
+    const t = localStorage.getItem(REFRESH_TOKEN_KEY);
+    return t && t.trim() ? t.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRefreshToken(token?: string | null): void {
+  if (!token || !token.trim()) return;
+  try {
+    localStorage.setItem(REFRESH_TOKEN_KEY, token.trim());
+  } catch {
+    /* ignore storage error */
+  }
+}
+
+function clearSavedRefreshToken(): void {
+  try {
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Perpanjang access_token Google secara diam-diam via /api/google/refresh tanpa perlu login ulang. */
+export const refreshGoogleDriveToken = async (): Promise<string | null> => {
+  if (!supabase) return null;
+  if (inflightRefresh) return inflightRefresh;
+
+  inflightRefresh = (async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const session = data.session;
+      if (!session?.user) return null;
+
+      if (session.provider_refresh_token) {
+        saveRefreshToken(session.provider_refresh_token);
+      }
+      const refreshToken = session.provider_refresh_token || readSavedRefreshToken();
+      if (!refreshToken) return null;
+
+      const res = await fetch('/api/google/refresh', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({ refresh_token: refreshToken })
+      }).catch(() => null);
+
+      if (!res || !res.ok) return null;
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        access_token?: string;
+        expires_in?: number;
+      } | null;
+      if (!body?.ok || !body.access_token) return null;
+
+      cachedAccessToken = body.access_token;
+      cachedTokenExpiresAt = Date.now() + Math.max(600, Number(body.expires_in) || 3600) * 1000;
+      return cachedAccessToken;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+};
 
 export const initDriveAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
@@ -29,29 +109,83 @@ export const initDriveAuth = (
     return () => {};
   }
 
-  void supabase.auth.getSession().then(({ data }) => {
+  let activeUser: User | null = null;
+
+  const ensureFreshToken = async (user: User) => {
+    const fresh = await refreshGoogleDriveToken();
+    if (fresh) {
+      onAuthSuccess?.(user, fresh);
+    } else if (!cachedAccessToken) {
+      onAuthFailure?.();
+    }
+  };
+
+  void supabase.auth.getSession().then(async ({ data }) => {
     const session = data.session;
-    if (session?.user && session.provider_token) {
-      cachedAccessToken = session.provider_token;
-      onAuthSuccess?.(session.user, session.provider_token);
-    } else if (session?.user && cachedAccessToken) {
-      onAuthSuccess?.(session.user, cachedAccessToken);
+    if (session?.provider_refresh_token) {
+      saveRefreshToken(session.provider_refresh_token);
+    }
+    if (session?.user) {
+      activeUser = session.user;
+      if (session.provider_token) {
+        cachedAccessToken = session.provider_token;
+        cachedTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+        onAuthSuccess?.(session.user, session.provider_token);
+      } else if (cachedAccessToken && Date.now() < cachedTokenExpiresAt - REFRESH_LEAD_MS) {
+        onAuthSuccess?.(session.user, cachedAccessToken);
+      } else {
+        await ensureFreshToken(session.user);
+      }
     } else {
       onAuthFailure?.();
     }
   });
 
   const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-    if (session?.user && session.provider_token) {
-      cachedAccessToken = session.provider_token;
-      onAuthSuccess?.(session.user, session.provider_token);
-    } else if (!session?.user) {
+    if (session?.provider_refresh_token) {
+      saveRefreshToken(session.provider_refresh_token);
+    }
+    if (session?.user) {
+      activeUser = session.user;
+      if (session.provider_token) {
+        cachedAccessToken = session.provider_token;
+        cachedTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+        onAuthSuccess?.(session.user, session.provider_token);
+      } else if (!cachedAccessToken || Date.now() >= cachedTokenExpiresAt - REFRESH_LEAD_MS) {
+        void ensureFreshToken(session.user);
+      }
+    } else {
+      activeUser = null;
       cachedAccessToken = null;
+      cachedTokenExpiresAt = 0;
+      clearSavedRefreshToken();
       onAuthFailure?.();
     }
   });
 
-  return () => listener.subscription.unsubscribe();
+  // Perpanjang otomatis di background tiap 45 menit + saat tab aktif kembali (misal setelah laptop sleep)
+  const intervalId = window.setInterval(() => {
+    if (activeUser) {
+      void ensureFreshToken(activeUser);
+    }
+  }, REFRESH_INTERVAL_MS);
+
+  const onVisibility = () => {
+    if (
+      document.visibilityState === 'visible' &&
+      activeUser &&
+      (!cachedAccessToken || Date.now() >= cachedTokenExpiresAt - REFRESH_LEAD_MS)
+    ) {
+      void ensureFreshToken(activeUser);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  return () => {
+    listener.subscription.unsubscribe();
+    window.clearInterval(intervalId);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
 };
 
 export const googleDriveSignIn = async (
@@ -65,13 +199,26 @@ export const googleDriveSignIn = async (
   }
 
   const { data: currentData } = await supabase.auth.getSession();
+  if (currentData.session?.provider_refresh_token) {
+    saveRefreshToken(currentData.session.provider_refresh_token);
+  }
   // force: minta login ulang ke Google (token kedaluwarsa atau perlu izin Calendar baru)
-  if (!options.force && currentData.session?.user && currentData.session.provider_token) {
-    cachedAccessToken = currentData.session.provider_token;
-    return {
-      user: currentData.session.user,
-      accessToken: cachedAccessToken
-    };
+  if (!options.force && currentData.session?.user) {
+    if (currentData.session.provider_token) {
+      cachedAccessToken = currentData.session.provider_token;
+      cachedTokenExpiresAt = Date.now() + 55 * 60 * 1000;
+      return {
+        user: currentData.session.user,
+        accessToken: cachedAccessToken
+      };
+    }
+    const refreshed = await refreshGoogleDriveToken();
+    if (refreshed) {
+      return {
+        user: currentData.session.user,
+        accessToken: refreshed
+      };
+    }
   }
 
   const { error } = await supabase.auth.signInWithOAuth({
@@ -95,6 +242,8 @@ export const googleDriveSignIn = async (
 
 export const googleDriveSignOut = async () => {
   cachedAccessToken = null;
+  cachedTokenExpiresAt = 0;
+  clearSavedRefreshToken();
 };
 
 export const getDriveAccessToken = (): string | null => {
@@ -411,6 +560,13 @@ export interface ProvisionClientDriveResult {
   rawFolderUrl?: string;
   fullPath?: string;
   mirroredCount?: number;
+  sessionSubfolders?: Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }>;
   errorMessage?: string;
 }
 
@@ -506,6 +662,33 @@ export async function createStructuredClientDriveFolders({
     const toFolderUrl = (id: string, webViewLink?: string) =>
       webViewLink || `https://drive.google.com/drive/folders/${id}`;
 
+    // Bila klien memiliki >1 sesi di hari yang sama, buat subfolder JPG 1, JPG 2, ... dan RAW 1, RAW 2, ...
+    const sessionSubfolders: Array<{
+      sessionNo: number;
+      jpgId: string;
+      jpgUrl: string;
+      rawId: string;
+      rawUrl: string;
+    }> = [];
+    if (Array.isArray(client.sessions) && client.sessions.length > 1) {
+      for (const s of client.sessions) {
+        const no = s.session_no;
+        const { folder: jpgSub } = await findOrCreateFolder(jpgFolder.id, `JPG ${no}`, accessToken);
+        const { folder: rawSub } = await findOrCreateFolder(rawFolder.id, `RAW ${no}`, accessToken);
+        await Promise.all([
+          setDriveAnyonePermission(jpgSub.id, 'writer', accessToken),
+          setDriveAnyonePermission(rawSub.id, 'writer', accessToken)
+        ]);
+        sessionSubfolders.push({
+          sessionNo: no,
+          jpgId: jpgSub.id,
+          jpgUrl: toFolderUrl(jpgSub.id, jpgSub.webViewLink),
+          rawId: rawSub.id,
+          rawUrl: toFolderUrl(rawSub.id, rawSub.webViewLink)
+        });
+      }
+    }
+
     return {
       ok: true,
       clientFolderId: clientFolder.id,
@@ -515,7 +698,8 @@ export async function createStructuredClientDriveFolders({
       announcementFolderUrl: toFolderUrl(announcementFolder.id, announcementFolder.webViewLink),
       rawFolderUrl: toFolderUrl(rawFolder.id, rawFolder.webViewLink),
       fullPath: parts.fullPath,
-      mirroredCount
+      mirroredCount,
+      sessionSubfolders: sessionSubfolders.length > 0 ? sessionSubfolders : undefined
     };
   } catch (err) {
     return {
@@ -558,7 +742,7 @@ export async function moveClientDriveFolderToDatePath({
     return {
       ok: false,
       reason: 'no_token',
-      errorMessage: 'Akun Google Drive belum terhubung.'
+      errorMessage: 'Google Drive account is not connected.'
     };
   }
 
@@ -566,7 +750,7 @@ export async function moveClientDriveFolderToDatePath({
     return {
       ok: false,
       reason: 'no_folder',
-      errorMessage: 'Folder Drive klien belum dibuat.'
+      errorMessage: 'The client\'s Drive folder hasn\'t been created yet.'
     };
   }
 
@@ -576,7 +760,7 @@ export async function moveClientDriveFolderToDatePath({
     return {
       ok: false,
       reason: 'invalid_config',
-      errorMessage: 'ID folder Drive klien atau Main Drive Root tidak valid.'
+      errorMessage: 'The client Drive folder ID or Main Drive Root is not valid.'
     };
   }
 
@@ -597,7 +781,7 @@ export async function moveClientDriveFolderToDatePath({
         ok: false,
         reason: 'api_error',
         fullPath: parts.fullPath,
-        errorMessage: `Gagal membaca folder klien di Drive (${metaRes.status}): ${errText.slice(0, 140)}`
+        errorMessage: `Failed to read the client folder in Drive (${metaRes.status}): ${errText.slice(0, 140)}`
       };
     }
 
@@ -666,7 +850,7 @@ export async function moveClientDriveFolderToDatePath({
         ok: false,
         reason: 'api_error',
         fullPath: parts.fullPath,
-        errorMessage: `Gagal memindahkan folder Drive (${patchRes.status}): ${errText.slice(0, 140)}`
+        errorMessage: `Failed to move the Drive folder (${patchRes.status}): ${errText.slice(0, 140)}`
       };
     }
 
@@ -685,7 +869,7 @@ export async function moveClientDriveFolderToDatePath({
       errorMessage:
         err instanceof Error
           ? err.message
-          : 'Terjadi kesalahan saat memindahkan folder Google Drive.'
+          : 'An error occurred while moving the Google Drive folder.'
     };
   }
 }
@@ -976,6 +1160,7 @@ export const fetchDriveImageBlobUrl = async (fileId: string): Promise<string | n
   }
 };
 
+
 // ============================================================================
 // Pengecekan folder RAW (dipakai otomatisasi FG)
 // ============================================================================
@@ -1012,7 +1197,7 @@ export async function resolveClientSubfolderId(
 /** Semua nama file (bukan folder) di satu folder Drive, termasuk halaman berikutnya. */
 export async function listDriveFolderFileNames(folderId: string): Promise<string[]> {
   const accessToken = getDriveAccessToken();
-  if (!accessToken) throw new GoogleApiError('Akun Google Drive belum terhubung.', 401);
+  if (!accessToken) throw new GoogleApiError('Google Drive account is not connected.', 401);
   const names: string[] = [];
   let pageToken = '';
   for (let page = 0; page < 20; page++) {
@@ -1027,7 +1212,7 @@ export async function listDriveFolderFileNames(folderId: string): Promise<string
     if (!res.ok) {
       const err = await res.json().catch(() => null);
       throw new GoogleApiError(
-        err?.error?.message || `Gagal membaca folder RAW (HTTP ${res.status}).`,
+        err?.error?.message || `Failed to read the RAW folder (HTTP ${res.status}).`,
         res.status,
         err?.error?.errors?.[0]?.reason
       );
@@ -1040,3 +1225,58 @@ export async function listDriveFolderFileNames(folderId: string): Promise<string
   return names;
 }
 
+/** Pastikan subfolder JPG 1, JPG 2, ... dan RAW 1, RAW 2, ... tersedia untuk klien multi-sesi. */
+export async function ensureMultiSessionDriveSubfolders(
+  client: Pick<ClientBooking, 'drive_folder_url' | 'drive_jpg_folder_url' | 'drive_raw_folder_url' | 'sessions'>
+): Promise<
+  Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }>
+> {
+  const accessToken = getDriveAccessToken();
+  if (!accessToken || !Array.isArray(client.sessions) || client.sessions.length <= 1) return [];
+
+  const jpgRootId = await resolveClientSubfolderId(
+    { drive_folder_url: client.drive_folder_url, subfolderUrl: client.drive_jpg_folder_url },
+    ['jpg', 'raw / jpg']
+  );
+  const rawRootId = await resolveClientSubfolderId(
+    { drive_folder_url: client.drive_folder_url, subfolderUrl: client.drive_raw_folder_url },
+    ['raw']
+  );
+  if (!jpgRootId || !rawRootId) return [];
+
+  const toFolderUrl = (id: string, webViewLink?: string) =>
+    webViewLink || `https://drive.google.com/drive/folders/${id}`;
+
+  const out: Array<{
+    sessionNo: number;
+    jpgId: string;
+    jpgUrl: string;
+    rawId: string;
+    rawUrl: string;
+  }> = [];
+
+  for (const s of client.sessions) {
+    const no = s.session_no;
+    const { folder: jpgSub } = await findOrCreateFolder(jpgRootId, `JPG ${no}`, accessToken);
+    const { folder: rawSub } = await findOrCreateFolder(rawRootId, `RAW ${no}`, accessToken);
+    await Promise.all([
+      setDriveAnyonePermission(jpgSub.id, 'writer', accessToken),
+      setDriveAnyonePermission(rawSub.id, 'writer', accessToken)
+    ]);
+    out.push({
+      sessionNo: no,
+      jpgId: jpgSub.id,
+      jpgUrl: toFolderUrl(jpgSub.id, jpgSub.webViewLink),
+      rawId: rawSub.id,
+      rawUrl: toFolderUrl(rawSub.id, rawSub.webViewLink)
+    });
+  }
+
+  return out;
+}

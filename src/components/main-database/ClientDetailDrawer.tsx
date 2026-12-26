@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { isTransactionOfClient } from '../../utils/transactions';
-import { FgWorkflowSection } from './FgWorkflowSection';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -24,17 +23,27 @@ import {
   CloudUpload,
   Download,
   Loader2,
-  AlertTriangle
+  AlertTriangle,
+  ChevronDown,
+  Clock,
+  Pencil,
+  RotateCcw
 } from 'lucide-react';
 import {
+  ActivityLogItem,
   AddOnItem,
+  BookingStatus,
   ClientBooking,
+  ClientSessionItem,
   Transaction,
   PackagePlan,
   Region,
   MessageTemplates,
   PhotographerProfiles
 } from '../../types';
+import { FgWorkflowSection } from './FgWorkflowSection';
+import { SessionTimePicker } from '../common/SessionTimePicker';
+import { buildEditListText, buildFgBriefText } from '../../utils/fgMessages';
 import {
   buildClientDrivePathParts,
   isPlaceholderDriveFolder,
@@ -44,8 +53,6 @@ import { buildInvoiceNumber, downloadInvoicePdf } from '../../utils/invoiceGener
 import {
   formatRupiah,
   formatDateIndo,
-  formatDateIndoLong,
-  formatDayDateIndoLong,
   formatDayMonthIndo,
   extractLastThreeDigits,
   sortPhotoCodesAscending,
@@ -54,14 +61,28 @@ import {
   buildWhatsAppLink,
   renderMessageTemplate
 } from '../../utils/formatters';
+import { BRAND } from '../../config/brand';
+
+type DrawerSectionKey =
+  | 'fg'
+  | 'profile'
+  | 'schedule'
+  | 'payment'
+  | 'drive'
+  | 'portal'
+  | 'activity'
+  | 'notes';
 
 interface ClientDetailDrawerProps {
   client: ClientBooking;
   transactions: Transaction[];
+  logs?: ActivityLogItem[];
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
   photographerProfiles?: PhotographerProfiles;
+  onMarkRawComplete?: (clientId: string) => void;
+  onCheckRawNow?: (clientId: string) => void;
   messageTemplates: MessageTemplates;
   isDriveConnected: boolean;
   onClose: () => void;
@@ -77,17 +98,18 @@ interface ClientDetailDrawerProps {
   onOpenInvoicePreview: (client: ClientBooking) => void;
   onOpenNewTransactionModal: () => void;
   onOpenClientPortalPreview: (clientId: string) => void;
-  onMarkRawComplete?: (clientId: string) => void;
-  onCheckRawNow?: (clientId: string) => void;
 }
 
 export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   client,
   transactions,
+  logs = [],
   packages,
   addons,
   photographers,
   photographerProfiles = {},
+  onMarkRawComplete,
+  onCheckRawNow,
   messageTemplates,
   isDriveConnected,
   onClose,
@@ -100,19 +122,27 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   onSendInvoiceToDrive,
   onOpenInvoicePreview,
   onOpenNewTransactionModal,
-  onOpenClientPortalPreview,
-  onMarkRawComplete,
-  onCheckRawNow
+  onOpenClientPortalPreview
 }) => {
+  const sortedPhotographers = [...photographers].sort((a, b) =>
+    a.trim().localeCompare(b.trim(), 'id', { sensitivity: 'base' })
+  );
   const photographerOptions = [
     'Unassigned',
-    ...photographers,
+    ...sortedPhotographers,
     'Other (Type Manually)'
   ];
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedPin, setCopiedPin] = useState(false);
+  const [openSections, setOpenSections] = useState<Partial<Record<DrawerSectionKey, boolean>>>({});
+  const isSectionOpen = (key: DrawerSectionKey) => Boolean(openSections[key]);
+  const toggleSection = (key: DrawerSectionKey) =>
+    setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
+
+  const [copiedPortalChat, setCopiedPortalChat] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
   const [copiedPhotoList, setCopiedPhotoList] = useState(false);
+  const [isPhotoListOpen, setIsPhotoListOpen] = useState(false);
+  const [isEditingDeadline, setIsEditingDeadline] = useState(false);
+  const [deadlineDraft, setDeadlineDraft] = useState(client.editing_deadline || '');
   const [confirmDeleteClient, setConfirmDeleteClient] = useState(false);
   const [confirmVerifyPelunasan, setConfirmVerifyPelunasan] = useState(false);
   const [isVerifyingPelunasan, setIsVerifyingPelunasan] = useState(false);
@@ -121,10 +151,165 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   const [isSendingDrive, setIsSendingDrive] = useState(false);
   const [changeReqAdminNote, setChangeReqAdminNote] = useState('');
 
+  // Reset all accordions and inline edit states whenever admin switches client
+  useEffect(() => {
+    setOpenSections({});
+    setCopiedPortalChat(false);
+    setIsPhotoListOpen(false);
+    setIsEditingDeadline(false);
+    setDeadlineDraft(client.editing_deadline || '');
+  }, [client.id, client.editing_deadline]);
+
+  // Chronological per-client activity log combining system logs + client milestones
+  const clientActivityTimeline = useMemo(() => {
+    type TimelineEntry = {
+      id: string;
+      timeMs: number;
+      timeLabel: string;
+      title: string;
+      desc: string;
+      tone: 'default' | 'green' | 'amber';
+    };
+
+    const fmtTs = (iso?: string) => {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    };
+
+    const items: TimelineEntry[] = [];
+    const seenKeys = new Set<string>();
+
+    const matchingLogs = logs.filter(
+      l =>
+        (l.client_id && l.client_id === client.id) ||
+        (l.client_name &&
+          client.client_name &&
+          l.client_name.trim().toLowerCase() === client.client_name.trim().toLowerCase()) ||
+        (l.details && client.order_id && l.details.includes(client.order_id))
+    );
+
+    matchingLogs.forEach(l => {
+      const ms = l.timestamp ? new Date(l.timestamp).getTime() : 0;
+      const key = `${l.action}|${l.details}|${Math.floor(ms / 60000)}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      const lower = `${l.action} ${l.details}`.toLowerCase();
+      const tone: 'default' | 'green' | 'amber' =
+        lower.includes('paid') || lower.includes('done') || lower.includes('send list')
+          ? 'green'
+          : lower.includes('review') || lower.includes('rating') || lower.includes('bintang')
+          ? 'amber'
+          : 'default';
+      items.push({
+        id: `log-${l.id}`,
+        timeMs: Number.isFinite(ms) ? ms : 0,
+        timeLabel: fmtTs(l.timestamp),
+        title: l.action,
+        desc: l.details || l.actor || '',
+        tone
+      });
+    });
+
+    // Synthesize key milestones if not already present in logs
+    if (client.booking_date) {
+      const ms = new Date(`${client.booking_date}T09:00:00`).getTime();
+      const hasBooking = items.some(i =>
+        `${i.title} ${i.desc}`.toLowerCase().includes('booking') ||
+        `${i.title} ${i.desc}`.toLowerCase().includes('reservasi')
+      );
+      if (!hasBooking) {
+        items.push({
+          id: 'ms-booking',
+          timeMs: Number.isFinite(ms) ? ms : 0,
+          timeLabel: formatDateIndo(client.booking_date),
+          title: 'Reservation Form Submitted / Booking Received',
+          desc: `${client.package_name} (${client.campus}) · DP ${formatRupiah(client.paid_amount)}`,
+          tone: 'default'
+        });
+      }
+    }
+
+    if (client.fg_workflow?.gcal_session?.synced_at) {
+      const ms = new Date(client.fg_workflow.gcal_session!.synced_at).getTime();
+      items.push({
+        id: 'ms-gcal',
+        timeMs: Number.isFinite(ms) ? ms : 0,
+        timeLabel: fmtTs(client.fg_workflow.gcal_session!.synced_at),
+        title: 'Google Calendar Invite Sent to Photographer',
+        desc: client.photographer || 'Photographer Team',
+        tone: 'default'
+      });
+    }
+
+    if (client.payment_status === 'PAID') {
+      const hasLunas = items.some(i =>
+        `${i.title} ${i.desc}`.toLowerCase().includes('paid')
+      );
+      if (!hasLunas) {
+        const ms = client.invoice_issued_at ? new Date(client.invoice_issued_at).getTime() : 0;
+        items.push({
+          id: 'ms-lunas',
+          timeMs: Number.isFinite(ms) ? ms : 0,
+          timeLabel: client.invoice_issued_at ? formatDateIndo(client.invoice_issued_at) : 'Verified',
+          title: 'Final Payment Verified (PAID)',
+          desc: `Total paid ${formatRupiah(client.paid_amount)}${client.invoice_number ? ` · ${client.invoice_number}` : ''}`,
+          tone: 'green'
+        });
+      }
+    }
+
+    if (client.selected_photo_ids && client.selected_photo_ids.length > 0) {
+      const hasList = items.some(i =>
+        `${i.title} ${i.desc}`.toLowerCase().includes('list') ||
+        `${i.title} ${i.desc}`.toLowerCase().includes('choose photos')
+      );
+      if (!hasList) {
+        const ms = client.selection_submitted_at ? new Date(client.selection_submitted_at).getTime() : 0;
+        items.push({
+          id: 'ms-selection',
+          timeMs: Number.isFinite(ms) ? ms : 0,
+          timeLabel: client.selection_submitted_at ? fmtTs(client.selection_submitted_at) : 'Via Client Portal',
+          title: `Edit List Submitted (${client.selected_photo_ids.length} Photos)`,
+          desc: `Photo codes chosen via the Client Portal`,
+          tone: 'green'
+        });
+      }
+    }
+
+    if (client.feedback_rating && client.feedback_rating > 0) {
+      const hasReview = items.some(i =>
+        `${i.title} ${i.desc}`.toLowerCase().includes('rating') ||
+        `${i.title} ${i.desc}`.toLowerCase().includes('review')
+      );
+      if (!hasReview) {
+        const stars = '★'.repeat(client.feedback_rating) + '☆'.repeat(Math.max(0, 5 - client.feedback_rating));
+        items.push({
+          id: 'ms-review',
+          timeMs: Date.now(),
+          timeLabel: 'Client Review',
+          title: `Rated ${stars} (${client.feedback_rating}/5)`,
+          desc: client.feedback_comment ? `"${client.feedback_comment}"` : 'No written comment',
+          tone: 'amber'
+        });
+      }
+    }
+
+    return items.sort((a, b) => b.timeMs - a.timeMs);
+  }, [logs, client]);
+
   // Full Admin Edit Mode state
   const [isEditingClient, setIsEditingClient] = useState(false);
   const [editError, setEditError] = useState('');
   const [editForm, setEditForm] = useState({
+    status: client.status as BookingStatus,
     client_name: client.client_name,
     phone: client.phone,
     instagram: client.instagram || '',
@@ -137,6 +322,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     custom_photographer: '',
     package_id: client.package_id,
     edit_quota: client.edit_quota,
+    selected_addons: Array.isArray(client.selected_addons) ? [...client.selected_addons] : ([] as string[]),
     drive_folder_url: client.drive_folder_url || '',
     notes: client.notes || ''
   });
@@ -150,6 +336,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     const normalizedFg = rawFg === '' ? 'Unassigned' : rawFg;
     const isPresetFg = photographerOptions.includes(normalizedFg);
     setEditForm({
+      status: client.status,
       client_name: client.client_name,
       phone: client.phone,
       instagram: client.instagram || '',
@@ -162,6 +349,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
       custom_photographer: isPresetFg ? '' : rawFg,
       package_id: client.package_id,
       edit_quota: client.edit_quota,
+      selected_addons: Array.isArray(client.selected_addons) ? [...client.selected_addons] : [],
       drive_folder_url: client.drive_folder_url || '',
       notes: client.notes || ''
     });
@@ -173,7 +361,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     setConfirmVerifyPelunasan(false);
     setPelunasanFeedback(null);
     setConfirmSendDrive(false);
-  }, [client.id, client.photographer, photographers]);
+  }, [client.id, client.status, client.photographer, photographers]);
 
   // Pesan hasil hilang otomatis
   useEffect(() => {
@@ -228,21 +416,6 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   const statusInfo = getStatusDetails(client.status);
   const paymentBadge = getPaymentBadge(client.payment_status);
 
-  const handleCopyLink = () => {
-    const portalUrl = `${window.location.origin}?client_id=${client.client_id_display}`;
-    navigator.clipboard.writeText(portalUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
-
-  const handleCopyPin = () => {
-    if (client.portal_pin_display) {
-      navigator.clipboard.writeText(client.portal_pin_display);
-      setCopiedPin(true);
-      setTimeout(() => setCopiedPin(false), 2000);
-    }
-  };
-
   const copyTextToClipboard = async (text: string) => {
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -264,53 +437,87 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
     return ok;
   };
 
-  const handleCopyPhotographerChat = async () => {
-    const clientName = client.client_name?.trim() || '-';
-    const photoDateText = formatDateIndoLong(client.photo_date);
-    const campus = client.campus?.trim() || '-';
-    const cleanPhone =
-      (client.phone || '').replace(/[^\d+]/g, '') || client.phone?.trim() || '-';
-    const photographerName = client.photographer?.trim() || '-';
-    const dayDateText = formatDayDateIndoLong(client.photo_date);
-    const rawSessionTime = client.session_time?.trim() || '-';
-    const sessionTime =
-      rawSessionTime === '-' || /\b(WIB|WITA|WIT)\b/i.test(rawSessionTime)
-        ? rawSessionTime
-        : `${rawSessionTime} WIB`;
-
-    const briefMessage = [
-      '*CLIENT DETAILS*',
-      `Name : ${clientName}`,
-      `Date & Campus : ${photoDateText} & ${campus}`,
-      `WA Number : ${cleanPhone}`,
+  const handleCopyPortalMessage = async () => {
+    const portalId =
+      client.client_id_display || client.order_id.match(/^[A-Z]+(\d{3})/i)?.[1] || client.order_id;
+    const portalPin = client.portal_pin_display || '-';
+    const portalUrl = `${window.location.origin}/?portal=1`;
+    const message = [
+      `Hi ${client.client_name}, selamat wisuda! 🎓🥳`,
+      `Terima kasih banyak sudah mempercayakan momen spesial ini kepada ${BRAND.name}. Kami mohon maaf apabila ada kekurangan selama sesi pemotretan berlangsung. 😊🙏`,
       '',
-      '---',
+      `Hasil foto Kakak sudah siap dan bisa diakses melalui link berikut ya:`,
+      `👉 ${portalUrl}`,
       '',
-      '*CHAT FORMAT FOR THE CLIENT*',
+      `ID : ${portalId}`,
+      `PIN : ${portalPin}`,
       '',
-      `Hi ${clientName}! 👋`,
+      `Semoga hasilnya sesuai harapan dan bisa jadi kenangan yang berkesan. Kalau berkenan, jangan lupa tag kami saat upload di media sosial, kami akan senang sekali lihat postingannya. 🤗`,
       '',
-      `Let me introduce myself, I'm ${photographerName}, a photographer from *Analogi Pict* who will accompany your graduation photo session on:`,
-      '',
-      `📅 Day, date : ${dayDateText}`,
-      `🎓 Campus : ${campus}`,
-      `⏰ Time : ${sessionTime}`,
-      '',
-      'Before the session, there are a few things I\'d like to confirm:',
-      '',
-      '1. *Meeting point:* Where would you like to meet? Are there specific photo spots you\'d like to visit?',
-      '2. *Outfit color:* Could you let me know the color of the outfit you\'ll be wearing?',
-      '3. *Photo requests:* Do you have any references or poses you\'d like to try? If so, feel free to send them in this chat.',
-      '4. *Photo angle:* Do you prefer your right side, left side, or both?',
-      '',
-      'If you have any other special requests, don\'t hesitate to let me know.',
-      '',
-      'Thank you and see you at the photo session! 🤗📸'
+      `Kalau ada permintaan khusus lainnya, jangan ragu kabari kami ya.`,
+      `Salam hangat, Tim ${BRAND.name} 💛`,
+      BRAND.hashtag
     ].join('\n');
 
+    await copyTextToClipboard(message);
+    setCopiedPortalChat(true);
+    setTimeout(() => setCopiedPortalChat(false), 2200);
+  };
+
+  const handleCopyPhotographerChat = async () => {
+    const briefMessage = buildFgBriefText(
+      client,
+      client.photographer?.trim() || '-',
+      messageTemplates.fg_h1_client_reminder
+    );
     await copyTextToClipboard(briefMessage);
     setCopiedBrief(true);
     setTimeout(() => setCopiedBrief(false), 2000);
+  };
+
+  const editChosenPackage = packages.find(p => p.id === editForm.package_id);
+  const editPackageChanged = editForm.package_id !== client.package_id;
+  const editBasePackagePrice =
+    editPackageChanged && editChosenPackage
+      ? editChosenPackage.price
+      : client.package_price || editChosenPackage?.price || 0;
+
+  const editAddonsTotal = editForm.selected_addons.reduce((sum, addonName) => {
+    const matched = addons.find(a => a.name === addonName);
+    return sum + (matched?.price ?? 0);
+  }, 0);
+
+  const editComputedTotal = editBasePackagePrice + editAddonsTotal;
+
+  const getEditAddonCount = (addonName: string) =>
+    editForm.selected_addons.filter(name => name === addonName).length;
+
+  const handleIncrementEditAddon = (addon: AddOnItem) => {
+    setEditForm(prev => ({
+      ...prev,
+      selected_addons: [...prev.selected_addons, addon.name],
+      edit_quota:
+        addon.edit_quota_addition && addon.edit_quota_addition > 0
+          ? Math.max(1, (Number(prev.edit_quota) || 0) + addon.edit_quota_addition)
+          : prev.edit_quota
+    }));
+  };
+
+  const handleDecrementEditAddon = (addonName: string, quotaDelta = 0) => {
+    setEditForm(prev => {
+      const idx = prev.selected_addons.lastIndexOf(addonName);
+      if (idx === -1) return prev;
+      const nextAddons = [...prev.selected_addons];
+      nextAddons.splice(idx, 1);
+      return {
+        ...prev,
+        selected_addons: nextAddons,
+        edit_quota:
+          quotaDelta > 0
+            ? Math.max(1, (Number(prev.edit_quota) || 1) - quotaDelta)
+            : prev.edit_quota
+      };
+    });
   };
 
   const handleSaveClientEdit = (e: React.FormEvent) => {
@@ -328,9 +535,18 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         ? ''
         : editForm.photographer;
 
-    const chosenPackage = packages.find(p => p.id === editForm.package_id);
+    const statusChanged = editForm.status !== client.status;
+    const nextPaymentStatus =
+      client.paid_amount >= editComputedTotal && editComputedTotal > 0 ? 'PAID' : 'DP';
 
     onUpdateClient(client.id, {
+      ...(statusChanged
+        ? {
+            status: editForm.status,
+            editing_finished:
+              editForm.status === 'final_access' || editForm.status === 'completed'
+          }
+        : {}),
       client_name: editForm.client_name.trim(),
       phone: editForm.phone.trim(),
       instagram: editForm.instagram.trim(),
@@ -340,10 +556,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
       photo_date: editForm.photo_date,
       session_time: editForm.session_time.trim(),
       photographer: finalPhotographer,
-      package_id: chosenPackage ? chosenPackage.id : client.package_id,
-      package_name: chosenPackage ? chosenPackage.name : client.package_name,
-      package_price: chosenPackage ? chosenPackage.price : client.package_price,
-      total_price: chosenPackage ? chosenPackage.price : client.total_price || client.package_price,
+      package_id: editPackageChanged && editChosenPackage ? editChosenPackage.id : client.package_id,
+      package_name:
+        editPackageChanged && editChosenPackage ? editChosenPackage.name : client.package_name,
+      package_price: editBasePackagePrice,
+      selected_addons: editForm.selected_addons,
+      total_price: editComputedTotal,
+      payment_status: nextPaymentStatus,
       edit_quota: Number(editForm.edit_quota) || client.edit_quota,
       drive_folder_url: editForm.drive_folder_url.trim(),
       notes: editForm.notes.trim()
@@ -388,15 +607,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   );
 
   const handleCopyPhotoList = async () => {
-    const submissionDate = formatDayMonthIndo(client.selection_submitted_at || client.updated_at);
-    const listText = [
-      `Client name: ${client.client_name}`,
-      `Univ: ${client.campus}`,
-      `List submitted on: ${submissionDate}`,
-      '',
-      'Please write the last 3 digits of each file name:',
-      ...sortedPhotoCodes.map((code, idx) => `${idx + 1}. ${extractLastThreeDigits(code)}`)
-    ].join('\n');
+    const listText = buildEditListText({
+      clientName: client.client_name,
+      campus: client.campus,
+      submittedAt: client.selection_submitted_at || client.updated_at,
+      codes: sortedPhotoCodes
+    });
 
     await copyTextToClipboard(listText);
     setCopiedPhotoList(true);
@@ -404,16 +620,16 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[520px] lg:w-[560px] bg-[#F4F9FF] border-l border-[#CFE3FA] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+    <div className="fixed inset-y-0 right-0 sm:inset-y-3 sm:right-3 z-[60] w-full sm:w-[500px] lg:w-[540px] sm:rounded-[28px] bg-[linear-gradient(155deg,rgba(98,95,92,0.72)_0%,rgba(56,55,54,0.78)_55%,rgba(42,41,41,0.86)_100%)] backdrop-blur-3xl border border-[#CFE3FA] border-t-[#CFE3FA] shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_28px_64px_-14px_rgba(0,0,0,0.62)] flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
       {/* Header */}
-      <div className="p-5 border-b border-[#CFE3FA] bg-[#F4F9FF] flex items-center justify-between gap-3">
+      <div className="px-4 pb-3.5 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-5 sm:py-4 border-b border-[#CFE3FA] bg-[#EAF4FF] flex items-center justify-between gap-2.5 sm:gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-bold font-mono text-[#1458BA] bg-[#1C73E8]/15 px-2 py-0.5 rounded border border-[#1C73E8]/30">
+            <span className="text-[11px] font-semibold font-mono text-[#0E2440] bg-[#EAF4FF] px-2.5 py-0.5 rounded-full border border-[#CFE3FA]">
               {client.order_id}
             </span>
             <span
-              className={`px-2 py-0.5 text-xs font-semibold rounded-md border ${statusInfo.badgeBg} ${statusInfo.badgeText} ${statusInfo.badgeBorder}`}
+              className="px-2.5 py-0.5 text-[11px] font-semibold rounded-full border bg-[#EAF4FF] text-[#0E2440] border-[#CFE3FA]"
             >
               {statusInfo.label}
             </span>
@@ -425,10 +641,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
           <button
             type="button"
             onClick={() => setIsEditingClient(!isEditingClient)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors flex items-center gap-1.5 ${
+            className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-colors flex items-center gap-1.5 cursor-pointer ${
               isEditingClient
-                ? 'bg-[#1C73E8] text-[#FFFFFF] border-[#1C73E8]'
-                : 'bg-white/84 backdrop-blur-xl text-[#1458BA] hover:bg-[#EAF4FF] border-[#1C73E8]/40'
+                ? 'bg-[#1C73E8] text-[#0E2440] border-[#CFE3FA] shadow-sm'
+                : 'bg-[#EAF4FF] text-[#0E2440] hover:bg-[#DCEEFF] border-[#CFE3FA]'
             }`}
           >
             <Edit3 className="w-3.5 h-3.5" />
@@ -436,33 +652,34 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-[#435E7E] hover:text-[#0E2440] hover:bg-white/84 backdrop-blur-xl rounded-xl transition-colors"
+            className="w-9 h-9 flex items-center justify-center text-[#0E2440] hover:text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full transition-colors cursor-pointer"
             aria-label="Close Panel"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 pt-3.5 pb-[max(96px,calc(env(safe-area-inset-bottom)+84px))] sm:px-5 sm:pt-4 space-y-3">
         {/* Admin Review Banner: Pengajuan Edit Data dari Portal Klien */}
         {client.fg_workflow?.change_request?.status === 'pending' && (
-          <div className="rounded-2xl bg-amber-50/90 backdrop-blur-xl border border-amber-300/80 p-4 space-y-3 text-xs shadow-sm">
+          <div className="rounded-2xl bg-amber-50 border border-amber-500/45 p-4 space-y-3 text-xs">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Pengajuan Perubahan Data dari Klien</span>
+                <span>Client Change Request</span>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[10px] font-bold uppercase shrink-0">
-                Perlu Crosscheck
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-[#0E2440] text-[10px] font-bold uppercase">
+                Needs a Crosscheck
               </span>
             </div>
 
             {client.fg_workflow.change_request.reason && (
-              <div className="p-2.5 rounded-xl bg-white/85 border border-amber-200 text-[#0E2440]">
-                <span className="font-semibold text-amber-800">Alasan Klien: </span>
+              <div className="p-2.5 rounded-xl bg-black/30 border border-[#CFE3FA] text-[#0E2440]">
+                <span className="font-semibold text-[#0E2440]">Client's reason: </span>
                 {client.fg_workflow.change_request.reason}
               </div>
             )}
@@ -470,9 +687,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             <div className="space-y-1.5 bg-white/85 rounded-xl p-3 border border-[#CFE3FA]">
               {client.fg_workflow.change_request.proposed.photo_date && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#435E7E]">Tanggal Foto</span>
+                  <span className="text-[#435E7E]">Photo Date</span>
                   <span className="font-semibold text-[#0E2440]">
-                    <span className="line-through text-[#6C86A6] mr-1.5">
+                    <span className="line-through text-[#435E7E] mr-1.5">
                       {formatDateIndo(client.photo_date)}
                     </span>
                     &rarr; {formatDateIndo(client.fg_workflow.change_request.proposed.photo_date)}
@@ -481,9 +698,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
               {client.fg_workflow.change_request.proposed.session_time && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#435E7E]">Jam Sesi</span>
+                  <span className="text-[#435E7E]">Session Time</span>
                   <span className="font-semibold text-[#0E2440]">
-                    <span className="line-through text-[#6C86A6] mr-1.5">
+                    <span className="line-through text-[#435E7E] mr-1.5">
                       {client.session_time}
                     </span>
                     &rarr; {client.fg_workflow.change_request.proposed.session_time}
@@ -492,18 +709,18 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
               {client.fg_workflow.change_request.proposed.campus && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#435E7E]">Kampus</span>
+                  <span className="text-[#435E7E]">Campus</span>
                   <span className="font-semibold text-[#0E2440]">
-                    <span className="line-through text-[#6C86A6] mr-1.5">{client.campus}</span>
+                    <span className="line-through text-[#435E7E] mr-1.5">{client.campus}</span>
                     &rarr; {client.fg_workflow.change_request.proposed.campus}
                   </span>
                 </div>
               )}
               {client.fg_workflow.change_request.proposed.photo_location !== undefined && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#435E7E]">Lokasi / Spot</span>
+                  <span className="text-[#435E7E]">Location / Spot</span>
                   <span className="font-semibold text-[#0E2440]">
-                    <span className="line-through text-[#6C86A6] mr-1.5">
+                    <span className="line-through text-[#435E7E] mr-1.5">
                       {client.photo_location || '-'}
                     </span>
                     &rarr; {client.fg_workflow.change_request.proposed.photo_location || '-'}
@@ -512,9 +729,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
               {client.fg_workflow.change_request.proposed.package_name && (
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#435E7E]">Paket</span>
+                  <span className="text-[#435E7E]">Package</span>
                   <span className="font-semibold text-[#0E2440]">
-                    <span className="line-through text-[#6C86A6] mr-1.5">
+                    <span className="line-through text-[#435E7E] mr-1.5">
                       {client.package_name}
                     </span>
                     &rarr; {client.fg_workflow.change_request.proposed.package_name}
@@ -523,7 +740,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
               {client.fg_workflow.change_request.proposed.notes !== undefined && (
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[#435E7E] shrink-0">Catatan</span>
+                  <span className="text-[#435E7E] shrink-0">Notes</span>
                   <span className="font-semibold text-[#0E2440] text-right">
                     {client.fg_workflow.change_request.proposed.notes || '-'}
                   </span>
@@ -531,15 +748,15 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               )}
             </div>
 
-            <p className="text-[11px] text-amber-800 leading-relaxed">
-              Jika disetujui (ACC) dan tanggal/kampus berubah, folder Google Drive klien (beserta JPG, Edited Photos, RAW, &amp; Announcement) akan otomatis dipindahkan ke path tanggal baru tanpa mengubah link Drive.
+            <p className="text-[11px] text-[#435E7E] leading-relaxed">
+              If approved and the date/campus changes, the client's Google Drive folder (with JPG, Edited Photos, RAW, &amp; Announcement) moves to the new date path automatically. The Drive link stays the same.
             </p>
 
             <input
               type="text"
               value={changeReqAdminNote}
               onChange={e => setChangeReqAdminNote(e.target.value)}
-              placeholder="Catatan Admin / alasan penolakan (opsional)..."
+              placeholder="Admin note / reason for declining (optional)..."
               className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#CFE3FA] text-[#0E2440] placeholder:text-[#6C86A6] text-xs focus:border-[#1C73E8] outline-none"
             />
 
@@ -553,7 +770,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 className="min-h-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Setujui (ACC)</span>
+                <span>Approve</span>
               </button>
               <button
                 type="button"
@@ -564,7 +781,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 className="min-h-[42px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
-                <span>Tolak</span>
+                <span>Reject</span>
               </button>
             </div>
           </div>
@@ -576,14 +793,14 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             <div
               className={`rounded-xl px-3.5 py-2.5 border text-xs flex items-center justify-between gap-2 ${
                 client.fg_workflow.change_request.status === 'approved'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'bg-[#EAF4FF] border-[#CFE3FA] text-[#0E2440]'
+                  : 'bg-rose-50 border-rose-500/30 text-rose-700'
               }`}
             >
               <span className="truncate">
                 {client.fg_workflow.change_request.status === 'approved'
-                  ? 'Pengajuan perubahan klien terakhir: Disetujui (ACC)'
-                  : 'Pengajuan perubahan klien terakhir: Ditolak'}
+                  ? 'Latest client change request: Approved'
+                  : 'Latest client change request: Declined'}
                 {client.fg_workflow.change_request.admin_note
                   ? ` · ${client.fg_workflow.change_request.admin_note}`
                   : ''}
@@ -593,12 +810,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   href={buildWhatsAppLink(
                     client.phone,
                     client.fg_workflow.change_request.status === 'approved'
-                      ? `Halo Kak ${client.client_name}, pengajuan perubahan data sesi foto (${client.order_id}) sudah kami SETUJUI (ACC) ya Kak. Data terbaru sudah diperbarui di Client Portal.${
+                      ? `Hi ${client.client_name}, pengajuan perubahan data sesi foto (${client.order_id}) sudah kami SETUJUI ya Kak. Data terbaru sudah diperbarui di Client Portal.${
                           client.fg_workflow.change_request.admin_note
                             ? ` Catatan: ${client.fg_workflow.change_request.admin_note}`
                             : ''
                         }`
-                      : `Halo Kak ${client.client_name}, mohon maaf pengajuan perubahan data sesi foto (${client.order_id}) belum dapat kami setujui.${
+                      : `Hi ${client.client_name}, mohon maaf pengajuan perubahan data sesi foto (${client.order_id}) belum dapat kami setujui.${
                           client.fg_workflow.change_request.admin_note
                             ? ` Alasan: ${client.fg_workflow.change_request.admin_note}.`
                             : ''
@@ -608,19 +825,18 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   rel="noreferrer"
                   className="shrink-0 font-semibold underline hover:opacity-80"
                 >
-                  Kabari WA
+                  Notify on WhatsApp
                 </a>
               )}
             </div>
           )}
-
         {/* ================================================================
             ADMIN EDIT CLIENT DATA FORM (Poin 4)
            ================================================================ */}
         {isEditingClient ? (
           <form
             onSubmit={handleSaveClientEdit}
-            className="bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl p-4 space-y-4 text-xs"
+            className="bg-white border border-[#CFE3FA] rounded-2xl p-4 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between pb-2 border-b border-[#CFE3FA]">
               <span className="font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
@@ -693,12 +909,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[#435E7E] font-semibold block">Session Time</label>
-                <input
-                  type="text"
+                <SessionTimePicker
+                  compact
                   value={editForm.session_time}
-                  onChange={e => setEditForm({ ...editForm, session_time: e.target.value })}
-                  placeholder="08:30 - 10:00"
-                  className="w-full px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                  onChange={val => setEditForm({ ...editForm, session_time: val })}
                 />
               </div>
 
@@ -779,6 +993,160 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 />
               </div>
 
+              <div className="space-y-2 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[#435E7E] font-semibold block">
+                    Service Add-ons (Extra Time, etc.)
+                  </label>
+                  {editForm.selected_addons.length > 0 && (
+                    <span className="text-[11px] font-mono text-[#0E2440]">
+                      {editForm.selected_addons.length} selected · +{formatRupiah(editAddonsTotal)}
+                    </span>
+                  )}
+                </div>
+
+                {addons.length === 0 ? (
+                  <p className="text-[11px] text-[#435E7E] px-3 py-2 rounded-lg bg-white border border-[#CFE3FA]">
+                    No add-ons in Settings yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#CFE3FA] rounded-xl bg-white border border-[#CFE3FA] overflow-hidden">
+                    {addons.map(addon => {
+                      const count = getEditAddonCount(addon.name);
+                      const isSelected = count > 0;
+                      return (
+                        <div
+                          key={addon.id}
+                          className={`px-3 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                            isSelected ? 'bg-[#EAF4FF]' : ''
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#0E2440] truncate">
+                              {addon.name}
+                            </div>
+                            <div className="text-[11px] text-[#435E7E]">
+                              +{formatRupiah(addon.price)}
+                              {addon.edit_quota_addition
+                                ? ` · +${addon.edit_quota_addition} edited photos`
+                                : ''}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isSelected ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleDecrementEditAddon(
+                                      addon.name,
+                                      addon.edit_quota_addition || 0
+                                    )
+                                  }
+                                  aria-label={`Decrease ${addon.name}`}
+                                  className="w-7 h-7 rounded-lg bg-white hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] font-bold flex items-center justify-center"
+                                >
+                                  -
+                                </button>
+                                <span className="min-w-[22px] text-center font-mono text-xs font-bold text-[#0E2440]">
+                                  {count}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleIncrementEditAddon(addon)}
+                                  aria-label={`Add ${addon.name}`}
+                                  className="w-7 h-7 rounded-lg bg-[#1C73E8] hover:bg-[#1C73E8] text-white font-bold flex items-center justify-center"
+                                >
+                                  +
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleIncrementEditAddon(addon)}
+                                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[11px] font-semibold text-[#0E2440] transition-colors"
+                              >
+                                + Add
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {(() => {
+                  const catalogNames = new Set(addons.map(a => a.name));
+                  const legacyAddons = editForm.selected_addons.filter(
+                    name => !catalogNames.has(name)
+                  );
+                  if (legacyAddons.length === 0) return null;
+                  return (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {legacyAddons.map((name, idx) => (
+                        <span
+                          key={`${name}-${idx}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#CFE3FA] text-[11px] text-[#0E2440]"
+                        >
+                          <span>{name}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDecrementEditAddon(name)}
+                            aria-label={`Delete ${name}`}
+                            className="text-[#6C86A6] hover:text-[#0E2440]"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                <div className="px-3 py-2 rounded-lg bg-white/80 border border-[#CFE3FA] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#435E7E]">
+                    Total Bill:{' '}
+                    <strong className="text-[#0E2440] font-mono">
+                      {formatRupiah(editComputedTotal)}
+                    </strong>
+                  </span>
+                  {editComputedTotal > client.paid_amount ? (
+                    <span className="text-[#0E2440] font-mono">
+                      Balance due: {formatRupiah(editComputedTotal - client.paid_amount)}
+                    </span>
+                  ) : (
+                    <span className="text-[#0E2440] font-semibold">PAID</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-[#435E7E] font-semibold block">
+                  Stage (Manual Correction)
+                </label>
+                <select
+                  value={editForm.status}
+                  onChange={e =>
+                    setEditForm({ ...editForm, status: e.target.value as BookingStatus })
+                  }
+                  className="w-full px-3 py-2 bg-white border border-[#CFE3FA] rounded-lg text-[#0E2440] font-semibold focus:outline-none focus:border-[#CFE3FA]"
+                >
+                  <option value="confirmed">01 Booking Confirmed</option>
+                  <option value="photo_session">02 Photo Session</option>
+                  <option value="file_uploaded">03 Photo Gallery</option>
+                  <option value="selection_pending">04 Photo Selection</option>
+                  <option value="editing">05 Editing Process</option>
+                  <option value="final_access">06 Final Access</option>
+                  <option value="completed">07 Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <p className="text-[11px] text-[#435E7E]">
+                  Use this to move a client's stage back or change it manually (e.g. from 06 Final Access back to 05 Editing).
+                </p>
+              </div>
+
               <div className="space-y-1 sm:col-span-2">
                 <label className="text-[#435E7E] font-semibold block">Google Drive Folder Link</label>
                 <input
@@ -811,7 +1179,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5"
+                className="px-4 py-2 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Save Changes</span>
@@ -821,16 +1189,16 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         ) : (
           <>
             {/* ================================================================
-                1. SEQUENTIAL PRODUCTION WORKFLOW
+                1. WORKFLOW PRODUKSI BERURUTAN
                ================================================================ */}
             <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl p-4 space-y-3">
               <div className="space-y-0.5">
                 <h3 className="text-sm font-bold text-[#0E2440]">
-                  Sequential Production Workflow
+                  Production Workflow
                 </h3>
                 <p className="text-xs text-[#435E7E]">
                   Current stage:{' '}
-                  <strong className="text-[#1458BA]">{getStageDisplayName()}</strong>
+                  <strong className="text-[#0E2440]">{getStageDisplayName()}</strong>
                 </p>
               </div>
 
@@ -855,20 +1223,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     rel="noreferrer"
                     className="w-full py-2.5 px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Phone className="w-3.5 h-3.5 text-[#1458BA]" />
+                    <Phone className="w-3.5 h-3.5 text-[#0E2440]" />
                     <span>Request Final Payment & Photographer Info (WhatsApp)</span>
                   </a>
-
-                  {client.payment_status !== 'PAID' && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmVerifyPelunasan(true)}
-                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-600 flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Verify Final Payment (Mark PAID & Create Invoice)</span>
-                    </button>
-                  )}
 
                   <button
                     onClick={() =>
@@ -876,7 +1233,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         status: 'photo_session'
                       })
                     }
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#EAF4FF] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <span>Start Photo Session (02 Photo Session)</span>
                     <ArrowRight className="w-4 h-4" />
@@ -887,17 +1244,6 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {/* STAGE 02: Photo Session */}
               {client.status === 'photo_session' && (
                 <div className="space-y-2.5 pt-1">
-                  {client.payment_status !== 'PAID' && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmVerifyPelunasan(true)}
-                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-600 flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Verify Final Payment (Mark PAID & Create Invoice)</span>
-                    </button>
-                  )}
-
                   <button
                     onClick={() => {
                       const deadline = new Date();
@@ -908,7 +1254,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         selection_deadline: deadline.toISOString().split('T')[0]
                       });
                     }}
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
+                    className="w-full py-3 px-4 rounded-xl bg-[#EAF4FF] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <span>Session Done → Move to 03 Photo Gallery</span>
                     <ArrowRight className="w-4 h-4" />
@@ -920,10 +1266,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {client.status === 'file_uploaded' && (
                 <div className="space-y-3 pt-1">
                   <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#435E7E] leading-relaxed">
-                    Gallery is already open in <strong className="text-[#1458BA]">Client Portal</strong>. Subfolder{' '}
+                    Gallery is already open in <strong className="text-[#0E2440]">Client Portal</strong>. Subfolder{' '}
                     <strong className="text-[#0E2440]">JPG, Edited Photos, & Announcement</strong> set automatically{' '}
-                    <strong className="text-[#0E2440]">View Only</strong>, while <strong className="text-emerald-600">RAW</strong> stays{' '}
-                    <strong className="text-emerald-600">Editor</strong>. Waiting for the client to click <strong>Choose Photos to Edit</strong>.
+                    <strong className="text-[#0E2440]">View Only</strong>, while the <strong className="text-[#0E2440]">RAW</strong> stays{' '}
+                    <strong className="text-[#0E2440]">Editor</strong>. Waiting for the client to click <strong>Choose Photos to Edit</strong>.
                   </div>
 
                   <button
@@ -959,8 +1305,8 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     {client.selection_submitted ? (
                       <span>
                         The client has submitted their favorite photos in{' '}
-                        <strong className="text-[#1458BA]">Client Portal</strong> (
-                        <strong className="text-emerald-600 font-mono">
+                        <strong className="text-[#0E2440]">Client Portal</strong> (
+                        <strong className="text-[#0E2440] font-mono">
                           {selectedPhotoCodes.length} / {client.edit_quota}
                         </strong>{' '}
                         photos selected). Ready to finalize for Editing.
@@ -968,7 +1314,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     ) : (
                       <span>
                         Waiting for the client to choose favorite photos in{' '}
-                        <strong className="text-[#1458BA]">Client Portal</strong> (
+                        <strong className="text-[#0E2440]">Client Portal</strong> (
                         {selectedPhotoCodes.length} / {client.edit_quota} photos selected).
                       </span>
                     )}
@@ -987,8 +1333,10 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                             : ['AP-0101', 'AP-0102', 'AP-0103', 'AP-0104', 'AP-0105'],
                         selected_photos_count:
                           selectedPhotoCodes.length > 0 ? selectedPhotoCodes.length : 5,
-                        selection_submitted_at: new Date().toISOString().split('T')[0],
-                        editing_deadline: deadline.toISOString().split('T')[0]
+                        selection_submitted_at:
+                          client.selection_submitted_at || new Date().toISOString().split('T')[0],
+                        editing_deadline:
+                          client.editing_deadline || deadline.toISOString().split('T')[0]
                       });
                     }}
                     className="w-full py-3 px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#1C73E8]/50 text-[#1458BA] text-xs font-bold flex items-center justify-center gap-2 transition-colors"
@@ -999,73 +1347,283 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 </div>
               )}
 
-              {/* STAGE 05: Editing */}
-              {client.status === 'editing' && (
-                <div className="space-y-3 pt-1">
-                  <div className="p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#435E7E]">
-                        Client's Selected Photo Codes ({sortedPhotoCodes.length} Photos):
-                      </span>
+              {/* STAGE 05: Editing (Opsi 1 — 2-Kolom Kompak) */}
+              {client.status === 'editing' && (() => {
+                const daysLeft = (() => {
+                  if (!client.editing_deadline) return null;
+                  const now = new Date();
+                  const todayMid = new Date(
+                    now.getFullYear(),
+                    now.getMonth(),
+                    now.getDate()
+                  ).getTime();
+                  const targetMid = new Date(
+                    `${client.editing_deadline.slice(0, 10)}T00:00:00`
+                  ).getTime();
+                  if (!Number.isFinite(targetMid)) return null;
+                  return Math.round((targetMid - todayMid) / 86400000);
+                })();
+
+                const deadlineSubLabel =
+                  daysLeft === null
+                    ? 'Click the pencil icon to set'
+                    : daysLeft < 0
+                    ? `Late ${Math.abs(daysLeft)} days`
+                    : daysLeft === 0
+                    ? 'Due today'
+                    : `D-${daysLeft}`;
+
+                const handleSaveDeadline = () => {
+                  const trimmed = deadlineDraft.trim();
+                  if (!trimmed) return;
+                  onUpdateClient(client.id, { editing_deadline: trimmed });
+                  setIsEditingDeadline(false);
+                };
+
+                const handleReopenPhotoSelection = () => {
+                  const ok = window.confirm(
+                    `Reopen photo selection for ${client.client_name} in the Client Portal?\n\nThe ${sortedPhotoCodes.length} previously chosen photos and the current editing deadline are kept. The client only swaps the photos they want and sends the list again.`
+                  );
+                  if (!ok) return;
+                  const nextWf = { ...(client.fg_workflow || {}) };
+                  delete nextWf.raw;
+                  delete nextWf.raw_sessions;
+                  onUpdateClient(client.id, {
+                    status: 'selection_pending',
+                    selection_submitted: false,
+                    fg_workflow: Object.keys(nextWf).length > 0 ? nextWf : undefined
+                  });
+                };
+
+                return (
+                  <div className="space-y-2.5 pt-1">
+                    {/* 2-Column Compact Metric Tiles */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Left Tile: Collapsible Photo List Trigger + Quick Copy Icon */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setIsPhotoListOpen(prev => !prev)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setIsPhotoListOpen(prev => !prev);
+                          }
+                        }}
+                        aria-expanded={isPhotoListOpen}
+                        className="p-2.5 rounded-xl bg-white/90 hover:bg-[#EAF4FF] border border-[#CFE3FA] transition-colors cursor-pointer flex flex-col gap-0.5 text-left"
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                          <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#6C86A6]">
+                            PHOTO LIST
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                handleCopyPhotoList();
+                              }}
+                              title={copiedPhotoList ? 'Copied!' : 'Copy photo code list'}
+                              aria-label="Copy photo code list"
+                              className="w-6 h-6 rounded-md bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] inline-flex items-center justify-center transition-colors cursor-pointer"
+                            >
+                              {copiedPhotoList ? (
+                                <Check className="w-3 h-3 text-[#0E2440]" />
+                              ) : (
+                                <Copy className="w-3 h-3 text-[#0E2440]" />
+                              )}
+                            </button>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 text-[#435E7E] transition-transform ${
+                                isPhotoListOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </div>
+                        </div>
+                        <div className="text-sm font-bold font-mono text-[#0E2440]">
+                          {sortedPhotoCodes.length} Photos
+                        </div>
+                        <div className="text-[10.5px] text-[#6C86A6] truncate">
+                          {copiedPhotoList
+                            ? 'List copied!'
+                            : `Disetor ${formatDayMonthIndo(
+                                client.selection_submitted_at || client.updated_at
+                              )} · ${isPhotoListOpen ? 'Click to close' : 'Click to open'}`}
+                        </div>
+                      </div>
+
+                      {/* Right Tile: Deadline Editing + Pencil Icon-Only Button */}
+                      <div className="p-2.5 rounded-xl bg-white/90 border border-[#CFE3FA] flex flex-col gap-0.5">
+                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                          <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#6C86A6]">
+                            DEADLINE EDITING
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeadlineDraft(client.editing_deadline || '');
+                              setIsEditingDeadline(prev => !prev);
+                            }}
+                            title="Sunting deadline editing"
+                            aria-label="Sunting deadline editing"
+                            className={`w-6 h-6 rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              isEditingDeadline
+                                ? 'bg-[#1C73E8] text-white border-[#CFE3FA]'
+                                : 'bg-[#EAF4FF] hover:bg-[#DCEEFF] border-[#CFE3FA] text-[#0E2440]'
+                            }`}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="text-sm font-bold font-mono text-[#0E2440] truncate">
+                          {client.editing_deadline
+                            ? formatDateIndo(client.editing_deadline)
+                            : 'Not set'}
+                        </div>
+                        <div className="text-[10.5px] font-mono text-[#6C86A6] truncate">
+                          {deadlineSubLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Inline Deadline Date Editor (opens when pencil icon is clicked) */}
+                    {isEditingDeadline && (
+                      <div className="p-2.5 rounded-xl bg-white border border-[#CFE3FA] space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#435E7E]">
+                          <span className="font-semibold text-[#0E2440]">Edit Deadline Editing</span>
+                          <span>Kept when the client revises the list</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="date"
+                            value={deadlineDraft}
+                            onChange={e => setDeadlineDraft(e.target.value)}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-mono text-[#0E2440] focus:outline-none focus:border-[#CFE3FA]"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleSaveDeadline}
+                            disabled={!deadlineDraft.trim()}
+                            className="px-3 py-1.5 rounded-lg bg-[#1C73E8] hover:bg-[#1C73E8] disabled:opacity-40 text-white text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeadlineDraft(client.editing_deadline || '');
+                              setIsEditingDeadline(false);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] text-xs font-semibold cursor-pointer shrink-0"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Collapsible Photo List Content (hidden by default) */}
+                    {isPhotoListOpen && (
+                      <div className="p-3 bg-white border border-[#CFE3FA] rounded-xl space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-[#435E7E]">
+                            List submitted on:{' '}
+                            <strong className="text-[#0E2440]">
+                              {formatDayMonthIndo(
+                                client.selection_submitted_at || client.updated_at
+                              )}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyPhotoList}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#0E2440] border border-[#CFE3FA] flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            {copiedPhotoList ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedPhotoList ? 'Copied!' : 'Copy'}</span>
+                          </button>
+                        </div>
+
+                        <div className="max-h-56 overflow-y-auto pr-1">
+                          {sortedPhotoCodes.length === 0 ? (
+                            <p className="text-[11px] text-[#6C86A6] py-1">
+                              No photo codes recorded yet.
+                            </p>
+                          ) : (
+                            <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[11px] font-mono text-[#0E2440]">
+                              {sortedPhotoCodes.map((code, idx) => (
+                                <li key={`${code}-${idx}`} className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-[#6C86A6] w-5 text-right shrink-0">
+                                    {idx + 1}.
+                                  </span>
+                                  <span className="text-[#0E2440] font-bold shrink-0">
+                                    {extractLastThreeDigits(code)}
+                                  </span>
+                                  <span className="text-[10px] text-[#6C86A6] truncate">
+                                    ({code})
+                                  </span>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Split Action Row: Buka Ulang List + Selesai & Final Access */}
+                    <div className="grid grid-cols-1 sm:grid-cols-[0.88fr_1.12fr] gap-2">
                       <button
                         type="button"
-                        onClick={handleCopyPhotoList}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors flex items-center gap-1.5 shrink-0 ${
-                          copiedPhotoList
-                            ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                            : 'bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] text-[#1458BA] border-[#1C73E8]/40'
-                        }`}
-                        title="Copy the sorted photo list to send to the editor"
+                        onClick={handleReopenPhotoSelection}
+                        className="py-2.5 px-3 rounded-xl bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        title="Let the client change their photo picks in the Client Portal without deleting the old list & deadline"
                       >
-                        {copiedPhotoList ? (
-                          <Check className="w-3 h-3 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3 h-3 text-[#1458BA]" />
-                        )}
-                        <span>{copiedPhotoList ? 'Copied!' : 'Copy'}</span>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reopen List</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Are the edited files for ${client.client_name} fully uploaded, and do you want to open 06 Final Access?`
+                            )
+                          ) {
+                            onFinishEditingAndOpenFinalAccess(client.id);
+                          }
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-[#1C73E8] hover:bg-[#1C73E8] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>EDITING DONE & OPEN FINAL ACCESS</span>
                       </button>
                     </div>
-
-                    <div className="p-2.5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA]/70 rounded-lg text-[11px] font-mono text-[#1458BA] space-y-1">
-                      <div className="text-[#435E7E]">
-                        List submitted on:{' '}
-                        <span className="text-[#0E2440] font-semibold">
-                          {formatDayMonthIndo(client.selection_submitted_at || client.updated_at)}
-                        </span>
-                      </div>
-                      <ol className="space-y-0.5 pt-1 text-[#0E2440]">
-                        {sortedPhotoCodes.map((code, idx) => (
-                          <li key={`${code}-${idx}`} className="flex items-center gap-2">
-                            <span className="text-[#6C86A6] w-5 text-right">{idx + 1}.</span>
-                            <span className="text-[#1458BA] font-bold">
-                              {extractLastThreeDigits(code)}
-                            </span>
-                            <span className="text-[10px] text-[#6C86A6]">({code})</span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
                   </div>
-
-                  <button
-                    onClick={() => onFinishEditingAndOpenFinalAccess(client.id)}
-                    className="w-full py-3 px-4 rounded-xl bg-[#E792AE] hover:bg-[#1C73E8] text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>EDITING DONE & OPEN FINAL ACCESS</span>
-                  </button>
-                </div>
-              )}
+                );
+              })()}
 
               {/* STAGE 06: Final Access */}
               {client.status === 'final_access' && (
                 <div className="space-y-2.5 pt-1">
                   <button
-                    onClick={() =>
-                      onUpdateClient(client.id, {
-                        status: 'completed'
-                      })
-                    }
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Mark project ${client.client_name} as 07 Completed?`
+                        )
+                      ) {
+                        onUpdateClient(client.id, {
+                          status: 'completed'
+                        });
+                      }
+                    }}
                     className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#FFFFFF] text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-md"
                   >
                     <CheckCircle2 className="w-4 h-4" />
@@ -1076,7 +1634,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               {/* STAGE 07: Completed */}
               {client.status === 'completed' && (
-                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2">
+                <div className="p-4 bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl space-y-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-emerald-600">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>07 Completed — All Stages Done</span>
@@ -1086,13 +1644,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       <div className="flex items-center justify-between flex-wrap gap-2">
                         <div className="flex items-center gap-1 text-[#1458BA]">
                           {Array.from({ length: client.feedback_rating }).map((_, idx) => (
-                            <Star key={idx} className="w-3.5 h-3.5 fill-[#1C73E8] text-[#1458BA]" />
+                            <Star key={idx} className="w-3.5 h-3.5 fill-white text-[#0E2440]" />
                           ))}
                           <span className="ml-1 font-mono font-bold">
                             ({client.feedback_rating}/5)
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 text-[10px] font-mono bg-[#1C73E8]/15 text-[#1458BA] border border-[#1C73E8]/30 rounded">
+                        <span className="px-2 py-0.5 text-[10px] font-mono bg-[#EAF4FF] text-[#0E2440] border border-[#CFE3FA] rounded">
                           Vendor & FG:{' '}
                           {client.photographer?.trim() && client.photographer !== 'Unassigned'
                             ? client.photographer
@@ -1144,7 +1702,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     className="flex-1 px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-xs text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                   >
                     <option value="">-- Choose Photographer --</option>
-                    {photographers.map(fg => (
+                    {sortedPhotographers.map(fg => (
                       <option key={fg} value={fg}>
                         {fg}
                       </option>
@@ -1158,7 +1716,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       onUpdateClient(client.id, { photographer: quickFg });
                       setQuickFg('');
                     }}
-                    className="px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] disabled:opacity-40 rounded-lg transition-colors shrink-0"
+                    className="px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] disabled:opacity-40 rounded-lg transition-colors shrink-0"
                   >
                     Save Photographer
                   </button>
@@ -1166,80 +1724,161 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               </section>
             )}
 
-            {/* 2. Client Profile & Fast Actions */}
-            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5" />
-                  <span>Client Profile & Contact</span>
-                </h3>
+            {onMarkRawComplete && onCheckRawNow && (
+              <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
                 <button
                   type="button"
-                  onClick={handleCopyPhotographerChat}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
-                    copiedBrief
-                      ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                      : 'bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border-[#1C73E8]/35'
-                  }`}
-                  title="Copy client data & WhatsApp chat format for the photographer"
+                  onClick={() => toggleSection('fg')}
+                  aria-expanded={isSectionOpen('fg')}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
                 >
-                  {copiedBrief ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
-                  )}
-                  <span>{copiedBrief ? 'Copied!' : 'Copy Chat Format'}</span>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Photographer Workflow</span>
+                    </span>
+                    <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                      {client.photographer?.trim() && client.photographer !== 'Unassigned'
+                        ? client.photographer
+                        : 'No photographer assigned'}
+                      {client.fg_workflow?.gcal_session?.synced_at ? ' · Calendar sent' : ''}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#435E7E] shrink-0 transition-transform ${
+                      isSectionOpen('fg') ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
-              </div>
+                {isSectionOpen('fg') && (
+                  <div className="px-3 pb-3 pt-1 border-t border-[#CFE3FA]">
+                    <FgWorkflowSection
+                      client={client}
+                      photographerProfiles={photographerProfiles}
+                      isDriveConnected={isDriveConnected}
+                      onMarkRawComplete={onMarkRawComplete}
+                      onCheckRawNow={onCheckRawNow}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-[#6C86A6] block">Campus</span>
-                  <span className="text-[#0E2440] font-medium">{client.campus}</span>
-                </div>
-                <div>
-                  <span className="text-[#6C86A6] block">Operational Region</span>
-                  <span className="text-[#0E2440] font-medium uppercase font-mono">
-                    {client.region_id}
+            {/* 2. Client Profile & Fast Actions (Collapsible Accordion) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('profile')}
+                aria-expanded={isSectionOpen('profile')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5" />
+                    <span>Client Profile & Contact</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    {client.campus} · {client.phone}
                   </span>
                 </div>
-                <div>
-                  <span className="text-[#6C86A6] block">WhatsApp</span>
-                  <a
-                    href={buildWhatsAppLink(
-                      client.phone,
-                      `Hi ${client.client_name}, greetings from Analogi Pict regarding graduation session #${client.order_id}...`
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-emerald-600 hover:underline flex items-center gap-1 font-mono mt-0.5"
-                  >
-                    <Phone className="w-3 h-3" />
-                    <span>{client.phone}</span>
-                  </a>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#435E7E] shrink-0 transition-transform ${
+                    isSectionOpen('profile') ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isSectionOpen('profile') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleCopyPhotographerChat}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-full border transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                        copiedBrief
+                          ? 'bg-[#EAF4FF] text-[#0E2440] border-[#CFE3FA]'
+                          : 'bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#0E2440] border-[#CFE3FA]'
+                      }`}
+                      title="Copy client data & WhatsApp chat format for the photographer"
+                    >
+                      {copiedBrief ? (
+                        <Check className="w-3.5 h-3.5 text-[#0E2440]" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedBrief ? 'Copied!' : 'Copy Chat Format'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <span className="text-[#435E7E] block">Campus</span>
+                      <span className="text-[#0E2440] font-medium">{client.campus}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#435E7E] block">Operational Region</span>
+                      <span className="text-[#0E2440] font-medium uppercase font-mono">
+                        {client.region_id}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#435E7E] block">WhatsApp</span>
+                      <a
+                        href={buildWhatsAppLink(
+                          client.phone,
+                          `Hi ${client.client_name}, greetings from Analogi Pict regarding graduation session #${client.order_id}...`
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-600 hover:underline flex items-center gap-1 font-mono mt-0.5"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span>{client.phone}</span>
+                      </a>
+                    </div>
+                    <div>
+                      <span className="text-[#435E7E] block">Instagram</span>
+                      <span className="text-[#0E2440] font-mono">{client.instagram || '-'}</span>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[#6C86A6] block">Instagram</span>
-                  <span className="text-[#435E7E] font-mono">{client.instagram || '-'}</span>
-                </div>
-              </div>
+              )}
             </section>
 
-            {/* 3. Booking Details */}
-            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
-              <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Schedule & Package Details</span>
-              </h3>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-[#6C86A6] block">Booking Date</span>
-                  <span className="text-[#0E2440] font-mono">
-                    {formatDateIndo(client.booking_date)}
+            {/* 3. Booking Details (Collapsible Accordion) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('schedule')}
+                aria-expanded={isSectionOpen('schedule')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Schedule & Package Details</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    {formatDateIndo(client.photo_date)} · {client.session_time} · {client.package_name}
                   </span>
                 </div>
-                <div>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#435E7E] shrink-0 transition-transform ${
+                    isSectionOpen('schedule') ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isSectionOpen('schedule') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-3">
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <span className="text-[#435E7E] block">Booking Date</span>
+                      <span className="text-[#0E2440] font-mono">
+                        {formatDateIndo(client.booking_date)}
+                      </span>
+                    </div>
+                    <div>
                   <span className="text-[#6C86A6] block">Photo Session Date</span>
                   <span className="text-[#0E2440] font-bold font-mono text-emerald-600">
                     {formatDateIndo(client.photo_date)}
@@ -1255,7 +1894,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                     className={`font-semibold ${
                       client.photographer?.trim() && client.photographer !== 'Unassigned'
                         ? 'text-[#0E2440]'
-                        : 'text-amber-600 italic'
+                        : 'text-[#0E2440] italic'
                     }`}
                   >
                     {client.photographer?.trim() && client.photographer !== 'Unassigned'
@@ -1265,30 +1904,312 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 </div>
                 <div>
                   <span className="text-[#6C86A6] block">Package Name</span>
-                  <span className="text-[#1458BA] font-semibold">{client.package_name}</span>
+                  <span className="text-[#0E2440] font-semibold">{client.package_name}</span>
                 </div>
                 <div>
                   <span className="text-[#6C86A6] block">Included Edit Quota</span>
                   <span className="text-[#0E2440] font-mono">{client.edit_quota} Photos</span>
                 </div>
               </div>
+
+              {/* Pengaturan Multi-Sesi & FG per Sesi (1 ID & 1 PIN, Google Calendar terpisah per FG) */}
+              {(() => {
+                const syncSessionsToClient = (nextSessions: ClientSessionItem[]) => {
+                  const assignedFgs = Array.from(
+                    new Set(
+                      nextSessions
+                        .map(s => (s.photographer || '').trim())
+                        .filter(fg => fg && fg !== 'Unassigned')
+                    )
+                  );
+                  const summaryFg = assignedFgs.length > 0 ? assignedFgs.join(' & ') : 'Unassigned';
+                  const summaryTime = nextSessions.map(s => s.session_time).filter(Boolean).join(' & ');
+                  const summaryPkg = nextSessions.map(s => s.package_name).filter(Boolean).join(' + ');
+                  const summaryQuota = nextSessions.reduce((sum, s) => sum + (s.edit_quota || 0), 0);
+                  onUpdateClient(client.id, {
+                    sessions: nextSessions.length > 1 ? nextSessions : undefined,
+                    photographer: summaryFg,
+                    session_time: summaryTime || client.session_time,
+                    package_name: summaryPkg || client.package_name,
+                    edit_quota: summaryQuota > 0 ? summaryQuota : client.edit_quota
+                  });
+                };
+
+                const handleAddSecondSession = () => {
+                  const baseSessions: ClientSessionItem[] =
+                    Array.isArray(client.sessions) && client.sessions.length > 0
+                      ? client.sessions
+                      : [
+                          {
+                            id: 's1',
+                            session_no: 1,
+                            package_id: client.package_id,
+                            package_name: client.package_name,
+                            package_price: client.package_price,
+                            edit_quota: client.edit_quota,
+                            selected_addons: client.selected_addons || [],
+                            session_time: client.session_time || '08:30 - 10:00',
+                            photo_location: client.photo_location || '',
+                            photographer: client.photographer || 'Unassigned',
+                            notes: client.notes || '',
+                            file_uploaded: client.file_uploaded
+                          }
+                        ];
+                  const nextNo = baseSessions.length + 1;
+                  const defaultPkg =
+                    packages.find(p => p.region === client.region_id && p.is_active) || packages[0];
+                  const newSession: ClientSessionItem = {
+                    id: `s${nextNo}`,
+                    session_no: nextNo,
+                    package_id: defaultPkg?.id || client.package_id,
+                    package_name: defaultPkg?.name || client.package_name,
+                    package_price: defaultPkg?.price || 0,
+                    edit_quota: defaultPkg?.edit_quota || 15,
+                    session_time: '11:00 - 12:30',
+                    photo_location: client.photo_location || '',
+                    photographer: 'Unassigned',
+                    notes: '',
+                    file_uploaded: false
+                  };
+                  const nextList = [...baseSessions, newSession];
+                  const addedPrice = newSession.package_price || 0;
+                  const assignedFgs = Array.from(
+                    new Set(
+                      nextList
+                        .map(s => (s.photographer || '').trim())
+                        .filter(fg => fg && fg !== 'Unassigned')
+                    )
+                  );
+                  onUpdateClient(client.id, {
+                    sessions: nextList,
+                    photographer: assignedFgs.length > 0 ? assignedFgs.join(' & ') : 'Unassigned',
+                    session_time: nextList.map(s => s.session_time).join(' & '),
+                    package_name: nextList.map(s => s.package_name).join(' + '),
+                    package_price: nextList.reduce((sum, s) => sum + (s.package_price || 0), 0),
+                    edit_quota: nextList.reduce((sum, s) => sum + (s.edit_quota || 0), 0),
+                    total_price: (client.total_price || client.package_price) + addedPrice
+                  });
+                };
+
+                const handleRemoveSession = (removeIdx: number) => {
+                  const current = Array.isArray(client.sessions) ? client.sessions : [];
+                  if (current.length <= 1) return;
+                  const target = current[removeIdx];
+                  if (!target) return;
+                  if (
+                    !window.confirm(
+                      `Remove Session ${target.session_no} (${target.package_name} · ${target.session_time})? The total price and edit quota adjust automatically.`
+                    )
+                  ) {
+                    return;
+                  }
+
+                  const remaining = current
+                    .filter((_, i) => i !== removeIdx)
+                    .map((item, i) => ({
+                      ...item,
+                      session_no: i + 1
+                    }));
+
+                  const assignedFgs = Array.from(
+                    new Set(
+                      remaining
+                        .map(s => (s.photographer || '').trim())
+                        .filter(fg => fg && fg !== 'Unassigned')
+                    )
+                  );
+                  const remainingPkgPrice = remaining.reduce(
+                    (sum, s) => sum + (s.package_price || 0),
+                    0
+                  );
+                  const currentAddonsTotal = (client.selected_addons || []).reduce(
+                    (sum, addonName) => {
+                      const matched = addons.find(a => a.name === addonName);
+                      return sum + (matched?.price ?? 0);
+                    },
+                    0
+                  );
+                  const nextTotalPrice =
+                    remainingPkgPrice > 0
+                      ? remainingPkgPrice + currentAddonsTotal
+                      : Math.max(0, (client.total_price || client.package_price) - (target.package_price || 0));
+                  const nextPaymentStatus =
+                    client.paid_amount >= nextTotalPrice && nextTotalPrice > 0 ? 'PAID' : 'DP';
+
+                  onUpdateClient(client.id, {
+                    sessions: remaining.length > 1 ? remaining : undefined,
+                    photographer: assignedFgs.length > 0 ? assignedFgs.join(' & ') : 'Unassigned',
+                    session_time: remaining.map(s => s.session_time).filter(Boolean).join(' & '),
+                    package_id: remaining[0]?.package_id || client.package_id,
+                    package_name: remaining.map(s => s.package_name).filter(Boolean).join(' + '),
+                    package_price: remainingPkgPrice || client.package_price,
+                    edit_quota: remaining.reduce((sum, s) => sum + (s.edit_quota || 0), 0),
+                    total_price: nextTotalPrice,
+                    payment_status: nextPaymentStatus
+                  });
+                };
+
+                const hasMulti = Array.isArray(client.sessions) && client.sessions.length > 1;
+                const fgChoices = [
+                  'Unassigned',
+                  ...sortedPhotographers.filter(p => p && p !== 'Unassigned' && p !== 'Other (Type Manually)')
+                ];
+
+                return (
+                  <div className="pt-3 mt-1 border-t border-[#CFE3FA] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#1458BA]">
+                        {hasMulti
+                          ? `Multi-Session Schedule (${client.sessions!.length} sessions · separate photographers & Calendar)`
+                          : 'Another Session on the Same Day?'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAddSecondSession}
+                        className="px-2.5 py-1 rounded-lg bg-[#1C73E8]/15 hover:bg-[#1458BA]/25 border border-[#1C73E8]/40 text-[11px] font-semibold text-[#1458BA] cursor-pointer whitespace-nowrap"
+                      >
+                        + Add Session
+                      </button>
+                    </div>
+
+                    {hasMulti && (
+                      <div className="space-y-2">
+                        {client.sessions!.map((s, idx) => (
+                          <div
+                            key={s.id}
+                            className="p-3 rounded-xl bg-white border border-[#CFE3FA] space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-full bg-[#1C73E8]/20 border border-[#1C73E8]/40 text-[10.5px] font-bold text-[#1458BA]">
+                                  Sessions {s.session_no}
+                                </span>
+                                <span className="text-xs font-semibold text-[#0E2440] truncate">
+                                  {s.package_name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {s.drive_jpg_subfolder_url && (
+                                  <a
+                                    href={s.drive_jpg_subfolder_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10.5px] font-semibold text-sky-600 hover:underline"
+                                  >
+                                    JPG {s.session_no}
+                                  </a>
+                                )}
+                                {s.drive_raw_subfolder_url && (
+                                  <a
+                                    href={s.drive_raw_subfolder_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10.5px] font-semibold text-[#0E2440] hover:underline"
+                                  >
+                                    RAW {s.session_no}
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSession(idx)}
+                                  title={`Remove Session ${s.session_no}`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[10.5px] font-semibold text-rose-700 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                              <div className="space-y-1">
+                                <label className="text-[10px] font-semibold text-[#435E7E] uppercase block">
+                                  Photographer, session {s.session_no} (Separate Calendar Invites)
+                                </label>
+                                <select
+                                  value={s.photographer || 'Unassigned'}
+                                  onChange={e => {
+                                    const next = client.sessions!.map((item, i) =>
+                                      i === idx ? { ...item, photographer: e.target.value } : item
+                                    );
+                                    syncSessionsToClient(next);
+                                  }}
+                                  className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#CFE3FA] text-xs text-[#0E2440] focus:outline-none focus:border-[#CFE3FA]"
+                                >
+                                  {!fgChoices.includes(s.photographer || 'Unassigned') && s.photographer && (
+                                    <option value={s.photographer}>{s.photographer}</option>
+                                  )}
+                                  {fgChoices.map(fg => (
+                                    <option key={fg} value={fg}>
+                                      {fg}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className="space-y-1">
+                                <label className="text-[10px] font-semibold text-[#435E7E] uppercase block">
+                                  Session Time {s.session_no} (WIB)
+                                </label>
+                                <SessionTimePicker
+                                  compact
+                                  value={s.session_time}
+                                  onChange={val => {
+                                    const next = client.sessions!.map((item, i) =>
+                                      i === idx ? { ...item, session_time: val } : item
+                                    );
+                                    syncSessionsToClient(next);
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+                </div>
+              )}
             </section>
 
-            {/* 4. Payment Summary */}
-            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                  <DollarSign className="w-3.5 h-3.5" />
-                  <span>Payment Status</span>
-                </h3>
-                <span
-                  className={`px-2 py-0.5 text-xs font-bold rounded border ${paymentBadge.badgeBg} ${paymentBadge.badgeText} ${paymentBadge.badgeBorder}`}
-                >
-                  {paymentBadge.label}
-                </span>
-              </div>
+            {/* 4. Payment Summary (Collapsible Accordion - Single Verifikasi Pelunasan Button!) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('payment')}
+                aria-expanded={isSectionOpen('payment')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <DollarSign className="w-3.5 h-3.5" />
+                    <span>Payment Status</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    {client.payment_status === 'PAID'
+                      ? `Paid · ${formatRupiah(client.paid_amount)}`
+                      : `Deposit · Balance ${formatRupiah(remainingBalance)}`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`px-2 py-0.5 text-[10.5px] font-bold rounded-full border bg-[#EAF4FF] text-[#0E2440] border-[#CFE3FA]`}
+                  >
+                    {paymentBadge.label}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#435E7E] transition-transform ${
+                      isSectionOpen('payment') ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
 
-              <div className="p-3 bg-[#EAF4FF] rounded-lg grid grid-cols-3 gap-2 text-center text-xs">
+              {isSectionOpen('payment') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-3">
+                  <div className="p-3 bg-black/25 border border-[#CFE3FA] rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
                 <div>
                   <span className="text-[10px] text-[#6C86A6] uppercase">Total Bill</span>
                   <span className="font-bold text-[#0E2440] block mt-0.5 font-tabular">
@@ -1305,7 +2226,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <span className="text-[10px] text-[#6C86A6] uppercase">Remaining Balance</span>
                   <span
                     className={`font-bold block mt-0.5 font-tabular ${
-                      remainingBalance > 0 ? 'text-amber-600' : 'text-[#6C86A6]'
+                      remainingBalance > 0 ? 'text-[#0E2440]' : 'text-[#6C86A6]'
                     }`}
                   >
                     {formatRupiah(remainingBalance)}
@@ -1332,7 +2253,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                             {formatDateIndo(tx.date)}
                           </span>
                         </div>
-                        <span className="font-mono font-bold text-emerald-600">
+                        <span className="font-mono font-bold text-[#0E2440]">
                           {formatRupiah(tx.amount)}
                         </span>
                       </div>
@@ -1344,12 +2265,12 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
               {confirmVerifyPelunasan &&
                 createPortal(
                   <div
-                    className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[#3A2631]/35 backdrop-blur-sm"
+                    className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-white/35 backdrop-blur-sm"
                     onMouseDown={e => {
                       if (e.target === e.currentTarget && !isVerifyingPelunasan) setConfirmVerifyPelunasan(false);
                     }}
                   >
-                    <div className="w-full max-w-md p-6 rounded-2xl bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 shadow-[0_30px_80px_-20px_rgba(150, 60, 95, 0.18)] space-y-4 text-xs">
+                    <div className="w-full max-w-md p-6 rounded-2xl bg-white border border-[#CFE3FA] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] space-y-4 text-xs">
                       <div className="flex items-center gap-3">
                         <span className="flex items-center justify-center w-10 h-10 rounded-full bg-[#1C73E8]/15 border border-[#1C73E8]/40">
                           <CloudUpload className="w-5 h-5 text-[#1458BA]" />
@@ -1358,9 +2279,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           Confirm Final Payment & Send Invoice
                         </div>
                       </div>
-                      <p className="text-[#B4B8C2] leading-relaxed">
-                        Payment status of <strong className="text-[#0E2440]">{client.client_name}</strong>{' '}
-                        will be changed to <strong className="text-emerald-600">PAID</strong>, Invoice PDF{' '}
+                      <p className="text-[#435E7E] leading-relaxed">
+                        Payment status <strong className="text-[#0E2440]">{client.client_name}</strong>{' '}
+                        will be changed to <strong className="text-[#0E2440]">PAID</strong>, Invoice PDF{' '}
                         <span className="font-mono text-[#1458BA]">{buildInvoiceNumber(client)}</span>{' '}
                         will be created automatically{' '}
                         {isDriveConnected
@@ -1372,7 +2293,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isVerifyingPelunasan}
                           onClick={() => setConfirmVerifyPelunasan(false)}
-                          className="px-4 py-2 rounded-lg text-[#435E7E] bg-[#EAF4FF] border border-[#E9CFDA] hover:bg-[#EAF4FF]"
+                          className="px-4 py-2 rounded-lg text-[#435E7E] bg-[#EAF4FF] border border-[#CFE3FA] hover:bg-[#EAF4FF]"
                         >
                           Cancel
                         </button>
@@ -1380,7 +2301,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isVerifyingPelunasan}
                           onClick={handleConfirmVerifyPelunasan}
-                          className="px-4 py-2 rounded-lg font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#F9CAD8] flex items-center gap-1.5 disabled:opacity-70"
+                          className="px-4 py-2 rounded-lg font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#DCEEFF] flex items-center gap-1.5 disabled:opacity-70"
                         >
                           {isVerifyingPelunasan ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1409,7 +2330,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmVerifyPelunasan(true)}
-                    className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                    className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] rounded-lg transition-colors flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Verify Final Payment (PAID)</span>
@@ -1433,13 +2354,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       <span className="text-[10px] uppercase tracking-wider text-[#435E7E] block">
                         Official Final Payment Invoice
                       </span>
-                      <span className="font-mono font-bold text-[#1458BA]">
+                      <span className="font-mono font-bold text-[#0E2440]">
                         {buildInvoiceNumber(client)}
                       </span>
                     </div>
 
                     {client.invoice_drive_status === 'uploaded' ? (
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-600 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] text-[10px] font-bold">
                         Sent to Drive
                       </span>
                     ) : client.invoice_drive_status === 'error' ? (
@@ -1455,13 +2376,13 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </div>
 
                   {client.invoice_drive_error && client.invoice_drive_status === 'error' && (
-                    <p className="text-[11px] text-amber-600 leading-relaxed">
+                    <p className="text-[11px] text-[#0E2440] leading-relaxed">
                       {client.invoice_drive_error}
                     </p>
                   )}
 
                   {confirmSendDrive && (
-                    <div className="p-2.5 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 space-y-2">
+                    <div className="p-2.5 rounded-lg bg-white border border-[#CFE3FA] space-y-2">
                       <p className="text-[11px] text-[#435E7E]">
                         Upload the PDF invoice to the Google Drive folder{' '}
                         <strong className="text-[#0E2440]">{client.client_name}</strong>?
@@ -1479,7 +2400,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                           type="button"
                           disabled={isSendingDrive}
                           onClick={handleConfirmSendDriveOnly}
-                          className="px-2.5 py-1 rounded font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
+                          className="px-2.5 py-1 rounded font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1"
                         >
                           {isSendingDrive && <Loader2 className="w-3 h-3 animate-spin" />}
                           <span>Send Now</span>
@@ -1494,14 +2415,14 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       onClick={() => onOpenInvoicePreview(client)}
                       className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg flex items-center gap-1"
                     >
-                      <FileText className="w-3 h-3 text-[#1458BA]" />
+                      <FileText className="w-3 h-3 text-[#0E2440]" />
                       <span>View Invoice</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => downloadInvoicePdf(client, transactions, addons)}
-                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#1458BA] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/30 rounded-lg flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0E2440] bg-white hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-lg flex items-center gap-1"
                     >
                       <Download className="w-3 h-3" />
                       <span>Download PDF</span>
@@ -1512,7 +2433,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                         href={client.invoice_drive_file_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2.5 py-1.5 text-[11px] font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-[11px] font-semibold text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg flex items-center gap-1"
                       >
                         <span>Open in Drive</span>
                         <ExternalLink className="w-3 h-3" />
@@ -1521,7 +2442,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmSendDrive(true)}
-                        className="px-2.5 py-1.5 text-[11px] font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg flex items-center gap-1"
+                        className="px-2.5 py-1.5 text-[11px] font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] rounded-lg flex items-center gap-1"
                       >
                         <CloudUpload className="w-3 h-3" />
                         <span>Send to Drive</span>
@@ -1530,197 +2451,324 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                   </div>
                 </div>
               )}
+                </div>
+              )}
             </section>
 
-            {/* 5. Drive & Portal Access */}
-            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  <span>Google Drive & Client Portal Access</span>
-                </h3>
-                {!isPlaceholderDriveFolder(client.drive_folder_url) && (
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-600 text-[10px] font-bold">
-                    Active Drive Folder
+            {/* Google Drive & File (Collapsible Accordion) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('drive')}
+                aria-expanded={isSectionOpen('drive')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Google Drive &amp; File</span>
                   </span>
-                )}
-              </div>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    Main Drive · JPG, Edited Photos, Announcement, RAW
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {!isPlaceholderDriveFolder(client.drive_folder_url) && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#EAF4FF] border border-[#CFE3FA] text-[#0E2440] text-[10px] font-semibold">
+                      Drive Active
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#435E7E] transition-transform ${
+                      isSectionOpen('drive') ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
 
-              <div className="space-y-2.5 text-xs">
-                <div className="p-3 bg-[#EAF4FF] rounded-lg space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-[#6C86A6] block text-[10px] uppercase">
-                        Main Drive Path Structure
-                      </span>
-                      <span className="font-mono text-[#1458BA] text-[11px] break-all block mt-0.5">
-                        {client.drive_folder_path || buildClientDrivePathParts(client).fullPath}
-                      </span>
-                    </div>
-                    <a
-                      href={client.drive_folder_url || 'https://drive.google.com'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1 text-xs font-medium text-[#1458BA] bg-[#1C73E8]/15 hover:bg-[#1C73E8]/25 border border-[#1C73E8]/30 rounded-lg flex items-center gap-1 shrink-0"
-                    >
-                      <span>Open Drive</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-
-                  {/* 4 Subfolder Status / Direct Links */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-[#CFE3FA]/70 text-[10px]">
-                    {client.drive_jpg_folder_url ? (
-                      <a
-                        href={client.drive_jpg_folder_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
-                      >
-                        <span className="truncate font-semibold">JPG</span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
-                      </a>
-                    ) : (
-                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
-                        JPG (FG)
-                      </div>
-                    )}
-
-                    {client.drive_edited_folder_url ? (
-                      <a
-                        href={client.drive_edited_folder_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
-                      >
-                        <span className="truncate font-semibold">Edited Photos</span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
-                      </a>
-                    ) : (
-                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
-                        Edited Photos
-                      </div>
-                    )}
-
-                    {client.drive_announcement_folder_url ? (
-                      <a
-                        href={client.drive_announcement_folder_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
-                      >
-                        <span className="truncate font-semibold">
-                          Announcement
-                          {typeof client.drive_announcement_mirrored_count === 'number'
-                            ? ` (${client.drive_announcement_mirrored_count})`
-                            : ''}
+              {isSectionOpen('drive') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-2.5 text-xs">
+                  <div className="p-3 bg-[#EAF4FF] rounded-lg space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[#6C86A6] block text-[10px] uppercase">
+                          Main Drive Path Structure
                         </span>
-                        <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
-                      </a>
-                    ) : (
-                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
-                        Announcement
+                        <span className="font-mono text-[#1458BA] text-[11px] break-all block mt-0.5">
+                          {client.drive_folder_path || buildClientDrivePathParts(client).fullPath}
+                        </span>
                       </div>
-                    )}
-
-                    {client.drive_raw_folder_url ? (
                       <a
-                        href={client.drive_raw_folder_url}
+                        href={client.drive_folder_url || 'https://drive.google.com'}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-between gap-1 truncate"
-                        title="RAW Subfolder (Editor — for photographer RAW uploads)"
+                        className="px-2.5 py-1 text-xs font-medium text-[#1458BA] bg-[#1C73E8]/15 hover:bg-[#1C73E8]/25 border border-[#1C73E8]/30 rounded-lg flex items-center gap-1 shrink-0"
                       >
-                        <span className="truncate font-semibold">RAW</span>
-                        <ExternalLink className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                        <span>Open Drive</span>
+                        <ExternalLink className="w-3 h-3" />
                       </a>
-                    ) : (
-                      <div className="px-2 py-1 rounded bg-[#F4F9FF]/70 border border-[#CFE3FA]/60 text-[#435E7E] truncate">
-                        RAW (FG)
-                      </div>
-                    )}
+                    </div>
+
+                    {/* 4 Subfolder Status / Direct Links */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1 border-t border-[#CFE3FA]/70 text-[10px]">
+                      {client.drive_jpg_folder_url ? (
+                        <a
+                          href={client.drive_jpg_folder_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
+                        >
+                          <span className="truncate font-semibold">JPG</span>
+                          <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
+                        </a>
+                      ) : (
+                        <div className="px-2 py-1 rounded bg-white/70 border border-[#CFE3FA] text-[#6C86A6] truncate">
+                          JPG (FG)
+                        </div>
+                      )}
+
+                      {client.drive_edited_folder_url ? (
+                        <a
+                          href={client.drive_edited_folder_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
+                        >
+                          <span className="truncate font-semibold">Edited Photos</span>
+                          <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
+                        </a>
+                      ) : (
+                        <div className="px-2 py-1 rounded bg-white/70 border border-[#CFE3FA] text-[#6C86A6] truncate">
+                          Edited Photos
+                        </div>
+                      )}
+
+                      {client.drive_announcement_folder_url ? (
+                        <a
+                          href={client.drive_announcement_folder_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
+                        >
+                          <span className="truncate font-semibold">
+                            Announcement
+                            {typeof client.drive_announcement_mirrored_count === 'number'
+                              ? ` (${client.drive_announcement_mirrored_count})`
+                              : ''}
+                          </span>
+                          <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
+                        </a>
+                      ) : (
+                        <div className="px-2 py-1 rounded bg-white/70 border border-[#CFE3FA] text-[#6C86A6] truncate">
+                          Announcement
+                        </div>
+                      )}
+
+                      {client.drive_raw_folder_url ? (
+                        <a
+                          href={client.drive_raw_folder_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-1 rounded bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-between gap-1 truncate"
+                          title="RAW Subfolder (Editor — for photographer RAW uploads)"
+                        >
+                          <span className="truncate font-semibold">RAW</span>
+                          <ExternalLink className="w-2.5 h-2.5 text-[#1458BA] shrink-0" />
+                        </a>
+                      ) : (
+                        <div className="px-2 py-1 rounded bg-white/70 border border-[#CFE3FA] text-[#6C86A6] truncate">
+                          RAW (FG)
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
+              )}
+            </section>
 
-                {/* Portal ID & PIN */}
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="p-3 bg-[#EAF4FF] rounded-lg">
-                    <span className="text-[#6C86A6] block text-[10px] uppercase">
-                      Portal Client ID (3 Digits)
-                    </span>
-                    <span className="font-mono text-base font-extrabold text-[#1458BA]">
-                      {client.client_id_display || client.order_id.substring(3, 6)}
-                    </span>
-                  </div>
+            {/* Portal Klien (Collapsible Accordion with Unified Salin Button) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('portal')}
+                aria-expanded={isSectionOpen('portal')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Client Portal</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    ID {client.client_id_display || client.order_id.substring(3, 6)} · Copy access message &amp; open portal
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#435E7E] shrink-0 transition-transform ${
+                    isSectionOpen('portal') ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
-                  <div className="p-3 bg-[#EAF4FF] rounded-lg flex items-center justify-between">
-                    <div>
+              {isSectionOpen('portal') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="p-3 bg-white rounded-lg border border-[#CFE3FA]">
                       <span className="text-[#6C86A6] block text-[10px] uppercase">
-                        Access PIN (5 Digits)
+                        Portal Client ID (3 Digits)
+                      </span>
+                      <span className="font-mono text-base font-bold text-emerald-600">
+                        {client.client_id_display || client.order_id.substring(3, 6)}
+                      </span>
+                    </div>
+
+                    <div className="p-3 bg-white rounded-lg border border-[#CFE3FA]">
+                      <span className="text-[#6C86A6] block text-[10px] uppercase">
+                        5-Digit Access PIN
                       </span>
                       <span className="font-mono text-base font-bold text-emerald-600">
                         {client.portal_pin_display || '1201'}
                       </span>
                     </div>
+                  </div>
+
+                  <div className="pt-2 flex items-center gap-2">
                     <button
-                      onClick={handleCopyPin}
-                      className="px-2 py-1 text-xs font-medium text-[#435E7E] hover:text-[#0E2440] bg-[#DCEEFF] rounded-lg flex items-center gap-1"
+                      type="button"
+                      onClick={handleCopyPortalMessage}
+                      className="flex-1 py-2 px-3 text-xs font-bold text-white bg-[#1C73E8] hover:bg-[#1C73E8] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
                     >
-                      {copiedPin ? (
-                        <Check className="w-3 h-3 text-emerald-600" />
+                      {copiedPortalChat ? (
+                        <Check className="w-3.5 h-3.5 text-[#0E2440]" />
                       ) : (
-                        <Copy className="w-3 h-3" />
+                        <Copy className="w-3.5 h-3.5 text-[#0E2440]" />
                       )}
-                      <span>{copiedPin ? 'Copied' : 'Copy'}</span>
+                      <span>{copiedPortalChat ? 'Portal Message Copied' : 'Copy'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenClientPortalPreview(client.id)}
+                      className="py-2 px-3.5 text-xs font-semibold text-[#0E2440] bg-white hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title="Open the Client Portal directly without entering the ID & PIN"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open Portal</span>
                     </button>
                   </div>
-                </div>
 
-                <div className="pt-2 flex items-center gap-2">
-                  <button
-                    onClick={handleCopyLink}
-                    className="flex-1 py-2 px-3 text-xs font-medium text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    {copiedLink ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
-                    )}
-                    <span>{copiedLink ? 'Link Copied' : 'Copy Portal Link'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => onOpenClientPortalPreview(client.id)}
-                    className="py-2 px-3 text-xs font-semibold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                    title="Open the Client Portal directly without entering the ID & PIN"
-                  >
-                    <span>Open Portal</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
+                  <p className="text-[11px] text-[#435E7E] leading-relaxed">
+                    The <strong className="text-[#0E2440]">Copy</strong> button copies the graduation WhatsApp message with the portal link, ID{' '}
+                    <span className="font-mono text-[#0E2440]">
+                      {client.client_id_display || client.order_id.substring(3, 6)}
+                    </span>
+                    , and PIN{' '}
+                    <span className="font-mono text-[#0E2440]">
+                      {client.portal_pin_display || '1201'}
+                    </span>{' '}
+                    for this client.
+                  </p>
                 </div>
-              </div>
+              )}
             </section>
 
-            {/* Alur Kerja FG (Calendar & cek RAW) */}
-            {onMarkRawComplete && onCheckRawNow && (
-              <FgWorkflowSection
-                client={client}
-                photographerProfiles={photographerProfiles}
-                isDriveConnected={isDriveConnected}
-                onMarkRawComplete={onMarkRawComplete}
-                onCheckRawNow={onCheckRawNow}
-              />
-            )}
+            {/* 6. Log Aktivitas Klien (Collapsible Timeline Accordion) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('activity')}
+                aria-expanded={isSectionOpen('activity')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Client Activity Log</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    {clientActivityTimeline.length > 0
+                      ? `${clientActivityTimeline.length} entries · Latest: ${clientActivityTimeline[0].title}`
+                      : 'No activity recorded yet'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-[#EAF4FF] border border-[#CFE3FA] text-[10.5px] font-semibold text-[#0E2440]">
+                    {clientActivityTimeline.length}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#435E7E] transition-transform ${
+                      isSectionOpen('activity') ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
 
-            {/* 6. Notes */}
-            <section className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl p-4 space-y-2">
-              <h3 className="text-xs font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" />
-                <span>Special Client Notes</span>
-              </h3>
-              <p className="text-xs text-[#435E7E] leading-relaxed italic bg-[#EAF4FF] p-2.5 rounded-lg border border-[#CFE3FA]/50">
-                {client.notes || 'No special notes.'}
-              </p>
+              {isSectionOpen('activity') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA]">
+                  {clientActivityTimeline.length === 0 ? (
+                    <p className="text-xs text-[#435E7E] text-center py-3">
+                      No activity recorded for this client yet.
+                    </p>
+                  ) : (
+                    <div className="relative pl-4 space-y-3 before:content-[''] before:absolute before:left-[5px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-[#EAF4FF]">
+                      {clientActivityTimeline.map(item => (
+                        <div key={item.id} className="relative text-xs">
+                          <span
+                            className={`absolute -left-[14.5px] top-1 w-2 h-2 rounded-full ${
+                              item.tone === 'green'
+                                ? 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.6)]'
+                                : item.tone === 'amber'
+                                ? 'bg-yellow-200 shadow-[0_0_8px_rgba(254,240,138,0.7)]'
+                                : 'bg-white shadow-[0_0_6px_rgba(255,255,255,0.6)]'
+                            }`}
+                          />
+                          <div className="text-[10px] font-mono text-[#435E7E]">
+                            {item.timeLabel}
+                          </div>
+                          <div className="font-semibold text-[#0E2440] mt-0.5">{item.title}</div>
+                          {item.desc && (
+                            <div className="text-[11px] text-[#435E7E] mt-0.5 leading-relaxed">
+                              {item.desc}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* 7. Notes (Collapsible Accordion) */}
+            <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => toggleSection('notes')}
+                aria-expanded={isSectionOpen('notes')}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#DCEEFF] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-[#0E2440] uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Special Client Notes</span>
+                  </span>
+                  <span className="block text-[11px] text-[#435E7E] truncate mt-0.5">
+                    {client.notes?.trim() ? client.notes : 'No special notes'}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-[#435E7E] shrink-0 transition-transform ${
+                    isSectionOpen('notes') ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {isSectionOpen('notes') && (
+                <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA]">
+                  <p className="text-xs text-[#0E2440] leading-relaxed italic bg-black/25 p-3 rounded-xl border border-[#CFE3FA]">
+                    {client.notes || 'No special notes.'}
+                  </p>
+                </div>
+              )}
             </section>
 
             {/* 7. Delete Client Zone */}
@@ -1753,7 +2801,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteClient(true)}
-                  className="px-3 py-2 text-xs font-bold text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 rounded-xl transition-colors flex items-center gap-1.5 shrink-0"
+                  className="px-3 py-2 text-xs font-bold text-rose-600 hover:text-[#0E2440] bg-rose-50 hover:bg-rose-600 border border-rose-200 rounded-xl transition-colors flex items-center gap-1.5 shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Delete Client</span>

@@ -14,7 +14,8 @@ import {
   Copy,
   Check,
   FolderOpen,
-  Loader2
+  Loader2,
+  XCircle
 } from 'lucide-react';
 import { BookingRequest, PackagePlan, Region, ClientBooking, MessageTemplates } from '../../types';
 import type { ProvisionClientDriveResult } from '../../services/googleDriveAuth';
@@ -44,6 +45,7 @@ interface BookingRequestsViewProps {
   onConfirmRequest: (
     requestId: string
   ) => { client: ClientBooking; drivePromise: Promise<ProvisionClientDriveResult> } | null;
+  onRejectRequest?: (requestId: string, reason?: string) => void;
   onOpenNewBookingModal: () => void;
 }
 
@@ -60,11 +62,15 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
   onDriveSignOut,
   onProvisionClientDriveFolder,
   onConfirmRequest,
+  onRejectRequest,
   onOpenNewBookingModal
 }) => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [showCopyToast, setShowCopyToast] = useState(false);
   const [copiedPublicFormUrl, setCopiedPublicFormUrl] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState<BookingRequest | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectToast, setRejectToast] = useState<string | null>(null);
   const [confirmedSuccessModal, setConfirmedSuccessModal] = useState<{
     client: ClientBooking;
     order_id: string;
@@ -117,7 +123,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
     const { client: newClient, drivePromise } = result;
     const orderId = newClient.order_id || 'AP001-120127';
-    const matches = orderId.match(/^[A-Z]+(\d{3})/i);
+    const matches = orderId.match(/INV(\d{3})/i);
     const id3Digit = matches ? matches[1] : newClient.client_id_display || '001';
     const pinCode = newClient.portal_pin_display || '1201';
     const portalUrl = `${window.location.origin}?client_id=${id3Digit}`;
@@ -195,14 +201,14 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Inbox className="w-5 h-5 text-[#1458BA]" />
-            <h2 className="text-base font-bold text-[#0E2440]">
-              Booking Requests Queue ({requests.length})
+            <h2 className="text-sm sm:text-base font-bold text-[#0E2440]">
+              Antrean Booking Requests ({requests.length})
             </h2>
           </div>
           <p className="text-xs text-[#435E7E]">
@@ -210,47 +216,52 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <GoogleDriveButton
-            isConnected={isDriveConnected}
-            userEmail={driveUserEmail}
-            isConnecting={isConnectingDrive}
-            onSignIn={() => {
-              void onDriveSignIn();
-            }}
-            onSignOut={onDriveSignOut}
-            compact
-          />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden sm:block">
+            <GoogleDriveButton
+              isConnected={isDriveConnected}
+              userEmail={driveUserEmail}
+              isConnecting={isConnectingDrive}
+              onSignIn={() => {
+                void onDriveSignIn();
+              }}
+              onSignOut={onDriveSignOut}
+              compact
+            />
+          </div>
 
-          <button
-            type="button"
-            onClick={async () => {
-              const url = `${window.location.origin}?book=1`;
-              try {
-                await navigator.clipboard.writeText(url);
-              } catch {
-                // Ignore clipboard denial
-              }
-              setCopiedPublicFormUrl(true);
-              setTimeout(() => setCopiedPublicFormUrl(false), 2500);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1458BA] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-all shrink-0"
-          >
-            {copiedPublicFormUrl ? (
-              <Check className="w-3.5 h-3.5 text-emerald-600" />
-            ) : (
-              <Copy className="w-3.5 h-3.5 text-[#1458BA]" />
-            )}
-            <span>{copiedPublicFormUrl ? 'Form Link Copied!' : 'Copy Public Form Link'}</span>
-          </button>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}?book=1`;
+                try {
+                  await navigator.clipboard.writeText(url);
+                } catch {
+                  // Ignore clipboard denial
+                }
+                setCopiedPublicFormUrl(true);
+                setTimeout(() => setCopiedPublicFormUrl(false), 2500);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1458BA] bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] rounded-xl transition-all shrink-0"
+            >
+              {copiedPublicFormUrl ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#1458BA] shrink-0" />
+              )}
+              <span className="truncate">{copiedPublicFormUrl ? 'Copied!' : 'Link Form'}</span>
+            </button>
 
-          <button
-            onClick={onOpenNewBookingModal}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Fill In New Reservation Form</span>
-          </button>
+            <button
+              type="button"
+              onClick={onOpenNewBookingModal}
+              className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 text-xs font-bold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-xl transition-all shadow-md active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">New Booking</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -263,7 +274,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
       {/* Requests List */}
       {filteredRequests.length === 0 ? (
-        <div className="p-12 text-center bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl space-y-3">
+        <div className="p-8 sm:p-12 text-center bg-white border border-[#CFE3FA] rounded-2xl space-y-3">
           <CheckCircle2 className="w-8 h-8 text-[#1458BA] mx-auto opacity-70" />
           <h3 className="text-sm font-bold text-[#0E2440]">
             No pending requests in the queue.
@@ -302,13 +313,28 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
 
                   <h3 className="text-sm font-bold text-[#0E2440]">{req.client_name}</h3>
                   <div className="text-xs text-[#435E7E] space-y-1">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <p className="font-medium text-[#1458BA]">
                         {req.package_name}
                         {req.session_total && req.session_total > 1 && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[10px] font-mono font-bold text-[#1458BA]">
-                            Session {req.session_no}/{req.session_total}
-                          </span>
+                          <>
+                            <span className="ml-2 px-1.5 py-0.5 rounded-md bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[10px] font-mono font-bold text-[#1458BA]">
+                              Sessions {req.session_no}/{req.session_total}
+                            </span>
+                            {req.group_id &&
+                              req.photo_date &&
+                              requests.filter(
+                                r =>
+                                  r.group_id === req.group_id &&
+                                  r.photo_date === req.photo_date &&
+                                  r.status !== 'expired' &&
+                                  r.status !== 'confirmed'
+                              ).length > 1 && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-semibold text-emerald-600">
+                                  Gabung 1 ID &amp; 1 PIN
+                                </span>
+                              )}
+                          </>
                         )}
                       </p>
                       <span className="font-mono font-bold text-[#1458BA]">
@@ -322,45 +348,59 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
                       </p>
                     )}
                     {req.photo_date && (
-                      <p className="font-mono text-[11px] text-[#6C86A6]">
+                      <p className="font-mono text-[11px] text-[#435E7E]">
                         Photo Plan: {formatDateIndo(req.photo_date)} ({req.session_time || 'Flexible time'})
                       </p>
                     )}
                   </div>
 
                   {req.notes && (
-                    <p className="text-xs text-[#6C86A6] italic bg-[#EAF4FF] p-2 rounded-lg border border-[#CFE3FA]/50">
+                    <p className="text-xs text-[#435E7E] italic bg-white p-2.5 rounded-lg border border-[#CFE3FA]/50">
                       "{req.notes}"
                     </p>
                   )}
                 </div>
 
                 {/* WhatsApp & DP Verification Flow (Section 8.2) */}
-                <div className="space-y-2 pt-2 border-t border-[#CFE3FA]">
+                <div className="space-y-2.5 pt-2.5 border-t border-[#CFE3FA]">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#6C86A6]">Status DP Rp100.000:</span>
+                    <span className="text-[#435E7E]">Status DP Rp100.000:</span>
                     <span className="font-bold text-amber-600">Awaiting Verification</span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     {/* 1. Hubungi WhatsApp */}
                     <a
                       href={waLink}
                       target="_blank"
                       rel="noreferrer"
-                      className="py-2 px-3 text-xs font-medium text-emerald-600 bg-emerald-50 hover:bg-emerald-50 border border-emerald-200 rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] sm:min-h-0 py-2 px-2 sm:px-2.5 text-xs font-medium text-emerald-600 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors flex items-center justify-center gap-1.5"
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>WhatsApp Client</span>
+                      <span className="truncate">WhatsApp</span>
                     </a>
 
                     {/* 2. Konfirmasi & Buat Booking Button (Section 8.2 step 6) */}
                     <button
+                      type="button"
                       onClick={() => handleConfirmAndCreateBooking(req)}
-                      className="py-2 px-3 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                      className="min-h-[44px] sm:min-h-0 py-2 px-2 sm:px-2.5 text-xs font-bold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Confirm Booking</span>
+                      <span className="truncate">Confirm</span>
+                    </button>
+
+                    {/* 3. Tolak Request Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRejectTarget(req);
+                        setRejectReason('');
+                      }}
+                      className="min-h-[44px] sm:min-h-0 py-2 px-2 sm:px-2.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-500/40 rounded-xl transition-colors flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span className="truncate">Reject</span>
                     </button>
                   </div>
                 </div>
@@ -370,9 +410,82 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
         </div>
       )}
 
+      {/* Reject Booking Request Confirmation Modal */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setRejectTarget(null)}
+        >
+          <div
+            className="bg-white border border-rose-500/40 rounded-2xl max-w-md w-full p-5 sm:p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 border border-rose-400/35 flex items-center justify-center text-rose-600 shrink-0">
+                <XCircle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                  Confirm Rejection
+                </span>
+                <h3 className="text-sm sm:text-base font-bold text-[#0E2440]">
+                  Reject the booking from {rejectTarget.client_name}?
+                </h3>
+                <p className="text-xs text-[#435E7E]">
+                  This prospective client will be removed from the Booking Requests queue and recorded in the Activity Log.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-[#435E7E] block">
+                Reason for rejection (optional)
+              </label>
+              <input
+                type="text"
+                value={rejectReason}
+                onChange={e => setRejectReason(e.target.value)}
+                placeholder="E.g. Photographer slots are full / outside the service area"
+                className="w-full px-3.5 py-2.5 bg-white border border-[#CFE3FA] focus:border-rose-400/60 rounded-xl text-xs text-[#0E2440] placeholder:text-[#6C86A6] outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-[#435E7E] bg-white hover:bg-[#EAF4FF] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const targetName = rejectTarget.client_name;
+                  onRejectRequest?.(rejectTarget.id, rejectReason);
+                  setRejectTarget(null);
+                  setRejectReason('');
+                  setRejectToast(`Booking request from ${targetName} was rejected and removed.`);
+                  window.setTimeout(() => setRejectToast(null), 3500);
+                }}
+                className="min-h-[40px] px-4 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 transition-colors shadow-sm active:scale-95 cursor-pointer"
+              >
+                Yes, Reject &amp; Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rejectToast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full bg-rose-50 border border-rose-400/45 text-rose-700 text-xs font-semibold shadow-2xl">
+          {rejectToast}
+        </div>
+      )}
+
       {/* Confirmation Success Modal */}
       {confirmedSuccessModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/40 backdrop-blur-sm p-4">
           <div className="bg-white/84 backdrop-blur-xl border border-[#1C73E8]/50 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-full bg-[#1C73E8]/20 border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] mx-auto">
               <Sparkles className="w-6 h-6" />
@@ -505,7 +618,7 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               {(confirmedSuccessModal.driveStatus === 'needs_auth' ||
                 confirmedSuccessModal.driveStatus === 'error') && (
                 <div className="space-y-2 pt-1">
-                  <p className="text-[11px] text-amber-600 leading-relaxed">
+                  <p className="text-[11px] text-amber-600/90 leading-relaxed">
                     {confirmedSuccessModal.driveError ||
                       'Connect Google Drive so the system immediately creates the client folder + JPG, Edited Files, and Announcement subfolders.'}
                   </p>
@@ -534,12 +647,12 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyConfirmationMessage}
-                className="flex-1 py-3 px-4 text-xs font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#F9CAD8] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-3 px-4 text-xs font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#DCEEFF] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
               >
                 {showCopyToast ? (
-                  <Check className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <Check className="w-3.5 h-3.5 text-[#0E2440]" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <Copy className="w-3.5 h-3.5 text-[#0E2440]" />
                 )}
                 <span>Copy Confirmation Text</span>
               </button>

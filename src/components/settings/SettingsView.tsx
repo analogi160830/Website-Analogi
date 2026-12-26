@@ -25,6 +25,10 @@ import {
   AlertTriangle,
   FileText,
   Upload,
+  Phone,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
   Palette
 } from 'lucide-react';
 import {
@@ -32,27 +36,30 @@ import {
   AddOnItem,
   Region,
   MessageTemplates,
-  DriveConfigSettings
+  DriveConfigSettings,
+  PhotographerProfile,
+  PhotographerProfiles
 } from '../../types';
-import { formatRupiah, buildWhatsAppLink } from '../../utils/formatters';
+import { formatRupiah } from '../../utils/formatters';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
+import { PhotographerTeamPanel, type FgAutomationStatusView } from './PhotographerTeamPanel';
 import {
   DEFAULT_ADMIN_WHATSAPP,
   formatWhatsappDisplay,
   isValidWhatsapp,
   normalizeWhatsapp
 } from '../../utils/adminContact';
+import { buildWhatsAppLink } from '../../utils/formatters';
+import { DEFAULT_FG_H1_TEMPLATE } from '../../utils/fgMessages';
 import { BRAND, CUSTOM_IMAGE_SPECS } from '../../config/brand';
 import { ImageCropUploader } from './ImageCropUploader';
-import { PhotographerTeamPanel, type FgAutomationStatusView } from './PhotographerTeamPanel';
-import type { PhotographerProfile, PhotographerProfiles } from '../../types';
 
 interface SettingsViewProps {
   packages: PackagePlan[];
   addons: AddOnItem[];
   photographers: string[];
-  photographerProfiles?: PhotographerProfiles;
-  fgAutomationStatus?: FgAutomationStatusView;
+  photographerProfiles: PhotographerProfiles;
+  fgAutomationStatus: FgAutomationStatusView;
   messageTemplates: MessageTemplates;
   driveConfig: DriveConfigSettings;
   isDriveConnected: boolean;
@@ -63,15 +70,19 @@ interface SettingsViewProps {
   onAddPackage: (pkg: Omit<PackagePlan, 'id'>) => PackagePlan;
   onUpdatePackage: (pkgId: string, updates: Partial<PackagePlan>) => void;
   onDeletePackage: (pkgId: string) => void;
+  onReorderPackages?: (region: Region, orderedIds: string[]) => void;
   onAddAddon: (addon: Omit<AddOnItem, 'id'>) => AddOnItem;
   onUpdateAddon: (addonId: string, updates: Partial<AddOnItem>) => void;
   onDeleteAddon: (addonId: string) => void;
   onAddPhotographer: (name: string, profile?: PhotographerProfile) => boolean;
   onUpdatePhotographer: (oldName: string, newName: string) => boolean;
-  onUpdatePhotographerProfile?: (name: string, profile: PhotographerProfile) => void;
+  onUpdatePhotographerProfile: (name: string, profile: PhotographerProfile) => void;
   onDeletePhotographer: (name: string) => void;
-  onReconnectGoogle?: () => void;
-  onRunFgAutomationNow?: () => void;
+  onRegeneratePortalPassword?: (name: string) => string;
+  onEnsurePortalPasswords?: () => number;
+  onReconnectGoogle: () => void;
+  onClearAllData?: () => void;
+  onRunFgAutomationNow: () => void;
   onUpdateMessageTemplates: (updates: Partial<MessageTemplates>) => void;
   onResetMessageTemplates: () => void;
   onUpdateDriveConfig: (updates: Partial<DriveConfigSettings>) => void;
@@ -79,7 +90,6 @@ interface SettingsViewProps {
   onDriveSignIn: () => void;
   onDriveSignOut: () => void;
   onResetToDefaults: () => void;
-  onClearAllData?: () => void;
   onImportBackup?: (rawBackup: any) => { ok: boolean; message: string };
   fullDataPayload: any;
 }
@@ -98,7 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   packages,
   addons,
   photographers,
-  photographerProfiles = {},
+  photographerProfiles,
   fgAutomationStatus,
   messageTemplates,
   driveConfig,
@@ -110,6 +120,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onAddPackage,
   onUpdatePackage,
   onDeletePackage,
+  onReorderPackages,
   onAddAddon,
   onUpdateAddon,
   onDeleteAddon,
@@ -117,6 +128,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdatePhotographer,
   onUpdatePhotographerProfile,
   onDeletePhotographer,
+  onRegeneratePortalPassword,
+  onEnsurePortalPasswords,
   onReconnectGoogle,
   onRunFgAutomationNow,
   onUpdateMessageTemplates,
@@ -155,6 +168,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newPkgQuota, setNewPkgQuota] = useState('25');
   const [newPkgDesc, setNewPkgDesc] = useState('');
   const [pkgFormError, setPkgFormError] = useState('');
+  const [dragPkgId, setDragPkgId] = useState<string | null>(null);
+  const [dragOverPkgId, setDragOverPkgId] = useState<string | null>(null);
 
   // Add-on edit & create states
   const [editingAddonId, setEditingAddonId] = useState<string | null>(null);
@@ -175,19 +190,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [addonFormError, setAddonFormError] = useState('');
 
   // Photographer management states
-  const [newFgName, setNewFgName] = useState('');
-  const [fgError, setFgError] = useState('');
-  const [editingFgOriginal, setEditingFgOriginal] = useState<string | null>(null);
-  const [editingFgValue, setEditingFgValue] = useState('');
 
   // Message templates draft state & active sub-template selector
   const [templateDraft, setTemplateDraft] = useState<MessageTemplates>(messageTemplates);
   const [templateSavedToast, setTemplateSavedToast] = useState(false);
   const [activeTemplateKey, setActiveTemplateKey] = useState<
-    'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder'
+    'dp_followup' | 'booking_confirmed_copy' | 'pelunasan_fg_reminder' | 'pelunasan_fg_reminder'
   >('dp_followup');
 
-  // Admin Customization states (Brand Appearance + Admin WhatsApp)
   const [taglineDraft, setTaglineDraft] = useState<string>(
     messageTemplates.brand_tagline || BRAND.tagline
   );
@@ -228,7 +238,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setCustomSavedToast(true);
     setTimeout(() => setCustomSavedToast(false), 2500);
   };
-
+  // Google Drive config draft state & blueprint collapse toggle
   const [waDraft, setWaDraft] = useState<string>(
     messageTemplates.admin_whatsapp || DEFAULT_ADMIN_WHATSAPP
   );
@@ -244,8 +254,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setWaSavedToast(true);
     setTimeout(() => setWaSavedToast(false), 2500);
   };
-
-  // Google Drive config draft state & blueprint collapse toggle
   const [driveConfigDraft, setDriveConfigDraft] = useState<DriveConfigSettings>(driveConfig);
   const [driveSavedToast, setDriveSavedToast] = useState(false);
   const [showDriveBlueprint, setShowDriveBlueprint] = useState(false);
@@ -310,8 +318,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
     {
       id: 'backup',
-      title: 'Backup & Reset',
-      meta: 'JSON backup & factory reset',
+      title: 'Backup, Panduan & Reset',
+      meta: 'JSON, PDF Panduan & Factory Reset',
       icon: Shield
     }
   ];
@@ -487,35 +495,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setTimeout(() => setAddonSavedId(null), 2000);
   };
 
-  const handleAddFgSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFgError('');
-    if (!newFgName.trim()) {
-      setFgError('Photographer name cannot be empty.');
-      return;
-    }
-    const ok = onAddPhotographer(newFgName);
-    if (!ok) {
-      setFgError('This photographer name is already on the official list.');
-      return;
-    }
-    setNewFgName('');
-  };
-
-  const handleSaveFgEdit = (originalName: string) => {
-    setFgError('');
-    if (!editingFgValue.trim()) {
-      setFgError('Photographer name cannot be empty.');
-      return;
-    }
-    const ok = onUpdatePhotographer(originalName, editingFgValue);
-    if (!ok) {
-      setFgError('This photographer name is already in use.');
-      return;
-    }
-    setEditingFgOriginal(null);
-    setEditingFgValue('');
-  };
 
   const handleSaveTemplates = () => {
     onUpdateMessageTemplates(templateDraft);
@@ -547,13 +526,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+
           <button
             type="button"
             onClick={handleExportBackup}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl shadow-md whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-xl shadow-md whitespace-nowrap shrink-0"
           >
             {downloadSuccess ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-            <span>{downloadSuccess ? 'Backup Terunduh' : 'Export Backup'}</span>
+            <span className="truncate">{downloadSuccess ? 'Terunduh' : 'Export Backup'}</span>
           </button>
         </div>
       </div>
@@ -584,7 +564,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[#6C86A6] group-hover:text-[#1458BA] shrink-0" />
+                <ChevronRight className="w-4 h-4 text-[#435E7E] group-hover:text-[#1C73E8] shrink-0" />
               </button>
             );
           })}
@@ -592,7 +572,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : (
         /* LEVEL 2: Opened Subfolder View with Breadcrumb */
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-2.5 sm:py-3 bg-white border border-[#CFE3FA] rounded-xl">
             <div className="flex items-center gap-2.5 text-xs">
               <button
                 type="button"
@@ -602,7 +582,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5 text-[#1458BA]" />
                 <span>All Folders</span>
               </button>
-              <span className="text-[#6C86A6]">/</span>
+              <span className="text-[#435E7E]">/</span>
               <span className="font-bold text-[#0E2440] truncate">
                 {activeFolderMeta?.title}
               </span>
@@ -629,7 +609,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }}
                       className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider whitespace-nowrap ${
                         activeRegion === r
-                          ? 'bg-[#1C73E8] text-[#FFFFFF]'
+                          ? 'bg-[#1C73E8] text-white'
                           : 'text-[#435E7E] hover:text-[#0E2440]'
                       }`}
                     >
@@ -645,7 +625,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setPkgFormError('');
                     setIsCreatingPkg(!isCreatingPkg);
                   }}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   {isCreatingPkg ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{isCreatingPkg ? 'Close Form' : 'New Package'}</span>
@@ -752,7 +732,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1.5"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Save Package</span>
@@ -766,144 +746,246 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   No packages yet for region {activeRegion.toUpperCase()}.
                 </div>
               ) : (
-                <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] overflow-hidden">
-                  {regionPackages.map(pkg => {
-                    const isEditing = editingPkgId === pkg.id;
-                    const isJustSaved = pkgSavedId === pkg.id;
-                    const isConfirmingDelete = confirmDeletePkgId === pkg.id;
+                <div className="space-y-2">
+                  {onReorderPackages && regionPackages.length > 1 && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#435E7E] px-1">
+                      <GripVertical className="w-3.5 h-3.5 text-[#1458BA] shrink-0" />
+                      <span>
+                        Drag packages up/down (or use the arrow buttons) to set their order in <strong className="text-[#1458BA]">the Reservation Form</strong>.
+                      </span>
+                    </div>
+                  )}
+                  <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] overflow-hidden">
+                    {regionPackages.map((pkg, pkgIdx) => {
+                      const isEditing = editingPkgId === pkg.id;
+                      const isJustSaved = pkgSavedId === pkg.id;
+                      const isConfirmingDelete = confirmDeletePkgId === pkg.id;
+                      const isDragging = dragPkgId === pkg.id;
+                      const isDragTarget = dragOverPkgId === pkg.id && dragPkgId && dragPkgId !== pkg.id;
 
-                    return (
-                      <div key={pkg.id} className="p-4 text-xs">
-                        {isEditing ? (
-                          <div className="space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                              <input
-                                type="text"
-                                value={pkgNameInput}
-                                onChange={e => setPkgNameInput(e.target.value)}
-                                placeholder="Package Name"
-                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-semibold focus:outline-none focus:border-[#1C73E8]"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                step={5000}
-                                value={pkgPriceInput}
-                                onChange={e => setPkgPriceInput(e.target.value)}
-                                placeholder="Price (Rp)"
-                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                value={pkgQuotaInput}
-                                onChange={e => setPkgQuotaInput(e.target.value)}
-                                placeholder="Edit Quota"
-                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
-                              />
-                              <input
-                                type="text"
-                                value={pkgDescInput}
-                                onChange={e => setPkgDescInput(e.target.value)}
-                                placeholder="Short description"
-                                className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
-                              />
+                      const applyOrder = (fromIdx: number, toIdx: number) => {
+                        if (!onReorderPackages) return;
+                        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx || toIdx >= regionPackages.length) return;
+                        const ids = regionPackages.map(p => p.id);
+                        const [moved] = ids.splice(fromIdx, 1);
+                        ids.splice(toIdx, 0, moved);
+                        onReorderPackages(activeRegion, ids);
+                      };
+
+                      return (
+                        <div
+                          key={pkg.id}
+                          draggable={Boolean(onReorderPackages && !isEditing)}
+                          onDragStart={e => {
+                            if (isEditing) return;
+                            setDragPkgId(pkg.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            try {
+                              e.dataTransfer.setData('text/plain', pkg.id);
+                            } catch {
+                              // abaikan
+                            }
+                          }}
+                          onDragOver={e => {
+                            if (!dragPkgId || dragPkgId === pkg.id) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverPkgId !== pkg.id) setDragOverPkgId(pkg.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverPkgId === pkg.id) setDragOverPkgId(null);
+                          }}
+                          onDrop={e => {
+                            e.preventDefault();
+                            const sourceId = dragPkgId || e.dataTransfer.getData('text/plain');
+                            setDragPkgId(null);
+                            setDragOverPkgId(null);
+                            if (!sourceId || sourceId === pkg.id) return;
+                            const fromIdx = regionPackages.findIndex(p => p.id === sourceId);
+                            const toIdx = pkgIdx;
+                            applyOrder(fromIdx, toIdx);
+                          }}
+                          onDragEnd={() => {
+                            setDragPkgId(null);
+                            setDragOverPkgId(null);
+                          }}
+                          className={`p-4 text-xs transition-colors ${
+                            isDragging
+                              ? 'opacity-45 bg-white'
+                              : isDragTarget
+                              ? 'bg-[#1C73E8]/12 border-t-2 border-t-[#1C73E8]'
+                              : 'hover:bg-[#EAF4FF]/40'
+                          }`}
+                        >
+                          {isEditing ? (
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                                <input
+                                  type="text"
+                                  value={pkgNameInput}
+                                  onChange={e => setPkgNameInput(e.target.value)}
+                                  placeholder="Package Name"
+                                  className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-semibold focus:outline-none focus:border-[#1C73E8]"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={5000}
+                                  value={pkgPriceInput}
+                                  onChange={e => setPkgPriceInput(e.target.value)}
+                                  placeholder="Price (Rp)"
+                                  className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={pkgQuotaInput}
+                                  onChange={e => setPkgQuotaInput(e.target.value)}
+                                  placeholder="Edit Quota"
+                                  className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
+                                />
+                                <input
+                                  type="text"
+                                  value={pkgDescInput}
+                                  onChange={e => setPkgDescInput(e.target.value)}
+                                  placeholder="Short description"
+                                  className="px-3 py-2 bg-[#F4F9FF] border border-[#CFE3FA] rounded-lg text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                                />
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPkgId(null)}
+                                  className="px-3 py-1.5 rounded-lg text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSavePackage(pkg.id)}
+                                  className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Save</span>
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setEditingPkgId(null)}
-                                className="px-3 py-1.5 rounded-lg text-[#435E7E] bg-[#F4F9FF] border border-[#CFE3FA]"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSavePackage(pkg.id)}
-                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
-                              >
-                                <Save className="w-3.5 h-3.5" />
-                                <span>Save</span>
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="font-bold text-sm text-[#0E2440]">
-                                  {pkg.name}
-                                </span>
-                                <span className="text-[#6C86A6]">·</span>
-                                <span className="text-[#1458BA] font-mono tabular-nums">
-                                  {pkg.edit_quota} Edited Photos
-                                </span>
-                                {isJustSaved && (
-                                  <>
-                                    <span className="text-[#6C86A6]">·</span>
-                                    <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                                      <Check className="w-3 h-3" />
-                                      Saved
+                          ) : (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                {onReorderPackages && (
+                                  <div
+                                    className="mt-0.5 flex items-center gap-1 text-[#6C86A6] hover:text-[#1C73E8] cursor-grab active:cursor-grabbing select-none shrink-0"
+                                    title="Drag to reorder packages"
+                                  >
+                                    <GripVertical className="w-4 h-4" />
+                                    <span className="font-mono text-[11px] tabular-nums text-[#1458BA]/80">
+                                      {String(pkgIdx + 1).padStart(2, '0')}
                                     </span>
-                                  </>
+                                  </div>
+                                )}
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex items-center gap-2.5 flex-wrap">
+                                    <span className="font-bold text-sm text-[#0E2440]">
+                                      {pkg.name}
+                                    </span>
+                                    <span className="text-[#6C86A6]">·</span>
+                                    <span className="text-[#1458BA] font-mono tabular-nums">
+                                      {pkg.edit_quota} Edited Photos
+                                    </span>
+                                    {isJustSaved && (
+                                      <>
+                                        <span className="text-[#6C86A6]">·</span>
+                                        <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                                          <Check className="w-3 h-3" />
+                                          Saved
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                  <p className="text-[#435E7E] truncate max-w-2xl">
+                                    {pkg.description}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                                <span className="font-bold text-sm text-[#0E2440] font-tabular">
+                                  {formatRupiah(pkg.price)}
+                                </span>
+
+                                {onReorderPackages && regionPackages.length > 1 && !isConfirmingDelete && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={pkgIdx === 0}
+                                      onClick={() => applyOrder(pkgIdx, pkgIdx - 1)}
+                                      className="p-1.5 rounded-lg bg-white hover:bg-[#EAF4FF] disabled:opacity-30 text-[#435E7E] hover:text-[#1C73E8] border border-[#CFE3FA]"
+                                      title="Move up"
+                                      aria-label={`Move ${pkg.name} up`}
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={pkgIdx === regionPackages.length - 1}
+                                      onClick={() => applyOrder(pkgIdx, pkgIdx + 1)}
+                                      className="p-1.5 rounded-lg bg-white hover:bg-[#EAF4FF] disabled:opacity-30 text-[#435E7E] hover:text-[#1C73E8] border border-[#CFE3FA]"
+                                      title="Move down"
+                                      aria-label={`Move ${pkg.name} down`}
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
+
+                                {isConfirmingDelete ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onDeletePackage(pkg.id);
+                                        setConfirmDeletePkgId(null);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                                    >
+                                      Delete
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePkgId(null)}
+                                      className="px-2.5 py-1 rounded-lg bg-[#F4F9FF] text-[#435E7E] border border-[#CFE3FA]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditPackage(pkg)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border border-[#CFE3FA] font-semibold flex items-center gap-1 whitespace-nowrap"
+                                    >
+                                      <Edit3 className="w-3 h-3 text-[#1458BA]" />
+                                      <span>Edit</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeletePkgId(pkg.id)}
+                                      className="p-1.5 rounded-lg bg-[#F4F9FF] hover:bg-rose-50 text-[#435E7E] hover:text-rose-600 border border-[#CFE3FA]"
+                                      title="Delete package"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
-                              <p className="text-[#435E7E] truncate max-w-2xl">
-                                {pkg.description}
-                              </p>
                             </div>
-
-                            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                              <span className="font-bold text-sm text-[#0E2440] font-tabular">
-                                {formatRupiah(pkg.price)}
-                              </span>
-
-                              {isConfirmingDelete ? (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onDeletePackage(pkg.id);
-                                      setConfirmDeletePkgId(null);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
-                                  >
-                                    Delete
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeletePkgId(null)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#F4F9FF] text-[#435E7E] border border-[#CFE3FA]"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEditPackage(pkg)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] text-[#1458BA] border border-[#CFE3FA] font-semibold flex items-center gap-1 whitespace-nowrap"
-                                  >
-                                    <Edit3 className="w-3 h-3 text-[#1458BA]" />
-                                    <span>Edit</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeletePkgId(pkg.id)}
-                                    className="p-1.5 rounded-lg bg-[#F4F9FF] hover:bg-rose-50 text-[#435E7E] hover:text-rose-600 border border-[#CFE3FA]"
-                                    title="Delete package"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -922,7 +1004,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setAddonFormError('');
                     setIsCreatingAddon(!isCreatingAddon);
                   }}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   {isCreatingAddon ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{isCreatingAddon ? 'Close Form' : 'New Add-on'}</span>
@@ -1004,7 +1086,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </button>
                       <button
                         type="submit"
-                        className="px-4 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
+                        className="px-4 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>Save Add-on</span>
@@ -1074,7 +1156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleSaveAddon(add.id)}
-                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] flex items-center gap-1"
                               >
                                 <Save className="w-3.5 h-3.5" />
                                 <span>Save</span>
@@ -1171,21 +1253,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               profiles={photographerProfiles}
               isDriveConnected={isDriveConnected}
               driveUserEmail={driveUserEmail}
-              automationStatus={
-                fgAutomationStatus || {
-                  running: false,
-                  lastRunAt: null,
-                  authExpired: false,
-                  calendarScopeMissing: false,
-                  calendarError: null
-                }
-              }
+              automationStatus={fgAutomationStatus}
               onAddPhotographer={onAddPhotographer}
               onUpdatePhotographer={onUpdatePhotographer}
-              onUpdatePhotographerProfile={onUpdatePhotographerProfile || (() => {})}
+              onUpdatePhotographerProfile={onUpdatePhotographerProfile}
               onDeletePhotographer={onDeletePhotographer}
-              onReconnectGoogle={onReconnectGoogle || onDriveSignIn}
-              onRunAutomationNow={onRunFgAutomationNow || (() => {})}
+              onReconnectGoogle={onReconnectGoogle}
+              onRunAutomationNow={onRunFgAutomationNow}
             />
           )}
 
@@ -1388,7 +1462,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl">
                   {[
                     { id: 'dp_followup', label: '1. Follow Up DP' },
-                    { id: 'booking_confirmed_copy', label: '2. Portal Confirmation' },
+                    { id: 'booking_confirmed_copy', label: '1. Follow Up DP' },
+                    { id: 'pelunasan_fg_reminder', label: '2. Portal Confirmation' },
                     { id: 'pelunasan_fg_reminder', label: '3. Final Payment & Photographer' }
                   ].map(item => (
                     <button
@@ -1397,7 +1472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onClick={() => setActiveTemplateKey(item.id as any)}
                       className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap ${
                         activeTemplateKey === item.id
-                          ? 'bg-[#1C73E8] text-[#FFFFFF]'
+                          ? 'bg-[#1C73E8] text-white'
                           : 'text-[#435E7E] hover:text-[#0E2440]'
                       }`}
                     >
@@ -1418,7 +1493,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveTemplates}
-                    className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#EAF4FF] text-[#FFFFFF] font-bold flex items-center gap-1.5"
                   >
                     {templateSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                     <span>{templateSavedToast ? 'Saved!' : 'Save'}</span>
@@ -1472,12 +1547,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   />
                 </div>
               )}
+
+              {activeTemplateKey === 'pelunasan_fg_reminder' && (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-[#435E7E]">
+                    This text fills in the <span className="text-[#1458BA] font-semibold">D-1 client chat</span> link in the photographer's Google Calendar invite.
+                  </p>
+                  <div className="text-[11px] font-mono text-[#435E7E]">
+                    Variables: {'{client_name}'}, {'{fg_name}'}, {'{photo_date}'}, {'{session_time}'},{' '}
+                    {'{campus}'}, {'{photo_location}'}, {'{package_name}'}, {'{order_id}'}
+                  </div>
+                  <textarea
+                    rows={7}
+                    value={templateDraft.fg_h1_client_reminder ?? DEFAULT_FG_H1_TEMPLATE}
+                    onChange={e =>
+                      setTemplateDraft({ ...templateDraft, fg_h1_client_reminder: e.target.value })
+                    }
+                    className="w-full p-3.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl font-mono text-[11px] text-[#0E2440] leading-relaxed focus:outline-none focus:border-[#1C73E8]"
+                  />
+                </div>
+              )}
             </div>
           )}
 
           {/* Subfolder 6: Backup, Panduan & Reset */}
           {activeFolder === 'backup' && (
             <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-2xl divide-y divide-[#CFE3FA] text-xs">
+
               <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h4 className="font-bold text-sm text-[#0E2440]">JSON Backup Archive</h4>
@@ -1488,7 +1584,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={handleExportBackup}
-                  className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
+                  className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#EAF4FF] rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download JSON</span>
@@ -1504,7 +1600,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <p className="text-[#1458BA] font-mono">
                     Last:{' '}
                     {lastDriveBackup
-                      ? lastDriveBackup.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })
+                      ? lastDriveBackup.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })
                       : 'never on this device'}
                   </p>
                   {driveBackupMsg && (
@@ -1527,7 +1623,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="button"
                     disabled={driveBackupBusy}
                     onClick={handleDriveBackupNow}
-                    className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#F9CAD8] rounded-xl flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
+                    className="px-4 py-2 font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#DCEEFF] rounded-xl flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
                   >
                     <Upload className="w-4 h-4" />
                     <span>{driveBackupBusy ? 'Uploading...' : 'Back Up Now'}</span>
@@ -1603,7 +1699,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
               </div>
-
               {onClearAllData && (
                 <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -1758,7 +1853,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] font-bold flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#EAF4FF] text-[#FFFFFF] font-bold flex items-center gap-1.5"
                     >
                       {driveSavedToast ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
                       <span>{driveSavedToast ? 'Saved!' : 'Save'}</span>

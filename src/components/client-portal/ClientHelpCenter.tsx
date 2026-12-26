@@ -61,7 +61,7 @@ const CLIENT_FAQ_ITEMS: FaqItem[] = [
     category: 'unduh_file',
     question: 'How do I download my edited photos and raw files (JPG)?',
     answer:
-      'When your photos are done, your portal moves to Stage 06 Final Delivery. Click "Download All (JPG & Edited Files)" or "Open Google Drive Link" to download both subfolders (JPG and Edited Files) in full resolution without compression. When you\'re done, click "Downloaded → Leave a Review" to continue to Stage 07.',
+      'When editing is done, the portal moves to Stage 06 Final Delivery. Slide the "Download all files" button to open Google Drive and download the JPG and Edited Photos subfolders at full resolution with no compression. When you\'re done, click "Downloaded, leave a review" to move to Stage 07.'
   },
   {
     id: 'faq-penyimpanan-hapus',
@@ -109,7 +109,6 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
   const [activeCategory, setActiveCategory] = useState<'all' | FaqItem['category']>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string>('');
-  const [expanded, setExpanded] = useState(false);
 
   const filteredFaqs = CLIENT_FAQ_ITEMS.filter(item => {
     const matchesCat = activeCategory === 'all' || item.category === activeCategory;
@@ -135,105 +134,39 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
   return (
     <section
       id="client-help-center"
-      className={`bg-white/84 backdrop-blur-xl/90 backdrop-blur-md border border-[#CFE3FA] rounded-3xl shadow-2xl overflow-hidden ${
-        compact ? 'p-5 sm:p-6' : 'p-6 sm:p-8'
+      className={`bg-[#F4F9FF] border border-[#CFE3FA] rounded-[22px] shadow-[0_2px_12px_rgba(24,20,16,0.04)] overflow-hidden text-left ${
+        compact ? 'p-4' : 'p-5 sm:p-6'
       }`}
     >
-      {!compact && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(v => !v)}
-          className="w-full flex items-center justify-between gap-3 text-left"
-        >
-          <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#0E2440]">
-            <HelpCircle className="w-4 h-4 text-[#1458BA]" />
-            Help Center &amp; FAQ
-          </span>
-          <ChevronDown
-            className={`w-4 h-4 text-[#1458BA] shrink-0 transition-transform duration-300 ${
-              expanded ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
-      )}
-
-      {(compact || expanded) && (
-      <>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#CFE3FA]">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1C73E8]/15 border border-[#1C73E8]/30 text-[11px] font-semibold text-[#1458BA]">
-            <HelpCircle className="w-3.5 h-3.5 text-[#1458BA]" />
-            <span>Client Help Center &amp; Portal Guide</span>
-          </div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#0E2440] tracking-tight">
-            Help Center &amp; Frequently Asked Questions (FAQ)
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#CFE3FA]">
+        <div className="min-w-0">
+          <p className="font-['Playfair_Display'] italic text-xs text-[#1458BA]">Help Center</p>
+          <h2 className="font-['Playfair_Display'] text-base sm:text-lg font-bold text-[#0E2440] leading-snug">
+            Frequently Asked Questions
           </h2>
-          <p className="text-xs text-[#435E7E]">
-            Guides on choosing photos, revision terms, editing deadlines, how to download, and file storage period.
-          </p>
         </div>
-
         <a
           href={waSupportUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-[#FFFFFF] bg-[#1C73E8] hover:bg-[#4BA3F7] transition-colors shadow-md shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 rounded-full text-[11.5px] font-semibold text-[#0E2440] bg-white hover:bg-[#EAF4FF] transition-colors shrink-0"
         >
-          <MessageCircle className="w-4 h-4" />
-          <span>Ask Admin on WhatsApp</span>
+          <MessageCircle className="w-3.5 h-3.5" />
+          <span>Ask Admin</span>
         </a>
       </div>
 
-      {/* Quick Key Highlights Strip */}
-      {!compact && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-5 border-b border-[#CFE3FA] text-xs">
-          <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1">
-            <span className="flex items-center gap-1.5 text-[11px] text-[#1458BA] font-semibold">
-              <Camera className="w-3.5 h-3.5" />
-              <span>Photo Selection</span>
-            </span>
-            <span className="font-bold text-[#0E2440] block">Max. D+5</span>
-            <span className="text-[10px] text-[#6C86A6] block">After gallery is shared</span>
-          </div>
-          <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1">
-            <span className="flex items-center gap-1.5 text-[11px] text-[#1458BA] font-semibold">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Editing Deadline</span>
-            </span>
-            <span className="font-bold text-[#0E2440] block">Max. D+10</span>
-            <span className="text-[10px] text-[#6C86A6] block">Calendar days</span>
-          </div>
-          <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1">
-            <span className="flex items-center gap-1.5 text-[11px] text-[#1458BA] font-semibold">
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Revision Terms</span>
-            </span>
-            <span className="font-bold text-[#0E2440] block">Max. 2x24 Hours</span>
-            <span className="text-[10px] text-[#6C86A6] block">Minor tone/crop revisions</span>
-          </div>
-          <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-1">
-            <span className="flex items-center gap-1.5 text-[11px] text-amber-600 font-semibold">
-              <Download className="w-3.5 h-3.5" />
-              <span>Drive File Storage</span>
-            </span>
-            <span className="font-bold text-amber-600 block">Active 7 Days</span>
-            <span className="text-[10px] text-[#6C86A6] block">JPG &amp; Edited Files</span>
-          </div>
-        </div>
-      )}
-
-      {/* Search & Category Filter */}
-      <div className="py-4 space-y-3">
+      {/* Compact Search & Category Filter */}
+      <div className="py-3 space-y-2.5">
         <div className="relative">
-          <Search className="w-4 h-4 text-[#6C86A6] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[#6C86A6] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search questions (e.g. choose photos, revision, delete files, download, PIN)..."
-            className="w-full pl-10 pr-4 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-xs text-[#0E2440] placeholder-[#6C86A6] focus:outline-none focus:border-[#1C73E8]"
+            className="w-full min-h-[38px] pl-9 pr-3 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-full text-xs text-[#0E2440] placeholder-[#435E7E] focus:outline-none focus:border-[#1C73E8] transition-colors"
           />
         </div>
 
@@ -246,10 +179,10 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-colors border ${
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1.5 transition-colors border cursor-pointer ${
                   isActive
-                    ? 'bg-[#1C73E8] text-[#FFFFFF] border-[#1C73E8]'
-                    : 'bg-[#F4F9FF] text-[#435E7E] hover:text-[#0E2440] border-[#CFE3FA]'
+                    ? 'bg-white text-[#0E2440] border-[#CFE3FA]'
+                    : 'bg-[#F4F9FF] text-[#435E7E] hover:bg-[#DCEEFF] hover:text-white border-[#CFE3FA]'
                 }`}
               >
                 <Icon className="w-3 h-3" />
@@ -260,11 +193,15 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
         </div>
       </div>
 
-      {/* Accordion FAQ List */}
-      <div className="space-y-2.5">
+      {/* Fixed-Height Scrollable Accordion FAQ List with Right Scrollbar */}
+      <div
+        className={`portal-faq-scroll overflow-y-auto pr-2 space-y-2 ${
+          compact ? 'max-h-[215px]' : 'max-h-[320px]'
+        }`}
+      >
         {filteredFaqs.length === 0 ? (
-          <div className="p-6 bg-[#F4F9FF] border border-[#CFE3FA] rounded-2xl text-center text-xs text-[#435E7E]">
-            No matching topics found. Try different keywords or contact the Admin on WhatsApp.
+          <div className="p-5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-[16px] text-center text-xs text-[#6C86A6]">
+            No matching topic. Try other keywords or contact the admin on WhatsApp.
           </div>
         ) : (
           filteredFaqs.map(item => {
@@ -272,35 +209,35 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
             return (
               <div
                 key={item.id}
-                className={`rounded-2xl border transition-colors ${
+                className={`rounded-[16px] border transition-colors ${
                   isOpen
-                    ? 'bg-[#F4F9FF] border-[#1C73E8]/50'
-                    : 'bg-[#F4F9FF]/90 border-[#CFE3FA] hover:border-[#1C73E8]/30'
+                    ? 'bg-[#F4F9FF] border-[#1C73E8]/55 shadow-xs'
+                    : 'bg-[#F4F9FF] border-[#CFE3FA] hover:border-[#1C73E8]'
                 }`}
               >
                 <button
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpenFaqId(isOpen ? '' : item.id)}
-                  className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3"
+                  className="w-full px-3.5 py-3 text-left flex items-center justify-between gap-2.5 cursor-pointer"
                 >
-                  <span className="text-xs sm:text-sm font-bold text-[#0E2440]">
+                  <span className="text-[12.5px] sm:text-[13px] font-semibold text-[#0E2440] leading-snug">
                     {item.question}
                   </span>
                   <ChevronDown
-                    className={`w-4 h-4 text-[#1458BA] shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180' : ''
+                    className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 text-[#1458BA]' : 'text-[#6C86A6]'
                     }`}
                   />
                 </button>
 
                 <div
-                  className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+                  className={`grid transition-[grid-template-rows] duration-250 ease-out ${
                     isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <div className="px-4 pb-4 pt-1 border-t border-[#CFE3FA]/70 space-y-2.5 text-xs">
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-[#CFE3FA] space-y-2 text-xs">
                       <p className="text-[#435E7E] leading-relaxed">{item.answer}</p>
                       {item.highlight && (
                         <div className="px-3 py-2 rounded-xl bg-[#1C73E8]/10 border border-[#1C73E8]/30 text-[#1458BA] font-medium">
@@ -315,7 +252,12 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
           })
         )}
       </div>
-      </>
+
+      {/* Subtle Scroll Hint Footer */}
+      {filteredFaqs.length > 3 && (
+        <div className="pt-2.5 text-center text-[11px] text-[#435E7E]">
+          Scroll down to see more questions ({filteredFaqs.length} topics)
+        </div>
       )}
     </section>
   );

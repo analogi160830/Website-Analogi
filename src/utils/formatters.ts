@@ -29,7 +29,7 @@ export function formatDateIndo(dateStr?: string): string {
   try {
     const d = parseCalendarDate(dateStr);
     if (!d) return dateStr;
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short',
       year: 'numeric'
@@ -44,7 +44,7 @@ export function formatDateIndoLong(dateStr?: string): string {
   try {
     const d = parseCalendarDate(dateStr);
     if (!d) return dateStr;
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
@@ -59,8 +59,8 @@ export function formatDayDateIndoLong(dateStr?: string): string {
   try {
     const d = parseCalendarDate(dateStr);
     if (!d) return dateStr;
-    const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'long' }).format(d);
-    const fullDate = new Intl.DateTimeFormat('en-GB', {
+    const dayName = new Intl.DateTimeFormat('id-ID', { weekday: 'long' }).format(d);
+    const fullDate = new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'long',
       year: 'numeric'
@@ -74,7 +74,7 @@ export function formatDayDateIndoLong(dateStr?: string): string {
 export function generateBookingId(sequence: number, bookingDate: string): string {
   // Format: AP###-ddmmyy (e.g. AP001-120127)
   const padSeq = String(sequence).padStart(3, '0');
-  const d = new Date(bookingDate);
+  const d = parseCalendarDate(bookingDate) || new Date(bookingDate);
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const yearTwoDigits = String(d.getFullYear()).slice(-2);
@@ -82,13 +82,13 @@ export function generateBookingId(sequence: number, bookingDate: string): string
 }
 
 /**
- * PIN portal klien: 5 digit ACAK (00000–99999), dibuat dengan crypto.getRandomValues.
- * Tidak lagi diturunkan dari tanggal booking supaya tidak bisa ditebak.
+ * PIN portal klien: 5 digit ACAK, dibuat dengan crypto.getRandomValues.
+ * Tidak diturunkan dari tanggal booking supaya tidak bisa ditebak.
  */
 export function generateRandomPin(length = 5): string {
   const digits: string[] = [];
   const buf = new Uint32Array(length);
-  const c: Crypto | undefined = (globalThis as any).crypto;
+  const c: Crypto | undefined = (globalThis as { crypto?: Crypto }).crypto;
   if (c && typeof c.getRandomValues === 'function') {
     c.getRandomValues(buf);
   } else {
@@ -98,7 +98,7 @@ export function generateRandomPin(length = 5): string {
   return digits.join('');
 }
 
-/** @deprecated dipertahankan agar import lama tidak rusak; sekarang menghasilkan PIN acak. */
+/** @deprecated dipertahankan agar import lama tidak rusak; sekarang menghasilkan PIN acak 5 digit. */
 export function generatePinFromDate(_bookingDate?: string): string {
   return generateRandomPin(5);
 }
@@ -113,71 +113,71 @@ export function getStatusDetails(status: BookingStatus): {
     case 'confirmed':
       return {
         label: '01 Booking Confirmed',
-        badgeBg: 'bg-sky-50',
-        badgeText: 'text-sky-600',
-        badgeBorder: 'border-sky-200'
+        badgeBg: 'bg-[#EAF4FF]',
+        badgeText: 'text-[#0E2440]',
+        badgeBorder: 'border-[#CFE3FA]'
       };
     case 'photo_session':
       return {
         label: '02 Photo Session',
-        badgeBg: 'bg-blue-50',
-        badgeText: 'text-blue-600',
-        badgeBorder: 'border-blue-200'
+        badgeBg: 'bg-sky-300/20',
+        badgeText: 'text-sky-700',
+        badgeBorder: 'border-sky-200/35'
       };
     case 'file_uploaded':
       return {
         label: '03 Photo Gallery',
-        badgeBg: 'bg-indigo-50',
-        badgeText: 'text-indigo-600',
-        badgeBorder: 'border-indigo-200'
+        badgeBg: 'bg-yellow-300/22',
+        badgeText: 'text-yellow-700',
+        badgeBorder: 'border-yellow-200/40'
       };
     case 'selection_pending':
       return {
         label: '04 Photo Selection',
-        badgeBg: 'bg-amber-50',
-        badgeText: 'text-amber-600',
-        badgeBorder: 'border-amber-200'
+        badgeBg: 'bg-violet-300/20',
+        badgeText: 'text-violet-700',
+        badgeBorder: 'border-violet-200/35'
       };
     case 'selection_submitted':
       return {
         label: '04 Photo Selection',
-        badgeBg: 'bg-purple-50',
-        badgeText: 'text-purple-600',
-        badgeBorder: 'border-purple-200'
+        badgeBg: 'bg-purple-300/22',
+        badgeText: 'text-purple-700',
+        badgeBorder: 'border-purple-200/35'
       };
     case 'editing':
       return {
         label: '05 Editing',
-        badgeBg: 'bg-amber-50',
-        badgeText: 'text-amber-600',
-        badgeBorder: 'border-amber-200'
+        badgeBg: 'bg-orange-300/20',
+        badgeText: 'text-orange-700',
+        badgeBorder: 'border-orange-200/35'
       };
     case 'final_access':
       return {
         label: '06 Final Access',
-        badgeBg: 'bg-yellow-50',
-        badgeText: 'text-[#1458BA]',
-        badgeBorder: 'border-[#1C73E8]/60'
+        badgeBg: 'bg-teal-300/20',
+        badgeText: 'text-teal-700',
+        badgeBorder: 'border-teal-200/35'
       };
     case 'completed':
       return {
         label: '07 Completed',
-        badgeBg: 'bg-emerald-50',
-        badgeText: 'text-emerald-600',
-        badgeBorder: 'border-emerald-200'
+        badgeBg: 'bg-emerald-300/22',
+        badgeText: 'text-emerald-700',
+        badgeBorder: 'border-emerald-200/40'
       };
     case 'cancelled':
       return {
         label: 'Cancelled',
-        badgeBg: 'bg-rose-50',
-        badgeText: 'text-rose-600',
-        badgeBorder: 'border-rose-200'
+        badgeBg: 'bg-rose-300/20',
+        badgeText: 'text-rose-700',
+        badgeBorder: 'border-rose-200/35'
       };
     default:
       return {
         label: status,
         badgeBg: 'bg-[#EAF4FF]',
-        badgeText: 'text-[#435E7E]',
+        badgeText: 'text-[#0E2440]',
         badgeBorder: 'border-[#CFE3FA]'
       };
   }
@@ -219,16 +219,16 @@ export function getPaymentBadge(status: PaymentStatus): {
   if (status === 'PAID') {
     return {
       label: 'PAID',
-      badgeBg: 'bg-emerald-50',
+      badgeBg: 'bg-emerald-950/70',
       badgeText: 'text-emerald-600',
-      badgeBorder: 'border-emerald-200'
+      badgeBorder: 'border-emerald-700/50'
     };
   }
   return {
     label: 'DP (Pending)',
-    badgeBg: 'bg-amber-50',
+    badgeBg: 'bg-amber-950/60',
     badgeText: 'text-amber-600',
-    badgeBorder: 'border-amber-200'
+    badgeBorder: 'border-amber-800/50'
   };
 }
 
@@ -257,7 +257,7 @@ export function formatDayMonthIndo(dateStr?: string): string {
   try {
     const d = parseCalendarDate(dateStr);
     if (!d) return dateStr;
-    return new Intl.DateTimeFormat('en-GB', {
+    return new Intl.DateTimeFormat('id-ID', {
       day: 'numeric',
       month: 'short'
     }).format(d);
@@ -282,3 +282,78 @@ export function sortPhotoCodesAscending(codes: string[]): string[] {
     return a.localeCompare(b);
   });
 }
+
+/**
+ * Menghitung timestamp (ms UTC) dimulainya sesi foto klien pada zona waktu WIB (UTC+7).
+ * - Mendukung klien multi-sesi (mengambil jam mulai paling awal dari daftar sesi).
+ * - Mendukung format jam seperti "05:30 - 06:00", "05.30 - 06.00 WIB", "05:30 s/d 06:00".
+ * - Bila kolom jam kosong/tidak terbaca, fallback ke 00:01 WIB pada tanggal sesi foto.
+ */
+export function getSessionStartTimestampWib(
+  photoDate?: string,
+  sessionTime?: string,
+  sessions?: Array<{ session_time?: string }>
+): number | null {
+  if (!photoDate) return null;
+  const dateMatch = photoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!dateMatch) return null;
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+
+  const extractStartMinutes = (raw?: string): number | null => {
+    if (!raw) return null;
+    const m = raw.match(/(\d{1,2})[:.](\d{2})/);
+    if (!m) return null;
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  };
+
+  let earliestMinutes: number | null = null;
+  if (Array.isArray(sessions) && sessions.length > 0) {
+    for (const s of sessions) {
+      const mins = extractStartMinutes(s.session_time);
+      if (mins !== null && (earliestMinutes === null || mins < earliestMinutes)) {
+        earliestMinutes = mins;
+      }
+    }
+  }
+  if (earliestMinutes === null) {
+    earliestMinutes = extractStartMinutes(sessionTime);
+  }
+  if (earliestMinutes === null) {
+    earliestMinutes = 1; // Fallback 00:01 WIB bila jam sesi kosong
+  }
+
+  const hh = Math.floor(earliestMinutes / 60);
+  const mm = earliestMinutes % 60;
+  // WIB = UTC+7 -> UTC = WIB - 7 jam
+  return Date.UTC(year, month - 1, day, hh - 7, mm, 0, 0);
+}
+
+/**
+ * Mengembalikan true bila klien berstatus 'confirmed' (01 Booking Confirmed)
+ * sudah memasuki atau melewati tanggal & jam mulai sesi fotonya (WIB).
+ */
+export function shouldAutoStartPhotoSession(
+  client: {
+    status?: string;
+    photo_date?: string;
+    session_time?: string;
+    sessions?: Array<{ session_time?: string }>;
+  },
+  nowMs: number = Date.now()
+): boolean {
+  if (client.status !== 'confirmed') return false;
+  const startMs = getSessionStartTimestampWib(
+    client.photo_date,
+    client.session_time,
+    client.sessions
+  );
+  if (startMs === null) return false;
+  return nowMs >= startMs;
+}
+

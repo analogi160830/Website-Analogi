@@ -10,25 +10,46 @@ interface NewTransactionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (transaction: Omit<Transaction, 'id' | 'created_at'>) => void;
+  preselectedClientId?: string;
+  preselectedAmount?: number;
 }
 
 export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   clients,
   isOpen,
   onClose,
-  onSubmit
+  onSubmit,
+  preselectedClientId,
+  preselectedAmount
 }) => {
-  const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id || '');
+  const [selectedClientId, setSelectedClientId] = useState(preselectedClientId || clients[0]?.id || '');
   const [type, setType] = useState<'DP' | 'Final Payment' | 'Add-on'>('Final Payment');
-  const [amount, setAmount] = useState<number>(295000);
+  const [amount, setAmount] = useState<number>(preselectedAmount || 295000);
   const [paymentMethod, setPaymentMethod] = useState(`Transfer ${BRAND.bank.name}`);
   const [adminNotes, setAdminNotes] = useState('');
 
   React.useEffect(() => {
+    if (!isOpen) return;
+    if (preselectedClientId) {
+      setSelectedClientId(preselectedClientId);
+      const found = clients.find(c => c.id === preselectedClientId);
+      if (preselectedAmount !== undefined) {
+        setAmount(preselectedAmount);
+      } else if (found) {
+        const rem = Math.max(0, (found.total_price || found.package_price) - found.paid_amount);
+        if (rem > 0) setAmount(rem);
+      }
+      return;
+    }
     if (!selectedClientId && clients[0]?.id) {
       setSelectedClientId(clients[0].id);
+      const rem = Math.max(
+        0,
+        (clients[0].total_price || clients[0].package_price) - clients[0].paid_amount
+      );
+      if (rem > 0) setAmount(rem);
     }
-  }, [clients, selectedClientId]);
+  }, [isOpen, clients, selectedClientId, preselectedClientId, preselectedAmount]);
 
   if (!isOpen) return null;
 
@@ -47,14 +68,14 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       amount: Number(amount),
       payment_method: paymentMethod,
       status: 'verified',
-      admin_notes: adminNotes || `${type} payment via ${paymentMethod}`
+      admin_notes: adminNotes || `Payment ${type} via ${paymentMethod}`
     });
 
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2631]/40 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/40 backdrop-blur-sm p-4">
       <div className="bg-white/84 backdrop-blur-xl border border-[#CFE3FA] rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between pb-3 border-b border-[#CFE3FA]">
           <div className="flex items-center gap-2">
@@ -108,7 +129,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   className={`py-2 px-3 rounded-xl font-bold transition-colors border ${
                     type === t
                       ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                      : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA]'
+                      : 'bg-white text-[#435E7E] border-[#CFE3FA]'
                   }`}
                 >
                   {t}

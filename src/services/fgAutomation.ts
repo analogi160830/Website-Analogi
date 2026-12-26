@@ -4,7 +4,6 @@
 // 3. Pencocokan isi subfolder RAW dengan list edit klien (per nama file)
 // 4. Ulang penguncian izin folder Drive yang sebelumnya gagal
 
-import { BRAND } from '../config/brand';
 import type {
   AddOnItem,
   CalendarEventRef,
@@ -65,7 +64,7 @@ async function syncCalendarEvent(
 /** Pengecekan RAW otomatis paling sering tiap 10 menit per klien (kecuali dipaksa). */
 export const RAW_RECHECK_MIN_MS = 10 * 60 * 1000;
 
-const NO_FG_NAMES = new Set(['', 'belum ditugaskan', 'unassigned', 'lainnya (ketik manual)', 'other (type manually)']);
+const NO_FG_NAMES = new Set(['', 'unassigned', 'other (type manually)']);
 
 export function isFgAssigned(name?: string): boolean {
   return !NO_FG_NAMES.has((name || '').trim().toLowerCase());
@@ -95,10 +94,39 @@ export function calendarEmailFor(profiles: PhotographerProfiles, fgName?: string
   return profile.email!.trim().toLowerCase();
 }
 
-/** Tugas RAW aktif: klien sudah setor list edit, masih di tahap Editing, RAW belum lengkap. */
+function simpleHash(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/** Hash stabil dari daftar kode foto pilihan klien (tidak bergantung urutan/spasi/kapital). */
+export function buildPhotoListSig(codes?: string[]): string {
+  if (!Array.isArray(codes) || codes.length === 0) return '';
+  const normalized = Array.from(
+    new Set(codes.map(code => String(code || '').trim().toLowerCase()).filter(Boolean))
+  ).sort();
+  return simpleHash(normalized.join('|'));
+}
+
+/** True bila hasil cek RAW sebelumnya dibuat untuk daftar foto yang berbeda dari daftar saat ini. */
+export function isRawStateStaleForList(
+  raw: RawUploadState | undefined,
+  codes?: string[]
+): boolean {
+  if (!raw) return false;
+  const list = Array.isArray(codes) ? codes : [];
+  if (list.length === 0) return false;
+  const currentSig = buildPhotoListSig(list);
+  if (raw.list_sig) return raw.list_sig !== currentSig;
+  return raw.expected !== list.length;
+}
+
+/** Tugas RAW aktif: klien sudah setor list edit, masih di tahap Editing, RAW belum lengkap (atau list baru berubah). */
 export function isRawTaskActive(c: ClientBooking): boolean {
   if (c.status !== 'editing' && c.status !== 'selection_submitted') return false;
   if (!Array.isArray(c.selected_photo_ids) || c.selected_photo_ids.length === 0) return false;
+  if (isRawStateStaleForList(c.fg_workflow?.raw, c.selected_photo_ids)) return true;
   return c.fg_workflow?.raw?.status !== 'complete';
 }
 
@@ -108,29 +136,20 @@ function addonNames(c: ClientBooking, addons: AddOnItem[]): string[] {
   );
 }
 
-function simpleHash(text: string): string {
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
-}
-
 export interface AutomationContext {
   origin: string;
   addons: AddOnItem[];
   profiles: PhotographerProfiles;
   today: string;
+  fgH1Template?: string;
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function htmlLink(url: string, label: string): string {
-  return `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+function resolveFgPortalPassword(profiles: PhotographerProfiles, fgName?: string): string {
+  const profile = findPhotographerProfile(profiles, fgName) as
+    | (PhotographerProfile & { password?: string; portal_password?: string; pin?: string })
+    | undefined;
+  // Password pribadi FG dibuat admin di Settings > Photographer Team. Tidak ada password bawaan.
+  return (profile?.portal_password || profile?.password || profile?.pin || '').trim() || '(minta ke admin)';
 }
 
 export function buildSessionEventBody(
@@ -138,38 +157,47 @@ export function buildSessionEventBody(
   email: string,
   ctx: AutomationContext
 ): CalendarEventBody {
-  const fgName = c.photographer?.trim() || 'Tim FG';
-  const waLink = buildFgClientWaLink(c, fgName);
+  const fgName = c.photographer?.trim() || 'Photographer Team';
+  const fgPortalPassword = resolveFgPortalPassword(ctx.profiles, fgName);
+  const waLink = buildFgClientWaLink(c, fgName, ctx.fgH1Template);
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
   const addonsText = addonNames(c, ctx.addons).join(', ') || '-';
-  const notesHtml = escapeHtml(c.notes?.trim() || '-').replace(/\r?\n/g, '<br>');
+  const notesText = (c.notes?.trim() || '-').replace(/\r?\n/g, '\n');
+  const escAttr = (u: string) => u.replace(/"/g, '&quot;');
+  const escText = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const portalAnchor = `<a href="${escAttr(portalUrl)}">Buka Portal Tim FG</a>`;
+  const waAnchor = waLink
+    ? `<a href="${escAttr(waLink)}">Chat WhatsApp ${escText(c.client_name || 'Client')} (H-1)</a>`
+    : '(nomor WhatsApp klien belum ada)';
+  const driveAnchor = c.drive_folder_url
+    ? `<a href="${escAttr(c.drive_folder_url)}">Buka Folder Google Drive Klien</a>`
+    : '(folder Drive belum dibuat, hubungi admin)';
+
   const lines = [
-    `SESI FOTO WISUDA · ${BRAND.name.toUpperCase()}`,
-    '',
-    `Klien : ${escapeHtml(c.client_name || '-')}`,
-    `WhatsApp : ${escapeHtml(c.phone || '-')}`,
-    `Instagram : ${escapeHtml(c.instagram || '-')}`,
-    `Kampus : ${escapeHtml(c.campus || '-')}`,
-    `Lokasi / spot : ${escapeHtml(c.photo_location || '-')}`,
-    `Hari, tanggal : ${escapeHtml(formatDayDateIndoLong(c.photo_date))}`,
-    `Jam : ${escapeHtml(formatSessionTimeLabel(c.session_time))}`,
-    `Paket : ${escapeHtml(c.package_name || '-')} (kuota ${c.edit_quota || 0} edit)`,
-    `Add-on : ${escapeHtml(addonsText)}`,
-    `Catatan konsep : ${notesHtml}`,
-    `Order ID : ${escapeHtml(c.order_id)}`,
+    'ANALOGI PICT · JADWAL SESI FOTO',
+    `Nama FG : ${fgName}`,
+    `Password Portal FG : ${fgPortalPassword}`,
+    `Link Portal FG : ${portalAnchor}`,
     '',
     '💬 Hubungi klien H-1 (sekali klik, pesan sudah terisi):',
-    waLink
-      ? htmlLink(waLink, `Chat WhatsApp ${c.client_name || 'Klien'} (H-1)`)
-      : '(nomor WhatsApp klien belum ada)',
+    waAnchor,
     '',
     '📁 Folder utama klien (JPG ke subfolder JPG, RAW pilihan ke subfolder RAW):',
-    c.drive_folder_url
-      ? htmlLink(c.drive_folder_url, 'Buka Folder Google Drive Klien')
-      : '(folder Drive belum dibuat, hubungi admin)',
+    driveAnchor,
     '',
-    '🔗 Detail & tombol status di Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    'DATA KLIEN',
+    `Klien : ${c.client_name || '-'}`,
+    `WhatsApp : ${c.phone || '-'}`,
+    `Instagram : ${c.instagram || '-'}`,
+    `Kampus : ${c.campus || '-'}`,
+    `Lokasi / spot : ${c.photo_location || '-'}`,
+    `Hari, tanggal : ${formatDayDateIndoLong(c.photo_date)}`,
+    `Jam : ${formatSessionTimeLabel(c.session_time)}`,
+    `Paket : ${c.package_name || '-'} (kuota ${c.edit_quota || 0} edit)`,
+    `Add-on : ${addonsText}`,
+    `Catatan konsep : ${notesText}`,
+    `Order ID : ${c.order_id}`,
     '',
     'Setelah semua JPG terunggah, tekan "JPG Selesai Diunggah" di Portal Tim FG.'
   ];
@@ -177,9 +205,9 @@ export function buildSessionEventBody(
   const range = parseSessionRange(c.photo_date, c.session_time);
   const date = normalizeIsoDate(c.photo_date) || ctx.today;
   return {
-    summary: `📸 Sesi Foto: ${c.client_name} · ${c.campus || '-'}`,
+    summary: `📸 ANALOGI PICT: ${c.client_name} · ${c.campus || '-'}`,
     location: [c.photo_location, c.campus].filter(Boolean).join(', '),
-    description: lines.join('<br>'),
+    description: lines.join('\n'),
     start: range ? { dateTime: range.start, timeZone: STUDIO_TIME_ZONE } : { date },
     end: range ? { dateTime: range.end, timeZone: STUDIO_TIME_ZONE } : { date: addDaysIso(date, 1) },
     attendees: [{ email }],
@@ -195,37 +223,47 @@ export function buildRawEventBody(
   email: string,
   ctx: AutomationContext
 ): CalendarEventBody {
-  const raw = c.fg_workflow?.raw;
+  const fgName = c.photographer?.trim() || 'Photographer Team';
+  const fgPortalPassword = resolveFgPortalPassword(ctx.profiles, fgName);
   const codes = c.selected_photo_ids || [];
+  const rawState = c.fg_workflow?.raw;
+  const raw = isRawStateStaleForList(rawState, codes) ? undefined : rawState;
+  const isRevision = (c.fg_workflow?.selection_revision || 0) > 0;
   const missing = raw && raw.status !== 'waiting' ? raw.missing : codes;
   const expected = raw?.expected || codes.length;
   const remainingText =
-    raw && raw.found > 0 ? `kurang ${missing.length} dari ${expected}` : `${expected} file`;
+    raw && raw.found > 0 ? `kurang ${missing.length} of ${expected}` : `${expected} file`;
   const rawFolderUrl = c.drive_raw_folder_url || c.drive_folder_url;
   const portalUrl = buildFgPortalUrl(ctx.origin, c.id);
+  const escAttr = (u: string) => u.replace(/"/g, '&quot;');
+  const rawFolderAnchor = rawFolderUrl
+    ? `<a href="${escAttr(rawFolderUrl)}">Buka Folder RAW di Google Drive</a>`
+    : '(folder belum tersedia, hubungi admin)';
+  const portalAnchor = `<a href="${escAttr(portalUrl)}">Buka Portal Tim FG</a>`;
   const lines = [
-    `TUGAS UPLOAD RAW PILIHAN KLIEN · ${BRAND.name.toUpperCase()}`,
+    isRevision
+      ? 'REVISI TUGAS UPLOAD RAW PILIHAN KLIEN · ANALOGI PICT'
+      : 'TUGAS UPLOAD RAW PILIHAN KLIEN · ANALOGI PICT',
     '',
-    `Klien : ${escapeHtml(c.client_name)} (${escapeHtml(c.campus || '-')})`,
-    `Klien setor list : ${escapeHtml(c.selection_submitted_at || '-')}`,
+    '📁 Upload ke subfolder RAW:',
+    rawFolderAnchor,
+    '',
+    '🔗 Portal Tim FG:',
+    portalAnchor,
+    `PIN / Password Portal FG : ${fgPortalPassword}`,
+    '',
+    `Klien : ${c.client_name} (${c.campus || '-'})`,
+    `Klien setor list : ${c.selection_submitted_at || '-'}`,
     `Progres : ${raw ? `${raw.found}/${expected} file terdeteksi` : `0/${expected} file`}`,
     '',
     `Kode foto yang ${raw && raw.found > 0 ? 'belum ada' : 'perlu diunggah'}:`,
-    escapeHtml(missing.join(', ') || '-'),
-    '',
-    '📁 Upload ke subfolder RAW:',
-    rawFolderUrl
-      ? htmlLink(rawFolderUrl, 'Buka Subfolder RAW di Google Drive')
-      : '(folder belum tersedia, hubungi admin)',
-    '',
-    '🔗 Portal Tim FG:',
-    htmlLink(portalUrl, 'Buka Portal Tim FG'),
+    missing.join(', ') || '-',
     '',
     'Nama file jangan diubah. Acara ini pindah ke hari ini setiap hari dan hilang otomatis setelah semua RAW terdeteksi.'
   ];
   return {
-    summary: `⏳ Upload RAW: ${c.client_name} · ${remainingText}`,
-    description: lines.join('<br>'),
+    summary: `⏳ ${isRevision ? '[REVISI] ' : ''}Upload RAW: ${c.client_name} · ${remainingText}`,
+    description: lines.join('\n'),
     start: { date: ctx.today },
     end: { date: addDaysIso(ctx.today, 1) },
     attendees: [{ email }],
@@ -235,7 +273,6 @@ export function buildRawEventBody(
     guestsCanInviteOthers: false
   };
 }
-
 export interface ClientAutomationResult {
   clientId: string;
   workflowPatch?: Partial<FgWorkflowState>;
@@ -267,22 +304,25 @@ function sessionShouldBeManaged(c: ClientBooking, today: string): boolean {
 }
 
 async function checkRawForClient(c: ClientBooking, nowIso: string): Promise<RawUploadState> {
-  const prev = c.fg_workflow?.raw;
+  const codes = c.selected_photo_ids || [];
+  const listSig = buildPhotoListSig(codes);
+  const rawPrev = c.fg_workflow?.raw;
+  const prev = isRawStateStaleForList(rawPrev, codes) ? undefined : rawPrev;
   const folderId = await resolveClientSubfolderId(
     { drive_folder_url: c.drive_folder_url, subfolderUrl: c.drive_raw_folder_url },
     ['raw']
   );
-  const codes = c.selected_photo_ids || [];
   if (!folderId) {
     return {
       status: prev?.status === 'partial' ? 'partial' : 'waiting',
       expected: codes.length,
       found: prev?.found || 0,
       missing: prev?.missing?.length ? prev.missing : codes.slice(0, 100),
+      list_sig: listSig,
       checked_at: nowIso,
       fg_reported_at: prev?.fg_reported_at,
       fg_reported_by: prev?.fg_reported_by,
-      error: 'Subfolder RAW klien tidak ditemukan di Google Drive.'
+      error: 'The client\'s RAW subfolder was not found in Google Drive.'
     };
   }
   const names = await listDriveFolderFileNames(folderId);
@@ -292,6 +332,7 @@ async function checkRawForClient(c: ClientBooking, nowIso: string): Promise<RawU
     expected: match.expected,
     found: match.found,
     missing: match.missing.slice(0, 100),
+    list_sig: listSig,
     checked_at: nowIso,
     completed_at: match.complete ? nowIso : undefined,
     completed_by: match.complete ? 'auto' : undefined,
@@ -333,6 +374,7 @@ export async function runFgAutomation(
     }
     const msg = err instanceof Error ? err.message : 'Kesalahan Google Calendar';
     if (err instanceof GoogleApiError && err.status === 403) {
+      // Mis. Google Calendar API belum diaktifkan di Google Cloud: hentikan Calendar untuk putaran ini
       calendarBlocked = true;
       out.calendarError = msg;
     }
@@ -351,18 +393,20 @@ export async function runFgAutomation(
       if (lockRes.ok) {
         res.workflowPatch = { ...(res.workflowPatch || {}), drive_lock_pending: false };
         res.logs.push({
-          action: 'Izin Folder Drive Diperbarui',
+          action: 'Drive Folder Permissions Updated',
           details:
-            'Percobaan ulang berhasil: subfolder JPG, Edited Photos, dan Announcement dikunci ke Viewer; subfolder RAW tetap Editor.'
+            'Retry succeeded: the JPG, Edited Photos, and Announcement subfolders are locked to Viewer; the RAW subfolder stays Editor.'
         });
       }
     }
 
     // 2. Cek isi folder RAW
     if (isRawTaskActive(c)) {
+      const codes = c.selected_photo_ids || [];
+      const staleRaw = isRawStateStaleForList(rawState, codes);
       const lastCheck = rawState?.checked_at ? Date.parse(rawState.checked_at) : 0;
       const forced = options.forceRawCheckIds?.has(c.id) || false;
-      if (forced || !lastCheck || now.getTime() - lastCheck >= RAW_RECHECK_MIN_MS) {
+      if (forced || staleRaw || !lastCheck || now.getTime() - lastCheck >= RAW_RECHECK_MIN_MS) {
         try {
           const next = await checkRawForClient(c, nowIso);
           rawState = next;
@@ -370,7 +414,7 @@ export async function runFgAutomation(
           if (next.status === 'complete') {
             res.logs.push({
               action: 'RAW Lengkap Terdeteksi',
-              details: `Semua ${next.expected} file RAW pilihan ${c.client_name} sudah ada di subfolder RAW (cek otomatis).`
+              details: `All ${next.expected} chosen RAW files for ${c.client_name} are in the RAW subfolder (automatic check).`
             });
           }
         } catch (err) {
@@ -378,14 +422,17 @@ export async function runFgAutomation(
             out.authExpired = true;
             break;
           }
-          const msg = err instanceof Error ? err.message : 'Gagal membaca folder RAW';
+          const msg = err instanceof Error ? err.message : 'Failed to read the RAW folder';
           rawState = {
-            ...(rawState || {
-              status: 'waiting',
-              expected: c.selected_photo_ids?.length || 0,
-              found: 0,
-              missing: (c.selected_photo_ids || []).slice(0, 100)
-            }),
+            ...(!staleRaw && rawState
+              ? rawState
+              : {
+                  status: 'waiting' as const,
+                  expected: codes.length,
+                  found: 0,
+                  missing: codes.slice(0, 100),
+                  list_sig: buildPhotoListSig(codes)
+                }),
             checked_at: nowIso,
             error: msg.slice(0, 200)
           };
@@ -396,32 +443,160 @@ export async function runFgAutomation(
 
     const effective: ClientBooking = { ...c, fg_workflow: { ...wf, raw: rawState } };
 
+    const multiSessions = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+    // Fallback untuk klien lama dengan 2 FG gabungan di kolom photographer (mis. "Adil & Ivandra") tanpa array sessions
+    const fallbackCombinedFgs =
+      !multiSessions && /[&+]/.test(c.photographer || '')
+        ? (c.photographer || '')
+            .split(/\s*[&+]\s*/)
+            .map(n => n.trim())
+            .filter(isFgAssigned)
+        : [];
+    const effectiveMultiSessions =
+      multiSessions ||
+      (fallbackCombinedFgs.length > 1
+        ? fallbackCombinedFgs.map((fgName, idx) => ({
+            id: `fg${idx + 1}`,
+            session_no: idx + 1,
+            package_id: c.package_id,
+            package_name: c.package_name,
+            package_price: c.package_price,
+            edit_quota: c.edit_quota,
+            session_time: c.session_time,
+            photo_location: c.photo_location,
+            photographer: fgName,
+            notes: c.notes,
+            drive_jpg_subfolder_url: c.drive_jpg_folder_url,
+            drive_raw_subfolder_url: c.drive_raw_folder_url
+          }))
+        : null);
+
     if (!calendarBlocked) {
-      // 3. Acara sesi foto
+      // 3. Acara sesi foto (per sesi bila multi-sesi, agar undangan hanya masuk ke masing-masing FG)
       try {
-        if (sessionShouldBeManaged(c, ctx.today)) {
+        if (effectiveMultiSessions) {
+          const prevMap = { ...(wf.gcal_sessions || {}) };
+          const nextMap: Record<string, CalendarEventRef> = { ...prevMap };
+          let changed = false;
+
+          if (sessionShouldBeManaged(c, ctx.today)) {
+            for (const s of effectiveMultiSessions) {
+              const email = calendarEmailFor(ctx.profiles, s.photographer);
+              const existingRef = prevMap[s.id];
+              if (email) {
+                const sessionClient: ClientBooking = {
+                  ...effective,
+                  photographer: s.photographer,
+                  session_time: s.session_time || c.session_time,
+                  package_name: multiSessions
+                    ? `${s.package_name} (Sesi ${s.session_no}/${effectiveMultiSessions.length})`
+                    : s.package_name,
+                  edit_quota: s.edit_quota || c.edit_quota,
+                  photo_location: s.photo_location || c.photo_location,
+                  notes: s.notes || c.notes,
+                  drive_folder_url: s.drive_jpg_subfolder_url || c.drive_jpg_folder_url || c.drive_folder_url
+                };
+                const baseBody = buildSessionEventBody(sessionClient, email, ctx);
+                const body: CalendarEventBody = {
+                  ...baseBody,
+                  summary: multiSessions
+                    ? `📸 ANALOGI PICT (Sesi ${s.session_no}/${effectiveMultiSessions.length}): ${c.client_name} · ${c.campus || '-'}`
+                    : `📸 ANALOGI PICT: ${c.client_name} · ${c.campus || '-'}`
+                };
+                const sig = `v3:${simpleHash(JSON.stringify(body))}`;
+                const emailChanged = Boolean(existingRef && existingRef.email !== email);
+                const isLegacyInvite = Boolean(existingRef && !existingRef.sig.startsWith('v3:'));
+                if (!existingRef || emailChanged || (!isLegacyInvite && existingRef.sig !== sig)) {
+                  // Sertakan hash email pada eventId agar saat ganti FG, Google Calendar selalu membuat undangan baru yang pasti terkirim
+                  const eventId =
+                    existingRef && !emailChanged
+                      ? existingRef.event_id
+                      : buildDeterministicEventId('aps', `${c.id}-${s.id}-${simpleHash(email)}`);
+                  if (emailChanged && existingRef) {
+                    await deleteCalendarEvent(existingRef.event_id, 'all').catch(() => {});
+                  }
+                  await syncCalendarEvent(
+                    existingRef && !emailChanged ? existingRef : undefined,
+                    eventId,
+                    body,
+                    'all'
+                  );
+                  nextMap[s.id] = { event_id: eventId, email, sig, synced_at: nowIso };
+                  changed = true;
+                  res.logs.push({
+                    action: existingRef && !emailChanged ? 'Calendar Event Updated' : 'Calendar Invite Sent',
+                    details: `Session event ${s.session_no} (${s.session_time}) ${c.client_name} ${
+                      existingRef && !emailChanged ? 'updated' : 'sent'
+                    } to ${s.photographer} (${email}).`
+                  });
+                }
+              } else if (existingRef) {
+                await deleteCalendarEvent(existingRef.event_id, 'all');
+                delete nextMap[s.id];
+                changed = true;
+                res.logs.push({
+                  action: 'Calendar Event Deleted',
+                  details: `Session invite ${s.session_no} ${c.client_name} to ${existingRef.email} dibatalkan.`
+                });
+              }
+            }
+          } else if (c.status === 'cancelled') {
+            for (const [sid, ref] of Object.entries(prevMap)) {
+              await deleteCalendarEvent(ref.event_id, 'all');
+              delete nextMap[sid];
+              changed = true;
+            }
+          }
+
+          // Bersihkan event legacy single-session bila sebelumnya klien 1 sesi lalu diubah jadi multi-sesi
+          if (wf.gcal_session) {
+            await deleteCalendarEvent(wf.gcal_session.event_id, 'all').catch(() => {});
+            res.workflowRemove = [...(res.workflowRemove || []), 'gcal_session'];
+          }
+
+          if (changed) {
+            res.workflowPatch = {
+              ...(res.workflowPatch || {}),
+              gcal_sessions: nextMap,
+              calendar_error: undefined
+            };
+          }
+        } else if (sessionShouldBeManaged(c, ctx.today)) {
           const email = calendarEmailFor(ctx.profiles, c.photographer);
           if (email) {
             const body = buildSessionEventBody(effective, email, ctx);
-            const sig = simpleHash(JSON.stringify(body));
-            if (!wf.gcal_session || wf.gcal_session.sig !== sig) {
-              const eventId = wf.gcal_session?.event_id || buildDeterministicEventId('aps', c.id);
-              await syncCalendarEvent(wf.gcal_session, eventId, body, 'all');
+            const sig = `v3:${simpleHash(JSON.stringify(body))}`;
+            const emailChanged = Boolean(wf.gcal_session && wf.gcal_session.email !== email);
+            const isLegacyInvite = Boolean(wf.gcal_session && !wf.gcal_session.sig.startsWith('v3:'));
+            if (!wf.gcal_session || emailChanged || (!isLegacyInvite && wf.gcal_session.sig !== sig)) {
+              const eventId =
+                wf.gcal_session && !emailChanged
+                  ? wf.gcal_session.event_id
+                  : buildDeterministicEventId('aps', `${c.id}-${simpleHash(email)}`);
+              if (emailChanged && wf.gcal_session) {
+                await deleteCalendarEvent(wf.gcal_session.event_id, 'all').catch(() => {});
+              }
+              await syncCalendarEvent(
+                wf.gcal_session && !emailChanged ? wf.gcal_session : undefined,
+                eventId,
+                body,
+                'all'
+              );
               const ref: CalendarEventRef = { event_id: eventId, email, sig, synced_at: nowIso };
               res.workflowPatch = { ...(res.workflowPatch || {}), gcal_session: ref, calendar_error: undefined };
               res.logs.push({
-                action: wf.gcal_session ? 'Acara Calendar Diperbarui' : 'Undangan Calendar Dikirim',
-                details: `Acara sesi foto ${c.client_name} ${
-                  wf.gcal_session ? 'diperbarui' : 'dikirim'
-                } ke ${c.photographer} (${email}).`
+                action: wf.gcal_session && !emailChanged ? 'Calendar Event Updated' : 'Calendar Invite Sent',
+                details: `Photo session event ${c.client_name} ${
+                  wf.gcal_session && !emailChanged ? 'updated' : 'sent'
+                } to ${c.photographer} (${email}).`
               });
             }
           } else if (wf.gcal_session) {
             await deleteCalendarEvent(wf.gcal_session.event_id, 'all');
             res.workflowRemove = [...(res.workflowRemove || []), 'gcal_session'];
             res.logs.push({
-              action: 'Acara Calendar Dihapus',
-              details: `Undangan sesi foto ${c.client_name} untuk ${wf.gcal_session.email} dibatalkan (FG diganti atau tidak memakai Calendar).`
+              action: 'Calendar Event Deleted',
+              details: `Photo session invite ${c.client_name} to ${wf.gcal_session.email} cancelled (photographer changed or not using Calendar).`
             });
           }
         } else if (c.status === 'cancelled' && wf.gcal_session) {
@@ -435,35 +610,145 @@ export async function runFgAutomation(
     }
 
     if (!calendarBlocked) {
-      // 4. Tugas RAW seharian yang selalu ada di hari ini sampai RAW lengkap
+      // 4. Tugas RAW seharian (per sesi bila multi-sesi, hanya berisi kode foto milik masing-masing FG)
       try {
-        const active = isRawTaskActive(effective);
-        const email = active ? calendarEmailFor(ctx.profiles, c.photographer) : null;
-        if (active && email) {
-          const body = buildRawEventBody(effective, email, ctx);
-          const sig = simpleHash(JSON.stringify(body));
-          if (!wf.gcal_raw || wf.gcal_raw.sig !== sig) {
-            const eventId = wf.gcal_raw?.event_id || buildDeterministicEventId('apr', c.id);
-            const isNewInvite = !wf.gcal_raw || wf.gcal_raw.email !== email;
-            await syncCalendarEvent(wf.gcal_raw, eventId, body, isNewInvite ? 'all' : 'none');
-            const ref: CalendarEventRef = {
-              event_id: eventId,
-              email,
-              sig,
-              date: ctx.today,
-              synced_at: nowIso
-            };
-            res.workflowPatch = { ...(res.workflowPatch || {}), gcal_raw: ref, calendar_error: undefined };
-            if (isNewInvite) {
-              res.logs.push({
-                action: 'Tugas RAW Dikirim ke Calendar',
-                details: `Tugas upload RAW ${c.client_name} (${c.selected_photo_ids?.length || 0} file) dikirim ke ${c.photographer} (${email}).`
-              });
+        const rev = wf.selection_revision || 0;
+        if (multiSessions) {
+          const active = isRawTaskActive(effective);
+          const prevRawMap = { ...(wf.gcal_raw_sessions || {}) };
+          const nextRawMap: Record<string, CalendarEventRef> = { ...prevRawMap };
+          let rawCalChanged = false;
+          const photoSessionMap = wf.selected_photo_sessions || {};
+          const allSelectedCodes = c.selected_photo_ids || [];
+
+          for (const s of multiSessions) {
+            const existingRef = prevRawMap[s.id];
+            // Ambil kode foto milik sesi ini (bila belum ada mapping sesi, kirim semua kode sebagai fallback)
+            const hasSessionMap = Object.keys(photoSessionMap).length > 0;
+            const sessionCodes = hasSessionMap
+              ? allSelectedCodes.filter(code => photoSessionMap[code] === s.session_no)
+              : allSelectedCodes;
+            const email = active && sessionCodes.length > 0 ? calendarEmailFor(ctx.profiles, s.photographer) : null;
+
+            if (active && email && sessionCodes.length > 0) {
+              const sessionListSig = buildPhotoListSig(sessionCodes);
+              const sessionClient: ClientBooking = {
+                ...effective,
+                photographer: s.photographer,
+                selected_photo_ids: sessionCodes,
+                drive_raw_folder_url: s.drive_raw_subfolder_url || c.drive_raw_folder_url || c.drive_folder_url,
+                fg_workflow: {
+                  ...wf,
+                  raw: wf.raw_sessions?.[s.id]
+                }
+              };
+              const baseBody = buildRawEventBody(sessionClient, email, ctx);
+              const body: CalendarEventBody = {
+                ...baseBody,
+                summary: `⏳ ${rev > 0 ? '[REVISI] ' : ''}Upload RAW ${s.session_no}: ${c.client_name} · ${sessionCodes.length} file`
+              };
+              const sig = simpleHash(JSON.stringify(body));
+              const emailChanged = Boolean(existingRef && existingRef.email !== email);
+              const listChanged = Boolean(
+                existingRef && existingRef.list_sig && existingRef.list_sig !== sessionListSig
+              );
+              const needsFreshEvent = !existingRef || emailChanged || listChanged;
+              if (needsFreshEvent || existingRef.sig !== sig) {
+                const eventId = needsFreshEvent
+                  ? buildDeterministicEventId(
+                      'apr',
+                      `${c.id}-${s.id}-${simpleHash(`${email}|${sessionListSig}|r${rev}`)}`
+                    )
+                  : existingRef.event_id;
+                if (existingRef && needsFreshEvent && existingRef.event_id !== eventId) {
+                  await deleteCalendarEvent(existingRef.event_id, 'none').catch(() => {});
+                }
+                await syncCalendarEvent(
+                  needsFreshEvent ? undefined : existingRef,
+                  eventId,
+                  body,
+                  needsFreshEvent ? 'all' : 'none'
+                );
+                nextRawMap[s.id] = {
+                  event_id: eventId,
+                  email,
+                  sig,
+                  list_sig: sessionListSig,
+                  date: ctx.today,
+                  synced_at: nowIso
+                };
+                rawCalChanged = true;
+                if (needsFreshEvent) {
+                  const isRevision = rev > 0 || listChanged;
+                  res.logs.push({
+                    action: isRevision ? 'Revised RAW Task Sent to Calendar' : 'RAW Task Sent to Calendar',
+                    details: `${isRevision ? 'Revisi tugas' : 'Tugas'} upload RAW ${s.session_no} ${c.client_name} (${sessionCodes.length} files) sent to ${s.photographer} (${email}).`
+                  });
+                }
+              }
+            } else if (existingRef) {
+              await deleteCalendarEvent(existingRef.event_id, 'none');
+              delete nextRawMap[s.id];
+              rawCalChanged = true;
             }
           }
-        } else if (wf.gcal_raw) {
-          await deleteCalendarEvent(wf.gcal_raw.event_id, 'none');
-          res.workflowRemove = [...(res.workflowRemove || []), 'gcal_raw'];
+
+          if (rawCalChanged) {
+            res.workflowPatch = {
+              ...(res.workflowPatch || {}),
+              gcal_raw_sessions: nextRawMap,
+              calendar_error: undefined
+            };
+          }
+        } else {
+          const active = isRawTaskActive(effective);
+          const email = active ? calendarEmailFor(ctx.profiles, c.photographer) : null;
+            if (active && email) {
+            const listSig = buildPhotoListSig(effective.selected_photo_ids);
+            const body = buildRawEventBody(effective, email, ctx);
+            const sig = simpleHash(JSON.stringify(body));
+            const existingRaw = wf.gcal_raw;
+            const emailChanged = Boolean(existingRaw && existingRaw.email !== email);
+            const listChanged = Boolean(
+              existingRaw && existingRaw.list_sig && existingRaw.list_sig !== listSig
+            );
+            const needsFreshEvent = !existingRaw || emailChanged || listChanged;
+            if (needsFreshEvent || existingRaw.sig !== sig) {
+              // ID menyertakan hash email + daftar foto + revisi agar revisi list membuat acara baru yang pasti muncul di kalender FG
+              const eventId = needsFreshEvent || !existingRaw
+                ? buildDeterministicEventId('apr', `${c.id}-${simpleHash(`${email}|${listSig}|r${rev}`)}`)
+                : existingRaw.event_id;
+              if (existingRaw && needsFreshEvent && existingRaw.event_id !== eventId) {
+                await deleteCalendarEvent(existingRaw.event_id, 'none').catch(() => {});
+              }
+              // Undangan dikirim saat acara baru/revisi/ganti FG; pergeseran harian tanpa email agar tidak mengganggu
+              await syncCalendarEvent(
+                needsFreshEvent ? undefined : existingRaw,
+                eventId,
+                body,
+                needsFreshEvent ? 'all' : 'none'
+              );
+              const ref: CalendarEventRef = {
+                event_id: eventId,
+                email,
+                sig,
+                list_sig: listSig,
+                date: ctx.today,
+                synced_at: nowIso
+              };
+              res.workflowPatch = { ...(res.workflowPatch || {}), gcal_raw: ref, calendar_error: undefined };
+              if (needsFreshEvent) {
+                const isRevision = rev > 0 || listChanged;
+                res.logs.push({
+                  action: isRevision ? 'Revised RAW Task Sent to Calendar' : 'RAW Task Sent to Calendar',
+                  details: `${isRevision ? 'Revisi tugas' : 'Tugas'} upload RAW ${c.client_name} (${c.selected_photo_ids?.length || 0} files) sent to ${c.photographer} (${email}).`
+                });
+              }
+            }
+          } else if (wf.gcal_raw) {
+            await deleteCalendarEvent(wf.gcal_raw.event_id, 'none');
+            res.workflowRemove = [...(res.workflowRemove || []), 'gcal_raw'];
+          }
         }
       } catch (err) {
         handleCalendarError(err, res);
@@ -481,9 +766,13 @@ export async function runFgAutomation(
 
 /** Hapus acara Calendar milik klien yang dihapus dari database. */
 export async function deleteClientCalendarEvents(c: ClientBooking): Promise<boolean> {
+  const sessionIds = Object.values(c.fg_workflow?.gcal_sessions || {}).map(r => r.event_id);
+  const rawSessionIds = Object.values(c.fg_workflow?.gcal_raw_sessions || {}).map(r => r.event_id);
   const ids = [
     c.fg_workflow?.gcal_session?.event_id,
-    c.fg_workflow?.gcal_raw?.event_id
+    c.fg_workflow?.gcal_raw?.event_id,
+    ...sessionIds,
+    ...rawSessionIds
   ].filter((id): id is string => Boolean(id));
   if (ids.length === 0) return true;
   try {

@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isExtraTime } from '../../utils/sessions';
 import {
   Camera,
+  Sparkles,
   Calendar,
   Clock,
   MapPin,
   CheckCircle2,
   ArrowLeft,
-  Sparkles,
   User,
   Phone,
   GraduationCap,
@@ -20,12 +21,14 @@ import {
 import { AddOnItem, BookingRequest, PackagePlan, Region } from '../../types';
 import { BookingFaq } from './BookingFaq';
 import { parseStartMinutes } from '../../utils/sessionHours';
-import { formatRupiah, formatDateIndo } from '../../utils/formatters';
+import { formatRupiah, formatDateIndo, buildWhatsAppLink } from '../../utils/formatters';
+import { setAdminWhatsapp, useAdminWhatsapp } from '../../utils/adminContact';
+import { SessionTimePicker } from '../common/SessionTimePicker';
+import { BRAND, BANK_LINE } from '../../config/brand';
 import {
   fetchPublicCatalogFromFirestore,
   submitPublicBookingToFirestore
 } from '../../services/firestoreSync';
-import { BRAND, BANK_LINE } from '../../config/brand';
 import { supabase } from '../../lib/supabase';
 
 interface SessionDraft {
@@ -67,16 +70,11 @@ function parseRange(text: string): [number, number] | null {
 interface PublicBookingFormProps {
   onExitBooking: () => void;
   onOpenClientPortal: () => void;
-  /** Mode pratinjau: katalog dari data lokal dan request disimpan ke antrean lokal */
-  previewCatalog?: { packages: PackagePlan[]; addons: AddOnItem[] };
-  onPreviewSubmit?: (req: BookingRequest) => void;
 }
 
 export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   onExitBooking,
-  onOpenClientPortal,
-  previewCatalog,
-  onPreviewSubmit
+  onOpenClientPortal
 }) => {
   const [packages, setPackages] = useState<PackagePlan[]>([]);
   const [addons, setAddons] = useState<AddOnItem[]>([]);
@@ -105,7 +103,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const setRegion = (r: Region) =>
     patchActive({
       region: r,
-      packageId: packages.find(p => p.region === r && p.is_active)?.id || ''
+      packageId: packages.find(p => p.region === r && p.is_active)?.id || '',
+      addons: cur.addons.filter(name => {
+        const lower = name.toLowerCase();
+        const other = r === 'malang' ? 'surabaya' : 'malang';
+        return !lower.includes(other);
+      })
     });
   const setPhotoDate = (v: string) => patchActive({ photoDate: v });
   const setSessionTime = (v: string) => patchActive({ sessionTime: v });
@@ -117,7 +120,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const [submittedRequests, setSubmittedRequests] = useState<BookingRequest[]>([]);
   const [sentEarlier, setSentEarlier] = useState<BookingRequest[]>([]);
 
-  const stepIds = addons.length > 0 ? ['area', 'paket', 'addon', 'data'] : ['area', 'paket', 'data'];
+  const stepIds = addons.some(a => !isExtraTime(a.name)) ? ['area', 'paket', 'addon', 'data'] : ['area', 'paket', 'data'];
   const STEP_LABEL: Record<string, string> = { area: 'Area', paket: 'Package', addon: 'Add-On', data: 'Details' };
   const [stepIdx, setStepIdx] = useState(0);
   const safeStepIdx = Math.min(stepIdx, stepIds.length - 1);
@@ -129,6 +132,25 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     return () => document.body.classList.remove('booking-calm');
   }, []);
   const wizardTopRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const el = heroRef.current;
+      if (el) el.style.setProperty('--scroll', `${Math.min(window.scrollY, el.offsetHeight)}px`);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    update();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const firstStepRender = useRef(true);
   useEffect(() => {
     if (firstStepRender.current) {
@@ -138,17 +160,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [stepIdx]);
 
+  const adminWaNumber = useAdminWhatsapp();
   useEffect(() => {
     let active = true;
     setIsLoadingCatalog(true);
-    if (previewCatalog) {
-      setPackages(previewCatalog.packages.filter(p => p.is_active !== false));
-      setAddons(previewCatalog.addons);
-      setIsLoadingCatalog(false);
-      return () => {
-        active = false;
-      };
-    }
     Promise.all([
       fetch('/api/public/catalog')
         .then(res => (res.ok ? res.json() : null))
@@ -157,10 +172,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     ])
       .then(
         ([apiData, fsCatalog]: [
-          { selectedYear?: number; packages?: PackagePlan[]; addons?: AddOnItem[] } | null,
-          { packages: PackagePlan[]; addons: AddOnItem[] } | null
+          { selectedYear?: number; packages?: PackagePlan[]; addons?: AddOnItem[]; admin_whatsapp?: string } | null,
+          { packages: PackagePlan[]; addons: AddOnItem[]; admin_whatsapp?: string } | null
         ]) => {
           if (!active) return;
+          if (fsCatalog?.admin_whatsapp) setAdminWhatsapp(fsCatalog.admin_whatsapp);
+          else if (apiData?.admin_whatsapp) setAdminWhatsapp(apiData.admin_whatsapp);
           const pkgs = fsCatalog?.packages?.length
             ? fsCatalog.packages
             : Array.isArray(apiData?.packages)
@@ -178,7 +195,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           setPackages(pkgs);
           setAddons(adds);
           if (typeof apiData?.selectedYear === 'number') setSelectedYear(apiData.selectedYear);
-          const firstMlg = pkgs.find(p => p.region === 'malang');
+          const firstMlg = pkgs.find(p => p.region === 'malang' && p.is_active !== false) || pkgs[0];
           if (firstMlg) setSelectedPackageId(firstMlg.id);
         }
       )
@@ -214,6 +231,48 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       addons: cur.addons.includes(name) ? cur.addons.filter(item => item !== name) : [...cur.addons, name]
     });
 
+  const regionAddons = addons.filter(
+    a => !a.name.toLowerCase().includes(region === 'malang' ? 'surabaya' : 'malang')
+  );
+  const addonOption = (addon: AddOnItem) => {
+    const checked = selectedAddons.includes(addon.name);
+    return (
+      <button
+        key={addon.id}
+        type="button"
+        onClick={() => toggleAddon(addon.name)}
+        className={`p-4 rounded-lg border text-left flex items-start gap-2.5 transition-all ${
+          checked
+            ? 'bg-[#F4F9FF] border-[#CFE3FA]'
+            : 'bg-white border-[#CFE3FA] hover:border-[#CFE3FA]'
+        }`}
+      >
+        <div
+          className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center border shrink-0 ${
+            checked
+              ? 'bg-white border-[#CFE3FA] text-[#0E2440]'
+              : 'border-[#CFE3FA]'
+          }`}
+        >
+          {checked && <Check className="w-3 h-3" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#0E2440]">
+              {addon.name}
+            </span>
+            <span className="text-[11px] text-[#1458BA] shrink-0">
+              +{formatRupiah(addon.price)}
+            </span>
+          </div>
+          <p className="text-[10px] text-[#6C86A6] mt-0.5">
+            {addon.description}
+          </p>
+        </div>
+      </button>
+    );
+  };
+
   const addSession = () => {
     if (sessions.length >= MAX_SESSIONS) return;
     const last = sessions[sessions.length - 1];
@@ -224,7 +283,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         packageId: last.packageId,
         photoDate: last.photoDate,
         photoLocation: last.photoLocation,
-        sessionTime: ''
+        sessionTime: '11:00 - 12:30'
       })
     ]);
     setActiveIdx(sessions.length);
@@ -279,43 +338,42 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     let created: BookingRequest | null = null;
     let savedToExpress = false;
     let serverError = '';
-    try {
-      // Mode Supabase: server Vercel tidak menyimpan katalog terbaru, jadi lewati validasi server
-      // dan simpan langsung ke Supabase memakai harga dari katalog Supabase.
-      if (supabase || onPreviewSubmit) throw new Error('skip-server');
-      const res = await fetch('/api/public/booking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_name: clientName,
-          phone,
-          instagram,
-          campus,
-          region: d.region,
-          package_id: pkg.id,
-          selected_addons: d.addons,
-          photo_date: d.photoDate,
-          session_time: d.sessionTime,
-          photo_location: d.photoLocation,
-          notes: noteText,
-          ...sessionFields
-        })
-      });
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        request?: BookingRequest;
-        error?: string;
-      } | null;
-      if (res.ok && data?.ok && data.request) {
-        created = data.request;
-        savedToExpress = true;
-      } else if (res.status === 400 || res.status === 429) {
-        serverError = data?.error || 'Invalid reservation form data.';
+    if (!supabase) {
+      try {
+        const res = await fetch('/api/public/booking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_name: clientName,
+            phone,
+            instagram,
+            campus,
+            region: d.region,
+            package_id: pkg.id,
+            selected_addons: d.addons,
+            photo_date: d.photoDate,
+            session_time: d.sessionTime,
+            photo_location: d.photoLocation,
+            notes: noteText,
+            ...sessionFields
+          })
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          request?: BookingRequest;
+          error?: string;
+        } | null;
+        if (res.ok && data?.ok && data.request) {
+          created = data.request;
+          savedToExpress = true;
+        } else if (res.status === 400 || res.status === 429) {
+          serverError = data?.error || 'Invalid reservation form data.';
+        }
+      } catch {
+        // Lanjut ke penyimpanan langsung Supabase di bawah.
       }
-    } catch {
-      // Lanjut ke penyimpanan langsung Supabase di bawah.
+      if (serverError) throw new Error(serverError);
     }
-    if (serverError) throw new Error(serverError);
 
     if (!created) {
       if (clientName.trim().length < 2) throw new Error('Full name is required (minimum 2 characters).');
@@ -349,10 +407,6 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       };
     }
 
-    if (onPreviewSubmit) {
-      onPreviewSubmit(created);
-      return created;
-    }
     try {
       await submitPublicBookingToFirestore(created);
     } catch (cloudErr) {
@@ -378,7 +432,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     }
 
     setIsSubmitting(true);
-    const groupId = `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const groupId =
+      sentEarlier[0]?.group_id || `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const total = sentEarlier.length + sessions.length;
     const done: BookingRequest[] = [];
     try {
@@ -517,20 +572,21 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         </section>
       )}
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
+      <main className="relative z-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
         {submittedRequests.length > 0 ? (
           <div className="max-w-xl mx-auto p-6 sm:p-8 bg-white/84 backdrop-blur-xl border border-[#1C73E8]/40 rounded-2xl shadow-2xl space-y-6 text-center">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
               <CheckCircle2 className="w-7 h-7" />
             </div>
             <div className="space-y-2">
-              <span className="text-[11px] font-mono uppercase tracking-widest text-[#1458BA]">
+              <span className="text-[11px] text-[#1458BA]">
                 Reservation Received
               </span>
               <h2 className="text-xl font-bold text-[#0E2440]">
                 Thank you, {submittedRequests[0].client_name}!
               </h2>
-              <p className="text-xs text-[#435E7E] leading-relaxed">
+              <p className="text-xs text-[#6C86A6] leading-relaxed">
                 {submittedRequests.length > 1
                   ? `${submittedRequests.length} session(s) have entered the official Analogi Pict admin queue. `
                   : 'Your reservation has entered the official Analogi Pict admin queue. '}
@@ -547,24 +603,29 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     </span>
                   )}
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#435E7E]">Area & Campus</span>
+                    <span className="text-[#6C86A6]">Area & Campus</span>
                     <span className="font-semibold text-[#0E2440] text-right">
                       {r.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {r.campus}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#435E7E]">Selected Package</span>
+                    <span className="text-[#6C86A6]">Selected Package</span>
                     <span className="font-semibold text-[#1458BA] text-right">{r.package_name}</span>
                   </div>
-                  {r.selected_addons && r.selected_addons.length > 0 && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#435E7E]">Add-On</span>
-                      <span className="text-[#0E2440] text-right">{r.selected_addons.join(', ')}</span>
-                    </div>
-                  )}
+                  {[
+                    { label: 'Extra Time', items: (r.selected_addons || []).filter(isExtraTime) },
+                    { label: 'Add-On', items: (r.selected_addons || []).filter(n => !isExtraTime(n)) }
+                  ]
+                    .filter(row => row.items.length > 0)
+                    .map(row => (
+                      <div key={row.label} className="flex justify-between gap-2">
+                        <span className="text-[#6C86A6]">{row.label}</span>
+                        <span className="text-[#0E2440] text-right">{row.items.join(', ')}</span>
+                      </div>
+                    ))}
                   {r.photo_date && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#435E7E]">Session Plan</span>
+                      <span className="text-[#6C86A6]">Session Plan</span>
                       <span className="font-mono text-[#0E2440] text-right">
                         {formatDateIndo(r.photo_date)} ({r.session_time || '-'})
                       </span>
@@ -572,23 +633,72 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   )}
                   {r.photo_location && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#435E7E]">Location</span>
+                      <span className="text-[#6C86A6]">Location</span>
                       <span className="text-[#0E2440] text-right">{r.photo_location}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-2 pt-1.5 border-t border-[#CFE3FA]">
-                    <span className="text-[#435E7E]">Estimated</span>
+                    <span className="text-[#6C86A6]">Estimated</span>
                     <span className="font-mono font-bold text-[#1458BA]">{formatRupiah(r.total_price)}</span>
                   </div>
                 </div>
               ))}
               <div className="px-4 py-3 bg-[#F4F9FF] border border-[#1C73E8]/30 rounded-xl flex justify-between items-center">
-                <span className="text-[#435E7E] font-semibold text-xs">Estimated Total</span>
+                <span className="text-[#6C86A6] font-semibold text-xs">Estimated Total</span>
                 <span className="font-mono text-base font-bold text-[#1458BA]">
                   {formatRupiah(submittedRequests.reduce((sum, r) => sum + (r.total_price || 0), 0))}
                 </span>
               </div>
+              <div className="p-3.5 bg-white border border-[#CFE3FA] rounded-xl space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[#6C86A6] block text-[11px]">Deposit transfer to lock your date (Rp 100.000)</span>
+                    <span className="font-mono font-bold text-[#0E2440]">{BRAND.bank.name} {BRAND.bank.accountNumber}</span>
+                    <span className="text-[#6C86A6] block text-[11px]">a/n {BRAND.bank.accountHolder}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = BRAND.bank.accountNumber;
+                      if (navigator.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(text).catch(() => {});
+                      } else {
+                        const ta = document.createElement('textarea');
+                        ta.value = text;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                      }
+                      window.alert('Account number copied!');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/40 text-[#1458BA] font-bold shrink-0 cursor-pointer"
+                  >
+                    Copy account
+                  </button>
+                </div>
+              </div>
             </div>
+
+            <a
+              href={buildWhatsAppLink(
+                adminWaNumber,
+                `Halo Admin Analogi Pict, saya *${submittedRequests[0]?.client_name || clientName}* baru saja mengirim form reservasi:\n${submittedRequests
+                  .map(
+                    (r, i) =>
+                      `- Sesi ${i + 1}: ${r.package_name} (${r.campus}) ${r.photo_date ? formatDateIndo(r.photo_date) : ''} ${r.session_time || ''}`
+                  )
+                  .join('\n')}\nTotal estimasi: ${formatRupiah(
+                  submittedRequests.reduce((sum, r) => sum + (r.total_price || 0), 0)
+                )}\n\nBerikut saya kirimkan bukti transfer DP Rp 100.000.`
+              )}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Send className="w-4 h-4" />
+              <span>Confirm &amp; Send Deposit Proof via WhatsApp</span>
+            </a>
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
               <button
@@ -601,7 +711,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               <button
                 type="button"
                 onClick={onOpenClientPortal}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#1C73E8] hover:bg-[#4BA3F7] text-xs font-bold text-[#FFFFFF]"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-white hover:bg-[#EAF4FF] text-xs font-bold text-[#0E2440]"
               >
                 Already Have an ID? Open Client Portal
               </button>
@@ -624,13 +734,13 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       >
                         <span
                           className={`block h-1 rounded-full transition-colors ${
-                            done || current ? 'bg-[#1C73E8]' : 'bg-[#0E2440]/15'
+                            done || current ? 'bg-[#1C73E8]' : 'bg-[#F4F9FF]'
                           } ${current ? '' : done ? 'opacity-60' : ''}`}
                         />
                         <span
-                          className={`mt-2 block truncate text-[10px] sm:text-[11px] uppercase tracking-[0.2em] ${
-                            current ? 'text-[#0E2440] font-bold' : 'text-[#435E7E] group-hover:text-[#1458BA]'
-                          }`}
+                          className={`mt-2 block truncate text-[10px] sm:text-[11px] ${
+ current ? 'text-[#0E2440] font-bold' : 'text-[#6C86A6] group-hover:text-[#1C73E8]'
+ }`}
                         >
                           {String(i + 1).padStart(2, '0')} {STEP_LABEL[id]}
                         </span>
@@ -639,10 +749,17 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   );
                 })}
               </ol>
-              <p className="text-[11px] text-[#435E7E]">
-                Step {safeStepIdx + 1} of {stepIds.length}
-              </p>
             </div>
+
+            {errorMsg && stepId !== 'data' && (
+              <div
+                role="alert"
+                className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-700"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
             <section aria-label="Booking sessions" className="space-y-3">
               <div className="flex flex-wrap items-stretch gap-2" role="tablist">
@@ -653,8 +770,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       key={d.key}
                       className={`flex items-center rounded-lg border text-xs transition-colors ${
                         isActive
-                          ? 'bg-[#1C73E8]/15 border-[#1C73E8] text-[#0E2440]'
-                          : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 text-[#435E7E] hover:text-[#0E2440] hover:border-[#CFE3FA]/40'
+                          ? 'bg-[#F4F9FF] border-[#CFE3FA] text-[#0E2440]'
+                          : 'bg-white border-[#CFE3FA] text-[#6C86A6] hover:text-[#0E2440] hover:border-[#CFE3FA]'
                       }`}
                     >
                       <button
@@ -664,7 +781,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         onClick={() => setActiveIdx(i)}
                         className="px-3.5 py-2 text-left"
                       >
-                        <span className="block font-bold uppercase tracking-wider">Session {i + 1}</span>
+                        <span className="block font-bold tracking-wider">Session {i + 1}</span>
                         <span className="block text-[10px] opacity-80">
                           {d.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {packageOf(d)?.name || '-'}
                           {d.sessionTime.trim() ? ` · ${d.sessionTime.trim()}` : ''}
@@ -675,7 +792,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           type="button"
                           aria-label={`Remove Session ${i + 1}`}
                           onClick={() => removeSession(i)}
-                          className="px-2.5 py-2 text-[#435E7E] hover:text-rose-600"
+                          className="px-2.5 py-2 text-[#6C86A6] hover:text-rose-700"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -693,7 +810,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   <span>Add Session</span>
                 </button>
               </div>
-              <p className="text-[11px] text-[#435E7E]">
+              <p className="text-[11px] text-[#6C86A6]">
                 {multi ? (
                   <>
                     Currently editing <strong className="text-[#1458BA]">Session {activeIdx + 1}</strong> of {sessions.length}. Each session has its own area, package, time, and location. Click a session tab to change it any time.
@@ -710,9 +827,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div className="flex items-end justify-between gap-2">
                   <div id="sec-area" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('area')}</p>
                   <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Area</h2>
-                  <p className="text-xs sm:text-sm text-[#435E7E]">Where would you like to be captured? Prices depend on the area.</p>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Where would you like to be captured? Prices depend on the area.</p>
                 </div>
                   <span className="text-[11px] text-[#435E7E] hidden sm:block">Prices depend on the area</span>
                 </div>
@@ -724,8 +840,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       onClick={() => setRegion(r)}
                       className={`p-5 rounded-lg border text-left transition-all ${
                         region === r
-                          ? 'bg-[#1C73E8]/15 border-[#1C73E8] text-[#0E2440]'
-                          : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 text-[#435E7E] hover:text-[#0E2440] hover:border-[#CFE3FA]/40'
+                          ? 'bg-[#F4F9FF] border-[#CFE3FA] text-[#0E2440]'
+                          : 'bg-white border-[#CFE3FA] text-[#6C86A6] hover:text-[#0E2440] hover:border-[#CFE3FA]'
                       }`}
                     >
                       <span className="block font-['Plus_Jakarta_Sans'] text-lg sm:text-2xl font-extrabold uppercase tracking-tight">
@@ -745,9 +861,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               {stepId === 'paket' && (
               <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div id="sec-paket" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('paket')}</p>
                   <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Package</h2>
-                  <p className="text-xs sm:text-sm text-[#435E7E]">Choose the package that best fits your story.</p>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Choose the package that best fits your story.</p>
                 </div>
                 {isLoadingCatalog ? (
                   <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#435E7E]">
@@ -765,8 +880,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                           onClick={() => setSelectedPackageId(pkg.id)}
                           className={`p-5 rounded-lg border text-left transition-all flex flex-col justify-between gap-3 ${
                             active
-                              ? 'bg-[#1C73E8]/15 border-[#1C73E8] shadow-lg'
-                              : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 hover:border-[#CFE3FA]/40'
+                              ? 'bg-[#F4F9FF] border-[#CFE3FA] shadow-lg'
+                              : 'bg-white border-[#CFE3FA] hover:border-[#CFE3FA]'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -775,7 +890,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                               {formatRupiah(pkg.price)}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#435E7E] leading-relaxed">
+                          <p className="text-[11px] text-[#6C86A6] leading-relaxed">
                             {pkg.description}
                           </p>
                           <span className="text-[10px] font-mono text-[#1458BA]">
@@ -786,55 +901,30 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     })}
                   </div>
                 )}
+                {regionAddons.some(a => isExtraTime(a.name)) && (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-extrabold uppercase tracking-wide text-[#0E2440]">Extra Time</h3>
+                      <p className="text-xs text-[#6C86A6]">
+                        Optional. An extra session after the main one; it can have a different photographer.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {regionAddons.filter(a => isExtraTime(a.name)).map(addonOption)}
+                    </div>
+                  </div>
+                )}
               </section>
               )}
 
               {stepId === 'addon' && addons.length > 0 && (
                 <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                   <div id="sec-addon" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('addon')}</p>
                   <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Add-On</h2>
-                  <p className="text-xs sm:text-sm text-[#435E7E]">Optional extras for a more complete result.</p>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Optional extras for a more complete result.</p>
                 </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {addons.map(addon => {
-                      const checked = selectedAddons.includes(addon.name);
-                      return (
-                        <button
-                          key={addon.id}
-                          type="button"
-                          onClick={() => toggleAddon(addon.name)}
-                          className={`p-4 rounded-lg border text-left flex items-start gap-2.5 transition-all ${
-                            checked
-                              ? 'bg-[#1C73E8]/15 border-[#1C73E8]'
-                              : 'bg-[#F4F9FF]/50 border-[#CFE3FA]/15 hover:border-[#CFE3FA]/40'
-                          }`}
-                        >
-                          <div
-                            className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center border shrink-0 ${
-                              checked
-                                ? 'bg-[#1C73E8] border-[#1C73E8] text-[#FFFFFF]'
-                                : 'border-[#4B5263]'
-                            }`}
-                          >
-                            {checked && <Check className="w-3 h-3" />}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0E2440] truncate">
-                                {addon.name}
-                              </span>
-                              <span className="text-[11px] font-mono text-[#1458BA] shrink-0">
-                                +{formatRupiah(addon.price)}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-[#435E7E] mt-0.5 line-clamp-2">
-                              {addon.description}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })}
+                    {regionAddons.filter(a => !isExtraTime(a.name)).map(addonOption)}
                   </div>
                 </section>
               )}
@@ -844,9 +934,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             <div className="max-w-2xl mx-auto w-full space-y-5">
               <section className="p-6 bg-[#F4F9FF]/75 backdrop-blur-md border border-[#CFE3FA]/10 rounded-2xl shadow-2xl space-y-5">
                 <div id="sec-data" className="scroll-mt-8 space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[#1458BA]">Step {stepNo('data')}</p>
                   <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Details & Schedule</h2>
-                  <p className="text-xs sm:text-sm text-[#435E7E]">Last step. Fill in your details and schedule, then submit.</p>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Last step. Fill in your details and schedule, then submit.</p>
                 </div>
 
                 {errorMsg && (
@@ -871,7 +960,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={clientName}
                       onChange={e => setClientName(e.target.value)}
                       placeholder="e.g. Alya Putri Rahmadani"
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
@@ -887,7 +976,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         value={phone}
                         onChange={e => setPhone(e.target.value)}
                         placeholder="0812xxxxxxxx"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -897,7 +986,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         value={instagram}
                         onChange={e => setInstagram(e.target.value)}
                         placeholder="@username"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
                   </div>
@@ -913,7 +1002,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={campus}
                       onChange={e => setCampus(e.target.value)}
                       placeholder="e.g. Universitas Brawijaya"
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
@@ -927,21 +1016,15 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         type="date"
                         value={photoDate}
                         onChange={e => setPhotoDate(e.target.value)}
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] font-mono focus:outline-none focus:border-[#1C73E8]"
+                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#1458BA]" />
                         <span>Session Time</span>
                       </label>
-                      <input
-                        type="text"
-                        value={sessionTime}
-                        onChange={e => setSessionTime(e.target.value)}
-                        placeholder="08:30 - 10:00"
-                        className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
-                      />
+                      <SessionTimePicker light value={sessionTime} onChange={setSessionTime} />
                     </div>
                   </div>
 
@@ -955,7 +1038,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       value={photoLocation}
                       onChange={e => setPhotoLocation(e.target.value)}
                       placeholder="Rectorate Building, Campus Garden, etc."
-                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
@@ -974,10 +1057,13 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 <div className="p-4 bg-[#F4F9FF]/60 border border-[#CFE3FA]/10 rounded-lg space-y-1.5 text-xs">
                   {sessions.map((d, i) => (
                     <div key={d.key} className="flex justify-between gap-2">
-                      <span className="text-[#435E7E]">
+                      <span className="text-[#6C86A6]">
                         {multi ? `Session ${i + 1} · ` : 'Package · '}
                         {packageOf(d)?.name || '-'}
-                        {d.addons.length > 0 ? ` + ${d.addons.length} add-on` : ''}
+                        {d.addons.some(isExtraTime) ? ' + Extra Time' : ''}
+                        {d.addons.filter(n => !isExtraTime(n)).length > 0
+                          ? ` + ${d.addons.filter(n => !isExtraTime(n)).length} add-on`
+                          : ''}
                       </span>
                       <span className="font-mono text-[#0E2440] shrink-0">{formatRupiah(priceOf(d))}</span>
                     </div>
@@ -988,12 +1074,12 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       {formatRupiah(totalPrice)}
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#435E7E] pt-1">
+                  <p className="text-[10px] text-[#6C86A6] pt-1">
                     The Rp 100.000 schedule-locking deposit is paid after admin confirmation.
                     {multi ? ' The admin will confirm the deposit for each session via WhatsApp.' : ''}
                   </p>
                   <div className="mt-2 p-3 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/30 space-y-1">
-                    <p className="text-[10px] uppercase tracking-wider text-[#435E7E] font-semibold">
+                    <p className="text-[10px] tracking-wider text-[#6C86A6] font-semibold">
                       Deposit Payment Account
                     </p>
                     <p className="text-xs font-bold text-[#1458BA]">{BRAND.bank.name}</p>
@@ -1011,7 +1097,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         Copy
                       </button>
                     </div>
-                    <p className="text-[11px] text-[#435E7E]">a/n {BRAND.bank.accountHolder}</p>
+                    <p className="text-[11px] text-[#435E7E]">a.n. {BRAND.bank.accountHolder}</p>
                   </div>
                 </div>
 
@@ -1032,7 +1118,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   <span className="hidden sm:inline">Previous</span>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] uppercase tracking-widest text-[#435E7E]">Estimated Total</p>
+                  <p className="text-[10px] text-[#6C86A6]">Estimated Total</p>
                   <p className="font-mono text-base sm:text-lg font-bold text-[#1458BA] truncate">
                     {formatRupiah(totalPrice)}
                   </p>
@@ -1042,7 +1128,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     key="submit-booking"
                     type="submit"
                     disabled={isSubmitting || isLoadingCatalog || !activePackage}
-                    className="px-5 sm:px-8 py-3 bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                    className="px-5 sm:px-8 py-3 bg-[#1C73E8] hover:bg-[#EAF4FF] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
                   >
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>
@@ -1059,9 +1145,9 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     type="button"
                     onClick={() => setStepIdx(safeStepIdx + 1)}
                     disabled={stepId === 'paket' && !activePackage}
-                    className="px-5 sm:px-8 py-3 bg-[#1C73E8] hover:bg-[#4BA3F7] text-[#FFFFFF] text-xs font-extrabold uppercase tracking-widest rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-5 sm:px-8 py-3 bg-white hover:bg-[#EAF4FF] text-[#0E2440] text-xs font-extrabold rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Next →
+                    Next
                   </button>
                 )}
               </div>
@@ -1069,6 +1155,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           </form>
         )}
         <BookingFaq />
+        </div>
       </main>
     </div>
   );

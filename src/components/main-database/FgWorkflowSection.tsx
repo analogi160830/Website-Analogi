@@ -49,7 +49,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
   const expected = raw?.expected || codes.length;
   const missing = raw && raw.status !== 'waiting' ? raw.missing : codes;
   const reminderText = buildRawReminderText({
-    photographerName: client.photographer || 'Tim FG',
+    photographerName: client.photographer || 'Photographer Team',
     clientName: client.client_name,
     campus: client.campus,
     missingCodes: missing,
@@ -65,7 +65,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
     <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl p-4 space-y-3 text-xs">
       <h3 className="font-bold text-[#1C73E8] uppercase tracking-wider flex items-center gap-1.5">
         <UploadCloud className="w-3.5 h-3.5" />
-        <span>Alur Kerja FG</span>
+        <span>Photographer Workflow</span>
       </h3>
 
       {wf.gcal_session && (
@@ -79,13 +79,13 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
       )}
       {wf.calendar_error && (
         <div className="flex items-start gap-2 text-rose-700">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>Calendar: {wf.calendar_error}</span>
         </div>
       )}
       {wf.drive_lock_pending && (
         <div className="flex items-start gap-2 text-amber-800">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>
             Penguncian folder JPG/Edited/Announcement belum berhasil. Sistem mencoba lagi otomatis saat Google
             terhubung.
@@ -94,7 +94,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
       )}
 
       {showRaw && (
-        <div className="p-3 rounded-lg bg-white border border-[#D4E6FA] space-y-2">
+        <div className="p-3 rounded-lg bg-white border border-[#CFE3FA] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-[#0E2440]">RAW pilihan klien</span>
             {raw?.status === 'complete' ? (
@@ -104,7 +104,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
                 {raw.completed_by === 'manual' ? ' (manual)' : ''}
               </span>
             ) : (
-              <span className="font-mono font-bold text-amber-700">
+              <span className="font-mono font-bold text-amber-600">
                 {raw?.found || 0}/{expected} file
               </span>
             )}
@@ -118,12 +118,12 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
                 {raw.fg_reported_by ? ` (${raw.fg_reported_by})` : ''}
               </div>
             )}
-            {raw?.error && <div className="text-amber-700">Catatan: {raw.error}</div>}
+            {raw?.error && <div className="text-amber-600">Catatan: {raw.error}</div>}
           </div>
           {rawActive && raw && raw.status === 'partial' && raw.missing.length > 0 && (
             <div className="font-mono text-[11px] text-rose-700 break-words">
               Belum ada: {raw.missing.slice(0, 40).join(', ')}
-              {raw.missing.length > 40 ? `, +${raw.missing.length - 40} lainnya` : ''}
+              {raw.missing.length > 40 ? `, +${raw.missing.length - 40} more` : ''}
             </div>
           )}
 
@@ -143,7 +143,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
                 type="button"
                 onClick={() => onCheckRawNow(client.id)}
                 disabled={!isDriveConnected}
-                className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#D8ECFF] border border-[#BFDDFB] text-[#1458BA] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#1458BA] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Cek Folder RAW Sekarang
@@ -165,7 +165,7 @@ export const FgWorkflowSection: React.FC<FgWorkflowSectionProps> = ({
                     onClick={() => setConfirmManual(false)}
                     className="px-2.5 py-1.5 rounded-lg bg-white border border-[#CFE3FA] text-[#435E7E] cursor-pointer"
                   >
-                    Batal
+                    Cancel
                   </button>
                 </span>
               ) : (

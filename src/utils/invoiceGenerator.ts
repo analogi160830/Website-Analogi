@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { isTransactionOfClient } from './transactions';
+import { buildInvoiceLines } from './sessions';
 import { AddOnItem, ClientBooking, Transaction } from '../types';
 import { formatDateIndoLong, formatRupiah } from './formatters';
 import { BRAND, BANK_LINE } from '../config/brand';
@@ -7,7 +8,7 @@ import { BRAND, BANK_LINE } from '../config/brand';
 export function buildInvoiceNumber(client: ClientBooking): string {
   if (client.invoice_number) return client.invoice_number;
   const cleanOrder = client.order_id.replace(/[^A-Z0-9-]/gi, '').toUpperCase();
-  return `INV-AP/${cleanOrder}`;
+  return `INV-PLN/${cleanOrder}`;
 }
 
 export function buildInvoiceFileName(client: ClientBooking): string {
@@ -124,7 +125,9 @@ export function generateInvoicePdfBlob(
   doc.text(`No. Order: ${client.order_id}`, rightColX, y + 14);
   doc.text(`Issue Date: ${issuedDate}`, rightColX, y + 20);
   doc.text(
-    `Session Schedule: ${formatDateIndoLong(client.photo_date)} (${client.session_time} WIB)`,
+    (client.sessions?.length || 0) > 1
+      ? `Session Schedule: ${formatDateIndoLong(client.photo_date)} (${client.sessions!.length} sessions)`
+      : `Session Schedule: ${formatDateIndoLong(client.photo_date)} (${client.session_time} WIB)`,
     rightColX,
     y + 25.5
   );
@@ -150,36 +153,7 @@ export function generateInvoicePdfBlob(
   doc.text('NOMINAL', pageWidth - margin - 4, y + 6, { align: 'right' });
 
   y += 9;
-  const rows: Array<{ title: string; detail: string; amount: number }> = [
-    {
-      title: `Graduation Photo Package — ${client.package_name}`,
-      detail: `Quota ${client.edit_quota} Edited Photos (${client.region_id.toUpperCase()})`,
-      amount: client.package_price || totalBill
-    }
-  ];
-
-  let addonRecordedTotal = 0;
-  (client.selected_addons || []).forEach(addonName => {
-    const matched = addons.find(a => a.name === addonName);
-    const price = matched?.price ?? 0;
-    addonRecordedTotal += price;
-    rows.push({
-      title: `Add-on: ${addonName}`,
-      detail: matched?.description
-        ? matched.description.slice(0, 42) + (matched.description.length > 42 ? '...' : '')
-        : 'Additional graduation session service',
-      amount: price
-    });
-  });
-
-  const remainingAddonDiff = totalBill - (client.package_price || 0) - addonRecordedTotal;
-  if (remainingAddonDiff > 0) {
-    rows.push({
-      title: 'Adjustments / Additional Add-ons',
-      detail: 'Agreed additional package services',
-      amount: remainingAddonDiff
-    });
-  }
+  const rows = buildInvoiceLines(client, addons);
 
   rows.forEach((row, index) => {
     const rowHeight = 12;
@@ -317,9 +291,16 @@ export function downloadInvoicePdf(
 ) {
   const blob = generateInvoicePdfBlob(client, transactions, addons);
   const url = URL.createObjectURL(blob);
+  const fileName = buildInvoiceFileName(client);
   const link = document.createElement('a');
   link.href = url;
-  link.download = buildInvoiceFileName(client);
+  link.download = fileName;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(link);
+  // Delay revoke so mobile/WebView download managers have time to fetch the blob
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 5000);
 }

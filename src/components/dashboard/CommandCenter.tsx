@@ -22,7 +22,9 @@ import {
   Image as ImageIcon,
   PenLine,
   ExternalLink,
-  Inbox
+  Inbox,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import {
   ClientBooking,
@@ -53,6 +55,7 @@ interface CommandCenterProps {
   onFinishEditingAndOpenFinalAccess: (clientId: string) => void;
   onOpenClientPortal?: () => void;
   onOpenFgPortal?: () => void;
+  onOpenScheduleEditingMonitor?: () => void;
   customHeroImage?: string;
 }
 
@@ -103,6 +106,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
   onFinishEditingAndOpenFinalAccess,
   onOpenClientPortal,
   onOpenFgPortal,
+  onOpenScheduleEditingMonitor,
   customHeroImage
 }) => {
   // Audit Log filter states
@@ -416,11 +420,42 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
   }, [sessionsToday, logs, clients]);
 
   // Recent client previews for Upcoming & Editing cards
-  const upcomingPreview = useMemo(() => {
-    return [...upcomingSessions]
-      .sort((a, b) => (a.photo_date || '').localeCompare(b.photo_date || ''))
-      .slice(0, 3);
-  }, [upcomingSessions]);
+  // Kalender 7 hari (diadaptasi dari Bestari): geser per minggu, pilih hari untuk melihat sesinya.
+  const [calendarWeekOffset, setCalendarWeekOffset] = useState(0);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(todayStr);
+  const calendarDays = useMemo(() => {
+    const dayLabels = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(anchorDate);
+      d.setDate(anchorDate.getDate() + calendarWeekOffset * 7 + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+      const daySessions = clients
+        .filter(c => c.status !== 'cancelled' && c.photo_date === iso)
+        .sort((a, b) => (a.session_time || '').localeCompare(b.session_time || ''));
+      return { iso, dayShort: dayLabels[d.getDay()], dayNum: d.getDate(), isToday: iso === todayStr, sessions: daySessions };
+    });
+  }, [anchorDate, calendarWeekOffset, clients, todayStr]);
+  const calendarWeekCount = useMemo(
+    () => calendarDays.reduce((n, d) => n + d.sessions.length, 0),
+    [calendarDays]
+  );
+  const selectedDayObj = useMemo(
+    () => calendarDays.find(d => d.iso === selectedCalendarDate) || calendarDays[0],
+    [calendarDays, selectedCalendarDate]
+  );
+  const shiftCalendarWeek = (delta: number) => {
+    const next = delta === 0 ? 0 : calendarWeekOffset + delta;
+    setCalendarWeekOffset(next);
+    const d = new Date(anchorDate);
+    d.setDate(anchorDate.getDate() + next * 7);
+    setSelectedCalendarDate(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    );
+  };
+  const openEditingMonitor = () =>
+    onOpenScheduleEditingMonitor ? onOpenScheduleEditingMonitor() : onNavigateTab('schedule');
 
   const editingPreview = useMemo(() => {
     return [...activeEditing]
@@ -529,29 +564,111 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             </div>
 
             <div className="pt-3 border-t border-white/60 flex flex-col gap-2">
-              {upcomingPreview.length === 0 ? (
-                <span className="text-[11.5px] text-[#547294]">Belum ada sesi terjadwal.</span>
-              ) : (
-                upcomingPreview.map(c => (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[#435E7E]">
+                  {calendarWeekCount} sesi minggu ini
+                </span>
+                <div className="flex items-center gap-1">
+                  {calendarWeekOffset !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => shiftCalendarWeek(0)}
+                      className="px-2 h-6 rounded-md text-[10.5px] font-semibold text-[#1458BA] hover:bg-white/80 cursor-pointer"
+                    >
+                      Hari ini
+                    </button>
+                  )}
                   <button
-                    key={c.id}
                     type="button"
-                    data-no-scale
-                    onClick={() => onSelectClient(c)}
-                    className="w-full min-h-[28px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                    onClick={() => shiftCalendarWeek(-1)}
+                    aria-label="Minggu sebelumnya"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[#1C73E8] hover:bg-white/80 cursor-pointer"
                   >
-                    <span className="flex items-baseline gap-1 min-w-0">
-                      <span className="font-semibold truncate">{c.client_name}</span>
-                      <span className="text-[11px] text-[#547294] whitespace-nowrap shrink-0">
-                        · {formatShortDate(c.photo_date)}
-                      </span>
-                    </span>
-                    <ArrowRight
-                      className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform"
-                      aria-hidden="true"
-                    />
+                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                ))
+                  <button
+                    type="button"
+                    onClick={() => shiftCalendarWeek(1)}
+                    aria-label="Minggu berikutnya"
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-[#1C73E8] hover:bg-white/80 cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {calendarDays.map(day => {
+                  const isSelected = selectedDayObj?.iso === day.iso;
+                  return (
+                    <button
+                      key={day.iso}
+                      type="button"
+                      data-no-scale
+                      onClick={() => setSelectedCalendarDate(day.iso)}
+                      aria-pressed={isSelected}
+                      aria-label={`${day.dayShort} ${day.dayNum}, ${day.sessions.length} sesi`}
+                      className={`flex flex-col items-center py-1.5 rounded-[10px] border transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#1C73E8] border-[#1C73E8] text-white'
+                          : day.isToday
+                            ? 'bg-white border-[#1C73E8]/45 text-[#0E2440]'
+                            : 'bg-white/55 border-white/80 text-[#0E2440] hover:bg-white/90'
+                      }`}
+                    >
+                      <span className={`text-[9.5px] ${isSelected ? 'text-white/85' : 'text-[#547294]'}`}>
+                        {day.dayShort}
+                      </span>
+                      <span className="font-figure-inter text-[13px] font-bold leading-tight">{day.dayNum}</span>
+                      <span
+                        className={`mt-0.5 w-1.5 h-1.5 rounded-full ${
+                          day.sessions.length === 0
+                            ? 'bg-transparent'
+                            : isSelected
+                              ? 'bg-white'
+                              : 'bg-[#1C73E8]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!selectedDayObj || selectedDayObj.sessions.length === 0 ? (
+                <span className="text-[11.5px] text-[#547294]">Tidak ada sesi di hari ini.</span>
+              ) : (
+                <>
+                  {selectedDayObj.sessions.slice(0, 2).map(c => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-no-scale
+                      onClick={() => onSelectClient(c)}
+                      className="w-full min-h-[28px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#0E2440] hover:text-[#1458BA] cursor-pointer group transition-colors"
+                    >
+                      <span className="flex items-baseline gap-1 min-w-0">
+                        <span className="font-semibold truncate">{c.client_name}</span>
+                        <span className="text-[11px] text-[#547294] whitespace-nowrap shrink-0">
+                          · {(c.session_time || '').split(' ')[0] || formatShortDate(c.photo_date)}
+                        </span>
+                      </span>
+                      <ArrowRight
+                        className="w-3.5 h-3.5 text-[#1C73E8] shrink-0 group-hover:translate-x-0.5 transition-transform"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+                  {selectedDayObj.sessions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('schedule')}
+                      className="self-start text-[11px] font-semibold text-[#1458BA] hover:underline cursor-pointer"
+                    >
+                      +{selectedDayObj.sessions.length - 2} sesi lainnya di Jadwal
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </section>
@@ -1137,10 +1254,27 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
                 Editing Monitor
               </h2>
             </div>
-            <span className="text-xs font-figure-inter text-[#1C73E8] font-semibold">
-              {activeEditing.length} Antrean
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-figure-inter text-[#1C73E8] font-semibold">
+                {activeEditing.length} Antrean
+              </span>
+              {activeEditing.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openEditingMonitor}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] cursor-pointer transition-colors"
+                >
+                  <span>Lihat semua di Jadwal</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
+          {activeEditing.length > 3 && (
+            <p className="-mt-2 mb-3 text-[11px] text-[#547294]">
+              Menampilkan 3 antrean dengan deadline terdekat.
+            </p>
+          )}
 
           {activeEditing.length === 0 ? (
             <p className="text-xs text-[#547294] text-center py-6">
@@ -1148,7 +1282,7 @@ export const CommandCenter: React.FC<CommandCenterProps> = ({
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-              {activeEditing.map(client => {
+              {editingPreview.map(client => {
                 const hasFg =
                   client.photographer?.trim() && client.photographer !== 'Belum Ditugaskan';
                 const pickedCount = client.selected_photo_ids?.length || 0;

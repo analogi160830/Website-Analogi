@@ -1,5 +1,5 @@
 /**
- * ANALOGI PICT — 2027 OPERATIONAL COMMAND CENTER & CLIENT PORTAL
+ * ANALOGI PICT — OPERATIONAL COMMAND CENTER & CLIENT PORTAL
  * Tagline: #YouDidItLetsFrameIt
  * Areas: Malang & Surabaya
  */
@@ -25,33 +25,46 @@ import { supabase } from './lib/supabase';
 import { isSupabaseAdminUser } from './services/supabaseSync';
 import { useBestariStore } from './hooks/useBestariStore';
 import { ClientBooking, SystemNotification } from './types';
-import { IS_PREVIEW } from './config/brand';
 
 export default function App() {
   // Admin access gate state (verified against signed HttpOnly cookie OR Supabase Google Admin)
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
   const store = useBestariStore(isAdminAuthenticated);
 
-  // Backup mingguan otomatis ke folder Google Drive (berjalan saat admin membuka aplikasi & Drive terhubung)
+  // Backup otomatis 4x sehari (setiap 6 jam) ke folder Google Drive mencakup seluruh data web
   const [backupNotice, setBackupNotice] = useState<{ ok: boolean; message: string } | null>(null);
+  const storeForBackupRef = useRef(store);
+  storeForBackupRef.current = store;
+
   useEffect(() => {
     if (!isAdminAuthenticated || !store.isDriveConnected || store.clients.length === 0) return;
-    if (!isWeeklyBackupDue()) return;
-    void runDriveBackup({
-      clients: store.clients,
-      requests: store.requests,
-      transactions: store.transactions,
-      packages: store.packages,
-      addons: store.addons,
-      photographers: store.photographers,
-      messageTemplates: store.messageTemplates,
-      driveConfig: store.driveConfig,
-      logs: store.logs
-    }).then(r => {
-      if (r.skipped) return;
-      setBackupNotice(r);
-      window.setTimeout(() => setBackupNotice(null), 10000);
-    });
+
+    const triggerBackupIfDue = () => {
+      if (!isWeeklyBackupDue()) return;
+      const s = storeForBackupRef.current;
+      void runDriveBackup({
+        clients: s.clients,
+        requests: s.requests,
+        transactions: s.transactions,
+        packages: s.packages,
+        addons: s.addons,
+        photographers: s.photographers,
+        photographerProfiles: s.photographerProfiles,
+        messageTemplates: s.messageTemplates,
+        driveConfig: s.driveConfig,
+        logs: s.logs,
+        notifications: s.notifications,
+        selectedYear: s.selectedYear
+      }).then(r => {
+        if (r.skipped) return;
+        setBackupNotice(r);
+        window.setTimeout(() => setBackupNotice(null), 10000);
+      });
+    };
+
+    triggerBackupIfDue();
+    const timer = window.setInterval(triggerBackupIfDue, 15 * 60 * 1000);
+    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdminAuthenticated, store.isDriveConnected, store.clients.length]);
 
@@ -120,6 +133,13 @@ export default function App() {
 
   // Navigation states
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [scheduleInitialPanelMode, setScheduleInitialPanelMode] = useState<
+    'photographer' | 'editing' | null
+  >(null);
+  const handleOpenScheduleEditingMonitor = () => {
+    setScheduleInitialPanelMode('editing');
+    setCurrentTab('schedule');
+  };
   const [viewMode, setViewMode] = useState<'admin' | 'portal' | 'public_booking' | 'fg_portal'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -139,6 +159,29 @@ export default function App() {
   });
   const [selectedClientForPortal, setSelectedClientForPortal] = useState<string | undefined>();
   const [selectedClientForDatabase, setSelectedClientForDatabase] = useState<ClientBooking | null>(null);
+
+  // Global smooth scroll parallax CSS variable (--bestari-scroll-y)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.style.setProperty('--bestari-scroll-y', '0');
+      return;
+    }
+    let rafId = 0;
+    const syncScrollVar = () => {
+      rafId = 0;
+      document.documentElement.style.setProperty('--bestari-scroll-y', String(Math.round(window.scrollY || 0)));
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncScrollVar);
+    };
+    syncScrollVar();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // Animasi muncul saat di-scroll: hanya bagian yang masih di bawah layar yang disembunyikan dulu.
   const mainRef = useRef<HTMLElement | null>(null);
@@ -172,7 +215,7 @@ export default function App() {
     };
   }, [currentTab, isAdminAuthenticated, viewMode]);
 
-  // Matikan bokeh global (AmbientFx) di seluruh area Admin agar latar awan tetap tenang
+  // Matikan bokeh global (AmbientFx) di seluruh area Admin agar latar bersih & tenang
   useEffect(() => {
     const isAdminWorkspace = isAdminAuthenticated && viewMode === 'admin';
     if (!isAdminWorkspace) return;
@@ -353,20 +396,13 @@ export default function App() {
       <PublicBookingForm
         onExitBooking={handleExitPortal}
         onOpenClientPortal={() => handleOpenClientPortal()}
-        previewCatalog={IS_PREVIEW ? { packages: store.packages, addons: store.addons } : undefined}
-        onPreviewSubmit={IS_PREVIEW ? store.ingestLocalRequest : undefined}
       />
     );
   }
 
   // If in FG Field Portal mode
   if (viewMode === 'fg_portal') {
-    return (
-      <FgFieldPortal
-        onExitPortal={handleExitPortal}
-        previewData={IS_PREVIEW ? { clients: store.clients, photographers: store.photographers } : undefined}
-      />
-    );
+    return <FgFieldPortal onExitPortal={handleExitPortal} />;
   }
 
   // Require Admin username & password before entering Admin Workspace / Main Database
@@ -377,9 +413,6 @@ export default function App() {
         onOpenClientPortal={() => handleOpenClientPortal()}
         onOpenPublicBooking={handleOpenPublicBooking}
         onOpenFgPortal={handleOpenFgPortal}
-        customLogo={store.messageTemplates.brand_logo_image}
-        customTagline={store.messageTemplates.brand_tagline}
-        customHeroImage={store.messageTemplates.brand_hero_image}
       />
     );
   }
@@ -406,11 +439,21 @@ export default function App() {
 
   return (
     <div className="min-h-screen bestari-canvas-bg text-[#0E2440] flex flex-col font-ui-inter antialiased">
-      {/* Always-Visible Semi-Transparent Two-Row Desktop Header + Mobile Bottom Nav */}
+      {/* Always-Visible Two-Row Desktop Header + Mobile Compact Header & Bottom Nav */}
       <Header
         currentTab={currentTab}
         onSelectTab={setCurrentTab}
-        pendingRequestsCount={store.requests.length}
+        pendingRequestsCount={(() => {
+          const keys = new Set<string>();
+          store.requests.forEach(r => {
+            const key =
+              r.group_id && r.photo_date && r.status !== 'expired' && r.status !== 'confirmed'
+                ? `grp:${r.group_id}:${r.photo_date}`
+                : `req:${r.id}`;
+            keys.add(key);
+          });
+          return keys.size;
+        })()}
         totalClientsCount={yearClientsCount}
         scheduleAlertsCount={scheduleAlertsCount}
         onOpenClientPortal={() => handleOpenClientPortal()}
@@ -457,13 +500,14 @@ export default function App() {
               logs={store.logs}
               selectedYear={store.selectedYear}
               onNavigateTab={setCurrentTab}
+              customHeroImage={store.messageTemplates.brand_hero_image}
               onSelectClient={handleSelectClientFromDashboard}
               onOpenNewBookingModal={() => setIsBookingModalOpen(true)}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onFinishEditingAndOpenFinalAccess={store.finishEditingAndOpenFinalAccess}
               onOpenClientPortal={() => handleOpenClientPortal()}
               onOpenFgPortal={handleOpenFgPortal}
-              customHeroImage={store.messageTemplates.brand_hero_image}
+              onOpenScheduleEditingMonitor={handleOpenScheduleEditingMonitor}
             />
           )}
 
@@ -471,10 +515,13 @@ export default function App() {
             <MainDatabase
               clients={store.clients}
               transactions={store.transactions}
+              logs={store.logs}
               packages={store.packages}
               addons={store.addons}
               photographers={store.photographers}
               photographerProfiles={store.photographerProfiles}
+              onMarkRawComplete={store.markRawCompleteManually}
+              onCheckRawNow={clientId => store.runFgAutomationNow(clientId)}
               messageTemplates={store.messageTemplates}
               selectedYear={store.selectedYear}
               isDriveConnected={store.isDriveConnected}
@@ -497,8 +544,6 @@ export default function App() {
               onSendInvoiceToDrive={store.sendInvoiceToClientDrive}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onOpenClientPortalPreview={clientId => handleOpenClientPortal(clientId)}
-              onMarkRawComplete={store.markRawCompleteManually}
-              onCheckRawNow={store.runFgAutomationNow}
               selectedClientFromParent={selectedClientForDatabase}
               onClearSelectedClient={() => setSelectedClientForDatabase(null)}
             />
@@ -518,6 +563,7 @@ export default function App() {
               onDriveSignOut={store.disconnectGoogleDrive}
               onProvisionClientDriveFolder={store.provisionClientDriveFolder}
               onConfirmRequest={store.confirmBookingRequest}
+              onRejectRequest={store.rejectBookingRequest}
               onOpenNewBookingModal={() => setIsBookingModalOpen(true)}
             />
           )}
@@ -528,7 +574,10 @@ export default function App() {
               photographers={store.photographers}
               selectedYear={store.selectedYear}
               onUpdateClient={store.updateClient}
+              onFinishEditing={store.finishEditingAndOpenFinalAccess}
               onSelectClient={handleSelectClientFromDashboard}
+              initialPanelMode={scheduleInitialPanelMode || undefined}
+              onConsumeInitialPanelMode={() => setScheduleInitialPanelMode(null)}
             />
           )}
 
@@ -536,9 +585,13 @@ export default function App() {
             <FinanceView
               transactions={store.transactions}
               clients={store.clients}
+              photographers={store.photographers}
+              photographerProfiles={store.photographerProfiles}
               selectedYear={store.selectedYear}
               onOpenNewTransactionModal={() => setIsTransactionModalOpen(true)}
               onRemoveOrphanTransactions={store.removeOrphanTransactions}
+              onAddFreelancePayout={store.addFreelancePayout}
+              onDeleteFreelancePayout={store.deleteFreelancePayout}
             />
           )}
 
@@ -568,6 +621,8 @@ export default function App() {
               onAddPackage={store.addPackage}
               onUpdatePackage={store.updatePackage}
               onDeletePackage={store.deletePackage}
+              onReorderPackages={store.reorderPackages}
+              onClearAllData={store.clearAllOperationalData}
               onAddAddon={store.addAddon}
               onUpdateAddon={store.updateAddon}
               onDeleteAddon={store.deleteAddon}
@@ -575,7 +630,7 @@ export default function App() {
               onUpdatePhotographer={store.updatePhotographer}
               onUpdatePhotographerProfile={store.updatePhotographerProfile}
               onDeletePhotographer={store.deletePhotographer}
-              onReconnectGoogle={() => { void store.connectGoogleDrive({ force: true }); }}
+              onReconnectGoogle={() => void store.connectGoogleDrive({ force: true })}
               onRunFgAutomationNow={() => store.runFgAutomationNow()}
               onUpdateMessageTemplates={store.updateMessageTemplates}
               onResetMessageTemplates={store.resetMessageTemplates}
@@ -584,7 +639,6 @@ export default function App() {
               onDriveSignIn={store.connectGoogleDrive}
               onDriveSignOut={store.disconnectGoogleDrive}
               onResetToDefaults={store.resetToFactoryDefaults}
-              onClearAllData={store.clearAllOperationalData}
               onImportBackup={store.importBackupPayload}
               fullDataPayload={{
                 clients: store.clients,
@@ -596,15 +650,17 @@ export default function App() {
                 photographerProfiles: store.photographerProfiles,
                 messageTemplates: store.messageTemplates,
                 driveConfig: store.driveConfig,
-                logs: store.logs
+                logs: store.logs,
+                notifications: store.notifications,
+                selectedYear: store.selectedYear
               }}
             />
           )}
         </main>
         {backupNotice && (
           <div
-            className={`fixed bottom-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl border text-xs shadow-2xl bg-white/84 backdrop-blur-xl ${
-              backupNotice.ok ? 'border-emerald-300 text-[#0E2440]' : 'border-rose-300 text-rose-700'
+            className={`fixed bottom-5 right-5 z-[70] max-w-sm px-4 py-3 rounded-xl border text-xs shadow-2xl bg-white ${
+              backupNotice.ok ? 'border-emerald-500/50 text-[#0E2440]' : 'border-rose-500/50 text-rose-700'
             }`}
           >
             <b>{backupNotice.ok ? 'Weekly backup succeeded' : 'Weekly backup failed'}</b>

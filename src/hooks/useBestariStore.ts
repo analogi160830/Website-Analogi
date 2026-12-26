@@ -3,6 +3,7 @@ import { findOrphanTransactions, isTransactionOfClient } from '../utils/transact
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ClientBooking,
+  ClientSessionItem,
   BookingRequest,
   Transaction,
   AddOnItem,
@@ -16,17 +17,19 @@ import {
   MessageTemplates,
   DriveConfigSettings,
   FgWorkflowState,
+  FreelancePayoutItem,
   PhotographerProfile,
   PhotographerProfiles
 } from '../types';
 import {
+  buildPhotoListSig,
   deleteClientCalendarEvents,
   isRawTaskActive,
   mergeWorkflow,
   runFgAutomation,
   todayForAutomation
 } from '../services/fgAutomation';
-import { diffDaysIso } from '../utils/fgMessages';
+import { DEFAULT_FG_H1_TEMPLATE, diffDaysIso } from '../utils/fgMessages';
 import {
   INITIAL_CLIENTS,
   SAMPLE_25_CLIENTS,
@@ -41,7 +44,8 @@ import {
 import {
   generateBookingId,
   generateRandomPin,
-  getAuditStatusLabel
+  getAuditStatusLabel,
+  shouldAutoStartPhotoSession
 } from '../utils/formatters';
 import {
   initDriveAuth,
@@ -50,6 +54,7 @@ import {
   getDriveAccessToken,
   uploadInvoicePdfToDriveFolder,
   createStructuredClientDriveFolders,
+  ensureMultiSessionDriveSubfolders,
   moveClientDriveFolderToDatePath,
   isPlaceholderDriveFolder,
   lockClientGallerySubfoldersToViewer,
@@ -132,7 +137,8 @@ export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
     'We hope your session goes smoothly and is a wonderful experience with Analogi Pict! 🤗'
   ].join('\n'),
   pelunasan_fg_reminder:
-    `Hi {client_name}, a reminder of your Analogi Pict graduation photo session on {photo_date} at {session_time} WIB at {photo_location}.\n\nAssigned photographer: {photographer}.\nRemaining balance: {remaining_balance} to ${BANK_LINE}. Thank you!`
+    `Hi {client_name}, a reminder of your Analogi Pict graduation photo session on {photo_date} at {session_time} WIB at {photo_location}.\n\nAssigned photographer: {photographer}.\nRemaining balance: {remaining_balance} to ${BANK_LINE}. Thank you!`,
+  fg_h1_client_reminder: DEFAULT_FG_H1_TEMPLATE
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -252,6 +258,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return Array.isArray(loaded) ? loaded : INITIAL_TRANSACTIONS;
   });
 
+  const transactionsRef = useRef<Transaction[]>(transactions);
+  transactionsRef.current = transactions;
+
   const [packages, setPackages] = useState<PackagePlan[]>(() => {
     const loaded = safeStorageParse<PackagePlan[]>(STORAGE_KEYS.PACKAGES, INITIAL_PACKAGES);
     return Array.isArray(loaded) ? loaded : INITIAL_PACKAGES;
@@ -298,7 +307,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   // Email, WhatsApp, & pilihan Google Calendar per fotografer (key = nama FG)
   const [photographerProfiles, setPhotographerProfiles] = useState<PhotographerProfiles>(() => {
     const loaded = safeStorageParse<PhotographerProfiles>(STORAGE_KEYS.PHOTOGRAPHER_PROFILES, {});
-    return loaded && typeof loaded === "object" && !Array.isArray(loaded) ? loaded : {};
+    return loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded : {};
   });
 
   const [messageTemplates, setMessageTemplates] = useState<MessageTemplates>(() => {
@@ -403,6 +412,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
   // Phase 2 + Cloud Supabase Synchronization
   const hasHydratedFromServerRef = useRef(false);
+  const [hasHydrated, setHasHydrated] = useState(false);
   const skipNextServerSyncRef = useRef(false);
   const knownSupabaseRef = useRef<KnownSupabaseIds>(createEmptyKnownIds());
   const fgBoardHashRef = useRef<string>('');
@@ -518,6 +528,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   useEffect(() => {
     if (!isAdminAuthenticated) {
       hasHydratedFromServerRef.current = false;
+      setHasHydrated(false);
       knownSupabaseRef.current = createEmptyKnownIds();
       return;
     }
@@ -611,30 +622,67 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           if (cancelled) return;
 
           if (hasCloudData) {
-            const mergedSnapshot = {
+            const normName = (v?: string) => (v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            const normPhone = (v?: string) => {
+              const d = (v || '').replace(/\D/g, '');
+              return d.startsWith('62') ? `0${d.slice(2)}` : d;
+            };
+            const normTime = (v?: string) => (v || '').replace(/\./g, ':').replace(/\s+/g, '').toLowerCase();
+            const isAlreadyInClients = (r: BookingRequest, list: ClientBooking[]) =>
+              list.some(c => {
+                if (c.status === 'cancelled') return false;
+                if (normName(c.client_name) !== normName(r.client_name)) return false;
+                if (normPhone(c.phone) && normPhone(r.phone) && normPhone(c.phone) !== normPhone(r.phone)) {
+                  return false;
+                }
+                if ((c.photo_date || '').trim() !== (r.photo_date || '').trim()) return false;
+                const reqTime = normTime(r.session_time);
+                if (!reqTime) return true;
+                if (normTime(c.session_time) === reqTime) return true;
+                return Array.isArray(c.sessions) && c.sessions.some(s => normTime(s.session_time) === reqTime);
+              });
+
+            const rawMerged = {
               ...baseSnapshot,
               ...partial
+            };
+            const rejectedIds = new Set<string>(
+              (() => {
+                try {
+                  const raw = localStorage.getItem('bestari_rejected_request_ids_v1');
+                  return raw ? (JSON.parse(raw) as string[]) : [];
+                } catch {
+                  return [];
+                }
+              })()
+            );
+            const staleReqIds: string[] = [];
+            const cleanedRequests = (rawMerged.requests || []).filter(r => {
+              if (
+                r.status === 'expired' ||
+                rejectedIds.has(r.id) ||
+                isAlreadyInClients(r, rawMerged.clients || [])
+              ) {
+                staleReqIds.push(r.id);
+                processedCloudReqIdsRef.current.add(r.id);
+                knownSupabaseRef.current.requests.delete(r.id);
+                return false;
+              }
+              processedCloudReqIdsRef.current.add(r.id);
+              return true;
+            });
+            if (staleReqIds.length > 0) {
+              void deleteProcessedQueueDocs('booking_requests', staleReqIds);
+            }
+            const mergedSnapshot = {
+              ...rawMerged,
+              requests: cleanedRequests
             };
             applyServerStateSnapshot(mergedSnapshot);
             await pushStateToServer(mergedSnapshot);
           } else {
-            // Database Supabase masih kosong (pertama kali dipakai): isi dengan data contoh
-            // supaya dashboard langsung bisa dicoba. Hapus lewat Settings → Clear All Data.
-            const seededSnapshot = {
-              ...baseSnapshot,
-              clients: baseSnapshot.clients.length ? baseSnapshot.clients : INITIAL_CLIENTS,
-              requests: baseSnapshot.requests.length ? baseSnapshot.requests : INITIAL_REQUESTS,
-              transactions: baseSnapshot.transactions.length
-                ? baseSnapshot.transactions
-                : INITIAL_TRANSACTIONS,
-              notifications: baseSnapshot.notifications.length
-                ? baseSnapshot.notifications
-                : INITIAL_NOTIFICATIONS,
-              logs: baseSnapshot.logs.length ? baseSnapshot.logs : INITIAL_ACTIVITY_LOGS
-            };
-            applyServerStateSnapshot(seededSnapshot);
             await syncSnapshotToSupabase(
-              seededSnapshot,
+              baseSnapshot,
               knownSupabaseRef.current,
               boardHash
             );
@@ -646,7 +694,15 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
       if (!cancelled) {
         hasHydratedFromServerRef.current = true;
-        if (isCloudAdminReady) window.setTimeout(() => setSyncRetryTick(t => t + 1), 2000);
+        setHasHydrated(true);
+        // Satu kali sinkron penuh setelah data dimuat (mis. memindahkan jadwal & email FG ke papan Portal FG)
+        if (isCloudAdminReady) {
+          window.setTimeout(() => {
+            skipNextServerSyncRef.current = false;
+            setSyncRetryTick(t => t + 1);
+          }, 2000);
+        }
+        // Peringatkan sejak awal jika admin belum login Google (data belum masuk Supabase)
         if (!isCloudAdminReady) setSyncStatus('local_only');
       }
     })();
@@ -657,12 +713,57 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [isAdminAuthenticated, isCloudAdminReady]);
 
   // Real-time Supabase queue listeners (Public Bookings, Client Portal actions, FG Field Updates)
+  // WAJIB menunggu hasHydrated=true agar hasil portal_submissions tidak terhapus sebelum data klien dari Supabase selesai dimuat.
   useEffect(() => {
-    if (!isAdminAuthenticated || !isCloudAdminReady) return;
+    if (!isAdminAuthenticated || !isCloudAdminReady || !hasHydrated) return;
 
     const unsub = subscribeAdminLiveQueues({
       onNewPublicRequest: (cloudReqs: BookingRequest[]) => {
-        const unseen = cloudReqs.filter(r => !processedCloudReqIdsRef.current.has(r.id));
+        const normName = (v?: string) => (v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const normPhone = (v?: string) => {
+          const d = (v || '').replace(/\D/g, '');
+          return d.startsWith('62') ? `0${d.slice(2)}` : d;
+        };
+        const normTime = (v?: string) => (v || '').replace(/\./g, ':').replace(/\s+/g, '').toLowerCase();
+        const isAlreadyConfirmed = (r: BookingRequest) =>
+          clientsRef.current.some(c => {
+            if (c.status === 'cancelled') return false;
+            if (normName(c.client_name) !== normName(r.client_name)) return false;
+            if (normPhone(c.phone) && normPhone(r.phone) && normPhone(c.phone) !== normPhone(r.phone)) {
+              return false;
+            }
+            if ((c.photo_date || '').trim() !== (r.photo_date || '').trim()) return false;
+            const reqTime = normTime(r.session_time);
+            if (!reqTime) return true;
+            if (normTime(c.session_time) === reqTime) return true;
+            return Array.isArray(c.sessions) && c.sessions.some(s => normTime(s.session_time) === reqTime);
+          });
+
+        const rejectedIds = new Set<string>(
+          (() => {
+            try {
+              const raw = localStorage.getItem('bestari_rejected_request_ids_v1');
+              return raw ? (JSON.parse(raw) as string[]) : [];
+            } catch {
+              return [];
+            }
+          })()
+        );
+
+        const orphanedIds: string[] = [];
+        const unseen = cloudReqs.filter(r => {
+          if (processedCloudReqIdsRef.current.has(r.id)) return false;
+          if (r.status === 'expired' || rejectedIds.has(r.id) || isAlreadyConfirmed(r)) {
+            orphanedIds.push(r.id);
+            processedCloudReqIdsRef.current.add(r.id);
+            knownSupabaseRef.current.requests.delete(r.id);
+            return false;
+          }
+          return true;
+        });
+        if (orphanedIds.length > 0) {
+          void deleteProcessedQueueDocs('booking_requests', orphanedIds);
+        }
         if (unseen.length === 0) return;
 
         unseen.forEach(r => {
@@ -692,41 +793,73 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         ].slice(0, 100));
       },
       onPortalSubmissions: (items: PortalSubmissionDoc[]) => {
-        const pending = items.filter(it => !processingQueueIdsRef.current.has(it.id));
+        const pending = items
+          .filter(it => !processingQueueIdsRef.current.has(it.id))
+          .sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
         if (pending.length === 0) return;
-        pending.forEach(it => processingQueueIdsRef.current.add(it.id));
+
+        // Pastikan hanya memproses dan menghapus antrean yang kliennya sudah ada di memori
+        const knownClientIds = new Set(clientsRef.current.map(c => c.id));
+        const matchedPending = pending.filter(it => knownClientIds.has(it.client_id));
+        if (matchedPending.length === 0) return;
+        matchedPending.forEach(it => processingQueueIdsRef.current.add(it.id));
 
         const nowIso = new Date().toISOString();
         const todayStr = nowIso.split('T')[0];
 
+        // Pastikan perubahan dari Portal Klien langsung tersimpan balik ke Supabase
+        skipNextServerSyncRef.current = false;
+
         setClients(prev =>
           prev.map(c => {
-            const matches = pending.filter(p => p.client_id === c.id);
+            const matches = matchedPending.filter(p => p.client_id === c.id);
             if (matches.length === 0) return c;
             let updated = { ...c };
             for (const sub of matches) {
               if (sub.action === 'start_selection') {
-                const deadline = new Date();
-                deadline.setDate(deadline.getDate() + 5);
-                updated = {
-                  ...updated,
-                  status: 'selection_pending',
-                  file_uploaded: true,
-                  selection_deadline: deadline.toISOString().split('T')[0],
-                  updated_at: nowIso
-                };
+                // Jangan pernah turunkan status klien yang sudah mengirim pilihan foto / sedang editing / selesai
+                const alreadyPastSelection =
+                  updated.selection_submitted ||
+                  updated.status === 'selection_submitted' ||
+                  updated.status === 'editing' ||
+                  updated.status === 'final_access' ||
+                  updated.status === 'completed';
+                if (!alreadyPastSelection) {
+                  const deadline = new Date();
+                  deadline.setDate(deadline.getDate() + 5);
+                  updated = {
+                    ...updated,
+                    status: 'selection_pending',
+                    file_uploaded: true,
+                    selection_deadline: deadline.toISOString().split('T')[0],
+                    updated_at: nowIso
+                  };
+                }
               } else if (sub.action === 'submit_selection') {
                 const ids = Array.isArray(sub.selected_ids) ? sub.selected_ids : [];
                 const editingDeadline = new Date();
                 editingDeadline.setDate(editingDeadline.getDate() + 10);
+                const wasPreviouslySubmitted = Boolean(
+                  updated.selection_submitted_at ||
+                    (Array.isArray(updated.selected_photo_ids) && updated.selected_photo_ids.length > 0)
+                );
+                const nextWf = mergeWorkflow(
+                  updated.fg_workflow,
+                  wasPreviouslySubmitted
+                    ? { selection_revision: (updated.fg_workflow?.selection_revision || 0) + 1 }
+                    : undefined,
+                  ['raw', 'raw_sessions']
+                );
                 updated = {
                   ...updated,
                   selection_submitted: true,
                   status: 'editing',
                   selected_photos_count: ids.length,
                   selected_photo_ids: ids,
-                  selection_submitted_at: todayStr,
-                  editing_deadline: editingDeadline.toISOString().split('T')[0],
+                  selection_submitted_at: updated.selection_submitted_at || todayStr,
+                  editing_deadline:
+                    updated.editing_deadline || editingDeadline.toISOString().split('T')[0],
+                  fg_workflow: Object.keys(nextWf).length > 0 ? nextWf : undefined,
                   updated_at: nowIso
                 };
               } else if (sub.action === 'complete_final') {
@@ -784,17 +917,33 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           })
         );
 
-        const editSubs = pending.filter(p => p.action === 'request_edit');
-        if (editSubs.length > 0) {
+        const selectionSubs = matchedPending.filter(p => p.action === 'submit_selection');
+        const editSubs = matchedPending.filter(p => p.action === 'request_edit');
+        if (selectionSubs.length > 0 || editSubs.length > 0) {
           setNotifications(prev => [
+            ...selectionSubs.map(sub => {
+              const target = clientsRef.current.find(c => c.id === sub.client_id);
+              const name = target?.client_name || 'Client';
+              const count = Array.isArray(sub.selected_ids) ? sub.selected_ids.length : 0;
+              return {
+                id: `notif-sel-${sub.id}`,
+                type: 'selection_submitted' as const,
+                title: `Edit List Received · ${name}`,
+                message: `${name} sent ${count} photo picks for editing via the Client Portal.`,
+                timestamp: sub.created_at || nowIso,
+                read: false,
+                order_id: target?.order_id,
+                client_id: sub.client_id
+              };
+            }),
             ...editSubs.map(sub => {
               const target = clientsRef.current.find(c => c.id === sub.client_id);
-              const name = target?.client_name || 'Klien';
+              const name = target?.client_name || 'Client';
               return {
                 id: `notif-edit-${sub.id}`,
                 type: 'upcoming_session' as const,
-                title: `Pengajuan Edit Data · ${name}`,
-                message: `${name} mengajukan perubahan jadwal/data melalui Portal Klien. Silakan periksa dan ACC atau tolak.`,
+                title: `Change Request · ${name}`,
+                message: `${name} requested a schedule/details change via the Client Portal. Please review and approve or decline.`,
                 timestamp: sub.created_at || nowIso,
                 read: false,
                 order_id: target?.order_id,
@@ -805,21 +954,31 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           ].slice(0, 100));
         }
 
-        void deleteProcessedQueueDocs(
-          'portal_submissions',
-          pending.map(p => p.id)
-        );
+        if (selectionSubs.length > 0) {
+          selectionSubs.forEach(sub => forceRawCheckIdsRef.current.add(sub.client_id));
+          requestAutomationRun(1500);
+        }
+
+        const matchedIds = matchedPending.map(p => p.id);
+        window.setTimeout(() => {
+          void deleteProcessedQueueDocs('portal_submissions', matchedIds);
+        }, 1500);
       },
       onFgUpdates: (items: FgFieldUpdateDoc[]) => {
         const pending = items.filter(it => !processingQueueIdsRef.current.has(it.id));
         if (pending.length === 0) return;
         pending.forEach(it => processingQueueIdsRef.current.add(it.id));
 
+        const parseFgTarget = (rawId: string) => {
+          const [clientId, sessionId] = rawId.split('::');
+          return { clientId, sessionId: sessionId || null };
+        };
+
         // Kunci izin subfolder ke Viewer (kecuali RAW) jika FG menandai JPG selesai diunggah (03 Photo Gallery)
         const clientsToLock = clientsRef.current.filter(c =>
           pending.some(
             u =>
-              u.client_id === c.id &&
+              parseFgTarget(u.client_id).clientId === c.id &&
               u.action === 'mark_jpg_uploaded' &&
               (c.status === 'confirmed' || c.status === 'photo_session')
           )
@@ -830,43 +989,102 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           );
         });
 
+        // FG melaporkan RAW sudah diunggah: cek folder RAW sekarang juga
         const rawReports = pending.filter(u => u.action === 'mark_raw_uploaded');
-        rawReports.forEach(u => forceRawCheckIdsRef.current.add(u.client_id));
+        rawReports.forEach(u => forceRawCheckIdsRef.current.add(parseFgTarget(u.client_id).clientId));
 
         const nowIso = new Date().toISOString();
+        const autoSettledTxs: Transaction[] = [];
         setClients(prev =>
           prev.map(c => {
-            const matches = pending.filter(u => u.client_id === c.id);
+            const matches = pending.filter(u => parseFgTarget(u.client_id).clientId === c.id);
             if (matches.length === 0) return c;
             let updated = { ...c };
             for (const u of matches) {
+              const { sessionId } = parseFgTarget(u.client_id);
               if (u.action === 'mark_raw_uploaded') {
                 const prevRaw = updated.fg_workflow?.raw;
-                updated = {
-                  ...updated,
-                  fg_workflow: mergeWorkflow(updated.fg_workflow, {
-                    raw: {
-                      status: prevRaw?.status || 'waiting',
-                      expected: prevRaw?.expected ?? (updated.selected_photo_ids?.length || 0),
-                      found: prevRaw?.found || 0,
-                      missing: prevRaw?.missing || (updated.selected_photo_ids || []).slice(0, 100),
-                      ...prevRaw,
+                const nextRawPatch: Partial<FgWorkflowState> = {
+                  raw: {
+                    status: prevRaw?.status || 'waiting',
+                    expected: prevRaw?.expected ?? (updated.selected_photo_ids?.length || 0),
+                    found: prevRaw?.found || 0,
+                    missing: prevRaw?.missing || (updated.selected_photo_ids || []).slice(0, 100),
+                    ...prevRaw,
+                    fg_reported_at: u.created_at || nowIso,
+                    fg_reported_by: u.fg_name || updated.photographer
+                  }
+                };
+                if (sessionId) {
+                  const prevSessionRaw = updated.fg_workflow?.raw_sessions?.[sessionId];
+                  nextRawPatch.raw_sessions = {
+                    ...(updated.fg_workflow?.raw_sessions || {}),
+                    [sessionId]: {
+                      status: prevSessionRaw?.status || 'waiting',
+                      expected: prevSessionRaw?.expected ?? 0,
+                      found: prevSessionRaw?.found || 0,
+                      missing: prevSessionRaw?.missing || [],
+                      ...prevSessionRaw,
                       fg_reported_at: u.created_at || nowIso,
                       fg_reported_by: u.fg_name || updated.photographer
                     }
-                  }),
+                  };
+                }
+                updated = {
+                  ...updated,
+                  fg_workflow: mergeWorkflow(updated.fg_workflow, nextRawPatch),
                   updated_at: nowIso
                 };
               } else if (u.action === 'mark_photo_session' && updated.status === 'confirmed') {
                 updated = { ...updated, status: 'photo_session', updated_at: nowIso };
               } else if (
                 u.action === 'mark_jpg_uploaded' &&
-                (updated.status === 'confirmed' || updated.status === 'photo_session')
+                (updated.status === 'confirmed' || updated.status === 'photo_session' || sessionId)
               ) {
+                const nextSessions =
+                  sessionId && Array.isArray(updated.sessions)
+                    ? updated.sessions.map(s => (s.id === sessionId ? { ...s, file_uploaded: true } : s))
+                    : updated.sessions;
+                const enteringGallery =
+                  updated.status === 'confirmed' || updated.status === 'photo_session';
+                const targetTotal = updated.total_price || updated.package_price;
+                const remaining = Math.max(0, targetTotal - updated.paid_amount);
+                const invoiceNo = buildInvoiceNumber(updated);
+                const todayStr = nowIso.split('T')[0];
+
+                if (enteringGallery && updated.payment_status !== 'PAID' && remaining > 0) {
+                  autoSettledTxs.push({
+                    id: `tx-auto-${Date.now()}-${updated.id}`,
+                    date: todayStr,
+                    client_id: updated.id,
+                    client_name: updated.client_name,
+                    order_id: updated.order_id,
+                    type: 'Final Payment',
+                    amount: remaining,
+                    payment_method: 'Automatic Final Payment (03 Photo Gallery)',
+                    status: 'verified',
+                    admin_notes: `Automatic final payment when the photographer reports JPGs sent · Invoice ${invoiceNo}`,
+                    created_at: nowIso
+                  });
+                }
+
                 updated = {
                   ...updated,
-                  status: 'file_uploaded',
+                  sessions: nextSessions,
+                  status: enteringGallery ? 'file_uploaded' : updated.status,
                   file_uploaded: true,
+                  ...(enteringGallery
+                    ? {
+                        paid_amount: targetTotal,
+                        payment_status: 'PAID' as PaymentStatus,
+                        invoice_number: invoiceNo,
+                        invoice_issued_at: updated.invoice_issued_at || todayStr,
+                        invoice_drive_status:
+                          updated.invoice_drive_status === 'uploaded'
+                            ? 'uploaded'
+                            : 'pending_drive'
+                      }
+                    : {}),
                   updated_at: nowIso
                 };
               }
@@ -875,23 +1093,28 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           })
         );
 
+        if (autoSettledTxs.length > 0) {
+          setTransactions(prev => [...autoSettledTxs, ...prev]);
+        }
+
         void deleteProcessedQueueDocs(
           'fg_updates',
           pending.map(p => p.id)
         );
 
         rawReports.forEach(u => {
-          const target = clientsRef.current.find(c => c.id === u.client_id);
+          const { clientId } = parseFgTarget(u.client_id);
+          const target = clientsRef.current.find(c => c.id === clientId);
           addLog({
-            action: 'FG Lapor RAW Diunggah',
+            action: 'Photographer Reported RAW Uploaded',
             event_type: 'portal_action',
-            details: `${u.fg_name || "Tim FG"} menandai RAW pilihan ${
-              target?.client_name || u.client_id
-            } sudah diunggah. Sistem mencocokkan isi folder RAW dengan list edit.`,
+            details: `${u.fg_name || 'Photographer Team'} marked the chosen RAW files for ${
+              target?.client_name || clientId
+            } as uploaded. The system is matching the RAW folder with the edit list.`,
             order_id: target?.order_id,
-            client_id: u.client_id,
+            client_id: clientId,
             client_name: target?.client_name,
-            actor: u.fg_name || 'Portal Tim FG'
+            actor: u.fg_name || 'Photographer Portal'
           });
         });
         if (rawReports.length > 0) requestAutomationRun(1500);
@@ -899,7 +1122,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     });
 
     return () => unsub();
-  }, [isAdminAuthenticated, isCloudAdminReady]);
+  }, [isAdminAuthenticated, isCloudAdminReady, hasHydrated]);
 
   // Sync any local mutations back to Express cache & Cloud Supabase (debounced 250ms)
   const hasPendingLocalWriteRef = useRef(false);
@@ -934,6 +1157,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       const serverPromise = pushStateToServer(snapshot);
       const cloudPromise: Promise<void> = isCloudAdminReady
         ? (async () => {
+            // Kunci papan FG belum didapat: coba lagi; data lain tetap disimpan walau papan FG belum siap
             if (!fgBoardHashRef.current) {
               fgBoardHashRef.current = await getFgBoardHashFromServer();
               setFgBoardKeyMissing(!fgBoardHashRef.current);
@@ -1108,6 +1332,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   profilesRef.current = photographerProfiles;
   const addonsRef = useRef<AddOnItem[]>(addons);
   addonsRef.current = addons;
+  const messageTemplatesRef = useRef<MessageTemplates>(messageTemplates);
+  messageTemplatesRef.current = messageTemplates;
   const automationEnabledRef = useRef(false);
   automationEnabledRef.current = isAdminAuthenticated && isDriveConnected;
 
@@ -1123,6 +1349,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     );
   };
 
+  /** Catat hasil penguncian folder; bila gagal, tandai untuk dicoba ulang otomatis. */
   const handleDriveLockResult = (
     client: ClientBooking,
     lockRes: { ok: boolean; errorMessage?: string }
@@ -1141,21 +1368,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }
     patchClientWorkflow(client.id, { drive_lock_pending: true });
     addLog({
-      action: 'Kunci Folder Drive Tertunda',
+      action: 'Drive Folder Lock Pending',
       event_type: 'data_update',
-      details: `Gagal mengunci subfolder JPG/Edited/Announcement ${client.client_name}: ${
-        lockRes.errorMessage || "Google Drive tidak terhubung"
-      }. Sistem akan mencoba lagi otomatis saat Google terhubung.`,
+      details: `Failed to lock the JPG/Edited/Announcement subfolders ${client.client_name}: ${
+        lockRes.errorMessage || 'Google Drive is not connected'
+      }. The system retries automatically when Google is connected.`,
       order_id: client.order_id,
       client_id: client.id,
       client_name: client.client_name,
-      actor: 'Sistem Otomatis'
+      actor: 'Automatic System'
     });
   };
 
   const executeAutomationRun = async () => {
     if (!automationEnabledRef.current || !getDriveAccessToken()) return;
     if (!hasHydratedFromServerRef.current) {
+      // Tunggu data dari database selesai dimuat agar tidak bekerja dengan data lama
       requestAutomationRun(5000);
       return;
     }
@@ -1174,7 +1402,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           origin: window.location.origin,
           addons: addonsRef.current,
           profiles: profilesRef.current,
-          today: todayForAutomation()
+          today: todayForAutomation(),
+          fgH1Template: messageTemplatesRef.current.fg_h1_client_reminder
         },
         { forceRawCheckIds: forced }
       );
@@ -1198,12 +1427,13 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
               order_id: target?.order_id,
               client_id: r.clientId,
               client_name: target?.client_name,
-              actor: 'Sistem Otomatis'
+              actor: 'Automatic System'
             })
           );
         });
       }
 
+      // Klien yang gagal diproses karena token habis tetap dicoba lagi pada putaran berikutnya
       if (result.authExpired) forced.forEach(id => forceRawCheckIdsRef.current.add(id));
 
       setFgAutomationStatus({
@@ -1218,7 +1448,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       setFgAutomationStatus(prev => ({
         ...prev,
         running: false,
-        calendarError: err instanceof Error ? err.message : 'Otomatisasi FG gagal dijalankan.'
+        calendarError: err instanceof Error ? err.message : 'Photographer automation failed to run.'
       }));
     } finally {
       automationRunningRef.current = false;
@@ -1229,6 +1459,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }
   };
 
+  /** Jadwalkan satu putaran otomatisasi (digabung bila dipanggil berkali-kali). */
   const requestAutomationRun = (delayMs = 4000) => {
     if (automationTimerRef.current) window.clearTimeout(automationTimerRef.current);
     automationTimerRef.current = window.setTimeout(() => {
@@ -1239,8 +1470,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   const executeAutomationRunRef = useRef(executeAutomationRun);
   executeAutomationRunRef.current = executeAutomationRun;
 
+  // Tanda tangan data yang memengaruhi Calendar/RAW; berubah -> jalankan otomatisasi
   const automationSignature = JSON.stringify([
     photographerProfiles,
+    messageTemplates.fg_h1_client_reminder || '',
     clients.map(c => [
       c.id,
       c.status,
@@ -1258,10 +1491,20 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       c.selected_addons,
       c.drive_folder_url,
       c.drive_raw_folder_url,
-      c.selected_photo_ids?.length || 0,
+      buildPhotoListSig(c.selected_photo_ids),
+      c.fg_workflow?.selection_revision || 0,
       c.fg_workflow?.raw?.status,
       c.fg_workflow?.raw?.fg_reported_at,
-      Boolean(c.fg_workflow?.drive_lock_pending)
+      Boolean(c.fg_workflow?.drive_lock_pending),
+      (c.sessions || []).map(s => [
+        s.id,
+        s.photographer,
+        s.session_time,
+        s.package_name,
+        s.photo_location,
+        s.drive_jpg_subfolder_url,
+        s.drive_raw_subfolder_url
+      ])
     ])
   ]);
 
@@ -1270,12 +1513,112 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     requestAutomationRun(4000);
   }, [automationSignature, isAdminAuthenticated, isDriveConnected]);
 
+  // Saat Google Drive baru terhubung kembali, otomatis buatkan folder asli untuk klien confirmed yang masih memakai link placeholder (analogi-placeholder-...)
+  const autoProvisionedDriveIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected || !hasHydratedFromServerRef.current) return;
+    const pendingClients = clients.filter(
+      c =>
+        c.status !== 'cancelled' &&
+        isPlaceholderDriveFolder(c.drive_folder_url) &&
+        (c.drive_folder_id || '').startsWith('folder_') &&
+        !autoProvisionedDriveIdsRef.current.has(c.id)
+    );
+    if (pendingClients.length === 0) return;
+
+    pendingClients.forEach(c => autoProvisionedDriveIdsRef.current.add(c.id));
+    let cancelled = false;
+    void (async () => {
+      for (const c of pendingClients) {
+        if (cancelled || !getDriveAccessToken()) break;
+        await provisionClientDriveFolder(c.id, c);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminAuthenticated, isDriveConnected, clients]);
+
+  // Saat Google Drive terhubung, otomatis buat & unggah Invoice PDF untuk klien LUNAS yang masih menunggu koneksi Drive (termasuk yang dipicu dari Portal FG saat masuk 03 Photo Gallery)
+  const autoInvoicedClientIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isAdminAuthenticated || !isDriveConnected || !hasHydratedFromServerRef.current) return;
+    const pendingInvoiceClients = clients.filter(
+      c =>
+        c.status !== 'cancelled' &&
+        c.payment_status === 'PAID' &&
+        c.invoice_drive_status === 'pending_drive' &&
+        !c.invoice_drive_file_id &&
+        Boolean(c.drive_folder_url) &&
+        !isPlaceholderDriveFolder(c.drive_folder_url) &&
+        !autoInvoicedClientIdsRef.current.has(c.id)
+    );
+    if (pendingInvoiceClients.length === 0) return;
+
+    pendingInvoiceClients.forEach(c => autoInvoicedClientIdsRef.current.add(c.id));
+    let cancelled = false;
+    void (async () => {
+      for (const c of pendingInvoiceClients) {
+        if (cancelled || !getDriveAccessToken()) break;
+        await sendInvoiceToClientDrive(c.id, c, transactionsRef.current);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminAuthenticated, isDriveConnected, clients]);
+
+  // Putaran berkala tiap 15 menit selama web admin terbuka (cek RAW & geser tugas RAW ke hari ini)
   useEffect(() => {
     if (!isAdminAuthenticated || !isDriveConnected) return;
     const id = window.setInterval(() => requestAutomationRun(0), 15 * 60 * 1000);
     return () => window.clearInterval(id);
   }, [isAdminAuthenticated, isDriveConnected]);
 
+  // Auto-transisi 01 Booking Confirmed -> 02 Photo Session tepat saat tanggal & jam mulai sesi tiba (WIB)
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const checkAutoStartSessions = () => {
+      if (!hasHydratedFromServerRef.current) return;
+      const nowMs = Date.now();
+      const dueClients = clientsRef.current.filter(c => shouldAutoStartPhotoSession(c, nowMs));
+      if (dueClients.length === 0) return;
+
+      const dueIds = new Set(dueClients.map(c => c.id));
+      const nowIso = new Date(nowMs).toISOString();
+      setClients(prev =>
+        prev.map(c =>
+          dueIds.has(c.id) && c.status === 'confirmed'
+            ? { ...c, status: 'photo_session', updated_at: nowIso }
+            : c
+        )
+      );
+      dueClients.forEach(c => {
+        addLog({
+          action: 'Auto-Start Photo Session',
+          event_type: 'state_transition',
+          from_status: 'confirmed',
+          to_status: 'photo_session',
+          details: `Status ${c.client_name} moved to 02 Photo Session automatically per the session schedule (${c.photo_date}${c.session_time ? ` · ${c.session_time} WIB` : ''}).`,
+          order_id: c.order_id,
+          client_id: c.id,
+          client_name: c.client_name,
+          actor: 'Automatic System'
+        });
+      });
+    };
+
+    const initTimer = window.setTimeout(checkAutoStartSessions, 1500);
+    const intervalId = window.setInterval(checkAutoStartSessions, 60 * 1000);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(intervalId);
+    };
+  }, [isAdminAuthenticated, clients.length]);
+
+  // Hapus acara Calendar milik klien yang sudah dihapus (dicoba ulang bila sebelumnya gagal)
   const queueCalendarDeletion = (targets: ClientBooking[]) => {
     const withEvents = targets.filter(c => c.fg_workflow?.gcal_session || c.fg_workflow?.gcal_raw);
     if (withEvents.length === 0) return;
@@ -1308,6 +1651,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     })();
   }, [isAdminAuthenticated, isDriveConnected]);
 
+  // Notifikasi admin: RAW belum lengkap lewat H+1 setelah klien setor list edit
   useEffect(() => {
     if (!isAdminAuthenticated) return;
     const today = todayForAutomation();
@@ -1327,20 +1671,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           return {
             id: `notif-raw-${c.id}`,
             type: 'raw_pending' as const,
-            title: `RAW Belum Lengkap · ${c.client_name}`,
-            message: `${c.photographer || "FG"} belum mengunggah semua RAW pilihan (${raw?.found || 0}/${total}). Buka detail klien untuk mengingatkan FG via WhatsApp.`,
+            title: `RAW Incomplete · ${c.client_name}`,
+            message: `${c.photographer || 'FG'} hasn't uploaded all chosen RAW files (${raw?.found || 0}/${total}). Open the client details to remind the photographer on WhatsApp.`,
             timestamp: new Date().toISOString(),
             read: false,
             order_id: c.order_id,
             client_id: c.id
           };
         });
+      // Notifikasi RAW yang sudah selesai dihapus agar lonceng tetap bersih
       const cleaned = prev.filter(n => n.type !== 'raw_pending' || overdueIds.has(n.id));
       if (fresh.length === 0 && cleaned.length === prev.length) return prev;
       return [...fresh, ...cleaned].slice(0, 100);
     });
   }, [clients, isAdminAuthenticated]);
 
+  /** Admin menandai RAW lengkap secara manual (mis. nama file sempat diganti FG). */
   const markRawCompleteManually = (clientId: string) => {
     const target = clients.find(c => c.id === clientId);
     if (!target) return;
@@ -1361,15 +1707,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       }
     });
     addLog({
-      action: 'RAW Ditandai Lengkap (Manual)',
+      action: 'RAW Marked Complete (Manual)',
       event_type: 'data_update',
-      details: `Admin menandai RAW pilihan ${target.client_name} sudah lengkap secara manual.`,
+      details: `The admin marked the chosen RAW files for ${target.client_name} as complete manually.`,
       order_id: target.order_id,
       client_id: target.id,
       client_name: target.client_name
     });
   };
 
+  /** Cek folder RAW & sinkron Calendar sekarang (tombol admin). */
   const runFgAutomationNow = (clientId?: string) => {
     if (clientId) forceRawCheckIdsRef.current.add(clientId);
     else clients.filter(isRawTaskActive).forEach(c => forceRawCheckIdsRef.current.add(c.id));
@@ -1380,6 +1727,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   const confirmBookingRequest = (requestId: string) => {
     const req = requests.find(r => r.id === requestId);
     if (!req) return null;
+
+    // Jika klien memesan >1 sesi di tanggal yang sama (group_id & photo_date sama), gabungkan jadi 1 ID & 1 PIN!
+    const sameDayGroup =
+      req.group_id && req.photo_date
+        ? requests
+            .filter(
+              r =>
+                r.group_id === req.group_id &&
+                r.photo_date === req.photo_date &&
+                r.status !== 'expired' &&
+                r.status !== 'confirmed'
+            )
+            .sort((a, b) => (a.session_no || 0) - (b.session_no || 0))
+        : [req];
+    const targetReqs = sameDayGroup.length > 1 ? sameDayGroup : [req];
+    const isMultiSession = targetReqs.length > 1;
 
     // Tahun database mengikuti tahun tanggal foto klien (otomatis membuat bagian tahun baru bila belum ada)
     const photoYear = req.photo_date ? Number(String(req.photo_date).slice(0, 4)) : NaN;
@@ -1393,6 +1756,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }, 0);
     if (targetYear !== selectedYear) setSelectedYear(targetYear);
     const bookingDateStr = new Date().toISOString().split('T')[0];
+    // Order ID tidak boleh sama dengan klien/transaksi mana pun (termasuk klien yang pernah dihapus)
     const usedOrderIds = new Set([...clients.map(c => c.order_id), ...transactions.map(t => t.order_id)]);
     let nextSeq = maxSeq + 1;
     while (usedOrderIds.has(generateBookingId(nextSeq, bookingDateStr)) && nextSeq < maxSeq + 1000) {
@@ -1400,18 +1764,72 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     }
     const newOrderId = generateBookingId(nextSeq, bookingDateStr);
     const pin = generateRandomPin();
-    const pkg = packages.find(p => p.id === req.package_id) || {
-      name: req.package_name,
-      price: 325000,
-      edit_quota: 30
-    };
-
     const client3DigitId = String(nextSeq).padStart(3, '0');
 
+    const resolvePkg = (r: BookingRequest) =>
+      packages.find(p => p.id === r.package_id) || {
+        name: r.package_name,
+        price: r.package_price || 325000,
+        edit_quota: 30
+      };
+
+    const sessionItems: ClientSessionItem[] | undefined = isMultiSession
+      ? targetReqs.map((r, idx) => {
+          const rPkg = resolvePkg(r);
+          const rAddonQuota = (r.selected_addons || []).reduce((sum, addonName) => {
+            const matched = addons.find(a => a.name === addonName);
+            return sum + (matched?.edit_quota_addition || 0);
+          }, 0);
+          return {
+            id: `s${idx + 1}`,
+            session_no: idx + 1,
+            package_id: r.package_id,
+            package_name: r.package_name,
+            package_price: rPkg.price,
+            edit_quota: rPkg.edit_quota + rAddonQuota,
+            selected_addons: r.selected_addons || [],
+            session_time: r.session_time || '10:00 - 11:30',
+            photo_location: r.photo_location || `Campus ${r.campus}`,
+            photographer: 'Unassigned',
+            notes: r.notes || '',
+            file_uploaded: false
+          };
+        })
+      : undefined;
+
+    const primaryPkg = resolvePkg(req);
     const extraAddonQuota = (req.selected_addons || []).reduce((sum, addonName) => {
       const matched = addons.find(a => a.name === addonName);
       return sum + (matched?.edit_quota_addition || 0);
     }, 0);
+
+    const combinedPackageName = isMultiSession
+      ? targetReqs.map(r => r.package_name).join(' + ')
+      : req.package_name;
+    const combinedPackagePrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + resolvePkg(r).price, 0)
+      : primaryPkg.price;
+    const combinedTotalPrice = isMultiSession
+      ? targetReqs.reduce((s, r) => s + (r.total_price || resolvePkg(r).price), 0)
+      : req.total_price || primaryPkg.price;
+    const combinedEditQuota = isMultiSession && sessionItems
+      ? sessionItems.reduce((s, item) => s + item.edit_quota, 0)
+      : primaryPkg.edit_quota + extraAddonQuota;
+    const combinedAddons = Array.from(
+      new Set(targetReqs.flatMap(r => r.selected_addons || []))
+    );
+    const combinedSessionTime = isMultiSession
+      ? targetReqs.map(r => r.session_time || '10:00 - 11:30').join(' & ')
+      : req.session_time || '10:00 - 11:30';
+    const combinedLocation = isMultiSession
+      ? Array.from(new Set(targetReqs.map(r => r.photo_location || `Campus ${r.campus}`))).join(' / ')
+      : req.photo_location || `Campus ${req.campus}`;
+    const combinedNotes = isMultiSession
+      ? targetReqs
+          .map((r, idx) => (r.notes ? `Session ${idx + 1}: ${r.notes}` : ''))
+          .filter(Boolean)
+          .join(' | ')
+      : req.notes || '';
 
     const draftForPath: ClientBooking = {
       id: `c-${Date.now()}`,
@@ -1422,16 +1840,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       status: 'confirmed',
       booking_date: bookingDateStr,
       photo_date: req.photo_date || '',
-      session_time: req.session_time || '10:00 - 11:30',
+      session_time: combinedSessionTime,
       region_id: req.region,
       package_id: req.package_id,
-      package_name: req.package_name,
-      package_price: pkg.price,
-      total_price: req.total_price || pkg.price,
-      selected_addons: req.selected_addons || [],
+      package_name: combinedPackageName,
+      package_price: combinedPackagePrice,
+      total_price: combinedTotalPrice,
+      selected_addons: combinedAddons,
       client_name: req.client_name,
       campus: req.campus,
-      photo_location: req.photo_location || `Campus ${req.campus}`,
+      photo_location: combinedLocation,
       photographer: 'Unassigned',
       phone: req.phone,
       instagram: req.instagram || '',
@@ -1440,15 +1858,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       file_uploaded: false,
       selection_submitted: false,
       editing_finished: false,
-      notes: req.notes || '',
+      notes: combinedNotes,
       drive_folder_url: `https://drive.google.com/drive/folders/analogi-placeholder-${encodeURIComponent(
         req.client_name
       )}`,
       drive_folder_id: `folder_${newOrderId}`,
-      edit_quota: pkg.edit_quota + extraAddonQuota,
+      edit_quota: combinedEditQuota,
       portal_pin_hash: `hash_${pin}`,
       portal_pin_display: pin,
       unique_token: `token_${Math.random().toString(36).substring(2, 10)}`,
+      sessions: sessionItems,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -1469,12 +1888,22 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       amount: 100000,
       payment_method: 'Bank Transfer (Verified)',
       status: 'verified',
-      admin_notes: 'Initial booking deposit verified automatically on confirmation',
+      admin_notes: isMultiSession
+        ? `Combined booking deposit (${targetReqs.length} sessions on the same day) verified automatically`
+        : 'Initial booking deposit verified automatically on confirmation',
       created_at: new Date().toISOString()
     };
 
+    const removedReqIds = new Set(targetReqs.map(r => r.id));
+    const removedReqList = Array.from(removedReqIds);
+    removedReqList.forEach(id => {
+      processedCloudReqIdsRef.current.add(id);
+      knownSupabaseRef.current.requests.delete(id);
+    });
+    void deleteProcessedQueueDocs('booking_requests', removedReqList);
+
     setClients(prev => [newClient, ...prev]);
-    setRequests(prev => prev.filter(r => r.id !== requestId));
+    setRequests(prev => prev.filter(r => !removedReqIds.has(r.id)));
     setTransactions(prev => [dpTx, ...prev]);
 
     addLog({
@@ -1482,7 +1911,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       event_type: 'state_transition',
       from_status: 'booking_request',
       to_status: 'confirmed',
-      details: `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
+      details: isMultiSession
+        ? `Status changed from ${targetReqs.length} Booking Requests (same day) became 1 Booking Confirmed (Portal PIN: ${pin})`
+        : `Status changed from Booking Request to Booking Confirmed (PIN Portal: ${pin})`,
       order_id: newOrderId,
       client_id: newClient.id,
       client_name: newClient.client_name
@@ -1492,6 +1923,38 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const drivePromise = provisionClientDriveFolder(newClient.id, newClient);
 
     return { client: newClient, drivePromise };
+  };
+
+  // 1b. Reject & Delete Booking Request (immediately removes from Supabase booking_requests + persists guard + logs reason)
+  const rejectBookingRequest = (requestId: string, reason?: string) => {
+    const req = requests.find(r => r.id === requestId);
+    const cleanReason = (reason || '').trim();
+
+    processedCloudReqIdsRef.current.add(requestId);
+    knownSupabaseRef.current.requests.delete(requestId);
+    try {
+      const raw = localStorage.getItem('bestari_rejected_request_ids_v1');
+      const arr: string[] = raw ? JSON.parse(raw) : [];
+      if (!arr.includes(requestId)) {
+        localStorage.setItem('bestari_rejected_request_ids_v1', JSON.stringify([...arr.slice(-199), requestId]));
+      }
+    } catch {
+      /* ignore storage error */
+    }
+    void deleteProcessedQueueDocs('booking_requests', [requestId]);
+
+    setRequests(prev => prev.filter(r => r.id !== requestId));
+
+    addLog({
+      action: 'Booking Request Ditolak',
+      event_type: 'state_transition',
+      from_status: 'booking_request',
+      to_status: 'cancelled',
+      details: cleanReason
+        ? `Booking request from ${req?.client_name || requestId}${req?.campus ? ` (${req.campus})` : ''} was rejected. Reason: ${cleanReason}`
+        : `Booking request from ${req?.client_name || requestId}${req?.campus ? ` (${req.campus})` : ''} was rejected and removed from the queue.`,
+      client_name: req?.client_name
+    });
   };
 
   // 2. Update Client Details & Track Every State Transition Cleanly
@@ -1525,9 +1988,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
         if (res.moved) {
           addLog({
-            action: 'Folder Drive Dipindahkan',
+            action: 'Drive Folder Moved',
             event_type: 'data_update',
-            details: `Folder Drive ${targetClient.client_name} (beserta JPG, Edited Photos, RAW, dan Announcement) otomatis dipindahkan ke ${res.fullPath}. Link folder tetap sama.`,
+            details: `Drive folder ${targetClient.client_name} (with JPG, Edited Photos, RAW, and Announcement) moved automatically to ${res.fullPath}. The folder link stays the same.`,
             order_id: targetClient.order_id,
             client_id: targetClient.id,
             client_name: targetClient.client_name
@@ -1568,7 +2031,42 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     if (!existingClient) return;
 
     const nowIso = new Date().toISOString();
-    const mergedClient: ClientBooking = { ...existingClient, ...updates, updated_at: nowIso };
+    const hadPreviousSelection = Boolean(
+      existingClient.selection_submitted_at ||
+        (Array.isArray(existingClient.selected_photo_ids) &&
+          existingClient.selected_photo_ids.length > 0)
+    );
+    const photoListChanged =
+      updates.selected_photo_ids !== undefined &&
+      buildPhotoListSig(updates.selected_photo_ids) !==
+        buildPhotoListSig(existingClient.selected_photo_ids);
+    const isRefinalizeAfterReopen =
+      hadPreviousSelection &&
+      existingClient.status === 'selection_pending' &&
+      updates.status === 'editing';
+
+    let effectiveUpdates: Partial<ClientBooking> = updates;
+    if (photoListChanged || isRefinalizeAfterReopen) {
+      const baseWf = updates.fg_workflow ?? existingClient.fg_workflow;
+      const nextWf = mergeWorkflow(
+        baseWf,
+        hadPreviousSelection
+          ? { selection_revision: (baseWf?.selection_revision || 0) + 1 }
+          : undefined,
+        ['raw', 'raw_sessions']
+      );
+      effectiveUpdates = {
+        ...updates,
+        fg_workflow: Object.keys(nextWf).length > 0 ? nextWf : undefined
+      };
+      forceRawCheckIdsRef.current.add(clientId);
+    }
+
+    const mergedClient: ClientBooking = {
+      ...existingClient,
+      ...effectiveUpdates,
+      updated_at: nowIso
+    };
     const shouldMoveDrive =
       Boolean(mergedClient.drive_folder_url) &&
       !isPlaceholderDriveFolder(mergedClient.drive_folder_url) &&
@@ -1585,7 +2083,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         c.id === clientId
           ? {
               ...c,
-              ...updates,
+              ...effectiveUpdates,
               ...(shouldMoveDrive ? { drive_folder_path: nextDrivePath } : {}),
               updated_at: nowIso
             }
@@ -1600,7 +2098,39 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       });
     }
 
+    if (
+      Array.isArray(mergedClient.sessions) &&
+      mergedClient.sessions.length > 1 &&
+      mergedClient.sessions.some(s => !s.drive_jpg_subfolder_url || !s.drive_raw_subfolder_url) &&
+      getDriveAccessToken()
+    ) {
+      void ensureMultiSessionDriveSubfolders(mergedClient).then(subs => {
+        if (!subs.length) return;
+        setClients(prev =>
+          prev.map(c => {
+            if (c.id !== clientId || !Array.isArray(c.sessions)) return c;
+            return {
+              ...c,
+              sessions: c.sessions.map(s => {
+                const hit = subs.find(x => x.sessionNo === s.session_no);
+                if (!hit) return s;
+                return {
+                  ...s,
+                  drive_jpg_subfolder_id: hit.jpgId,
+                  drive_jpg_subfolder_url: hit.jpgUrl,
+                  drive_raw_subfolder_id: hit.rawId,
+                  drive_raw_subfolder_url: hit.rawUrl
+                };
+              }),
+              updated_at: new Date().toISOString()
+            };
+          })
+        );
+      });
+    }
+
     // Saat masuk ke 03 Photo Gallery, otomatis ubah izin JPG, Edited Photos, & Announcement jadi Viewer (RAW tetap Editor)
+    // Sekaligus otomatis tandai LUNAS & buat/kirim Invoice PDF ke Google Drive klien (aturan vendor: masuk 03 pasti sudah lunas)
     if (updates.status === 'file_uploaded' && existingClient.status !== 'file_uploaded') {
       void lockClientGallerySubfoldersToViewer({
         ...existingClient,
@@ -1620,6 +2150,75 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           });
         }
       });
+
+      const todayStr = nowIso.split('T')[0];
+      const targetTotal = mergedClient.total_price || mergedClient.package_price;
+      const remaining = Math.max(0, targetTotal - mergedClient.paid_amount);
+      const invoiceNo = buildInvoiceNumber(mergedClient);
+
+      let nextTransactions = transactions;
+      if (mergedClient.payment_status !== 'PAID') {
+        if (remaining > 0) {
+          const autoTx: Transaction = {
+            id: `tx-auto-${Date.now()}-${existingClient.id}`,
+            date: todayStr,
+            client_id: existingClient.id,
+            client_name: mergedClient.client_name,
+            order_id: mergedClient.order_id,
+            type: 'Final Payment',
+            amount: remaining,
+            payment_method: 'Automatic Final Payment (03 Photo Gallery)',
+            status: 'verified',
+            admin_notes: `Automatic final payment on entering 03 Photo Gallery · Invoice ${invoiceNo}`,
+            created_at: nowIso
+          };
+          nextTransactions = [autoTx, ...transactions];
+          setTransactions(nextTransactions);
+        }
+
+        setClients(prev =>
+          prev.map(c =>
+            c.id === clientId
+              ? {
+                  ...c,
+                  paid_amount: targetTotal,
+                  payment_status: 'PAID' as PaymentStatus,
+                  invoice_number: invoiceNo,
+                  invoice_issued_at: c.invoice_issued_at || todayStr,
+                  invoice_drive_status:
+                    c.invoice_drive_status === 'uploaded' ? 'uploaded' : 'pending_drive',
+                  updated_at: nowIso
+                }
+              : c
+          )
+        );
+
+        addLog({
+          action: 'Automatic Final Payment (03 Photo Gallery)',
+          event_type: 'payment',
+          details: `Entered stage 03 Photo Gallery: payment for ${mergedClient.client_name} marked PAID automatically (balance Rp ${remaining.toLocaleString('id-ID')}) & Invoice ${invoiceNo} issued.`,
+          order_id: mergedClient.order_id,
+          client_id: existingClient.id,
+          client_name: mergedClient.client_name
+        });
+      }
+
+      if (
+        mergedClient.invoice_drive_status !== 'uploaded' &&
+        !mergedClient.invoice_drive_file_id
+      ) {
+        const settledClient: ClientBooking = {
+          ...mergedClient,
+          paid_amount: targetTotal,
+          payment_status: 'PAID' as PaymentStatus,
+          invoice_number: invoiceNo,
+          invoice_issued_at: mergedClient.invoice_issued_at || todayStr,
+          invoice_drive_status: 'pending_drive',
+          updated_at: nowIso
+        };
+        autoInvoicedClientIdsRef.current.add(clientId);
+        void sendInvoiceToClientDrive(clientId, settledClient, nextTransactions);
+      }
     }
 
     const hasStatusChange =
@@ -1723,7 +2322,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       addLog({
         action: 'Client Data Updated',
         event_type: 'data_update',
-        details: `Updated ${changedFieldLabels.join(', ')} to ${existingClient.client_name}`,
+        details: `Updated ${changedFieldLabels.join(', ')} for ${existingClient.client_name}`,
         order_id: existingClient.order_id,
         client_id: existingClient.id,
         client_name: existingClient.client_name,
@@ -1777,8 +2376,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       {
         id: `notif-edit-${changeReq.id}`,
         type: 'upcoming_session' as const,
-        title: `Pengajuan Edit Data · ${existingClient.client_name}`,
-        message: `${existingClient.client_name} mengajukan perubahan jadwal/data melalui Portal Klien. Silakan periksa dan ACC atau tolak.`,
+        title: `Change Request · ${existingClient.client_name}`,
+        message: `${existingClient.client_name} requested a schedule/details change via the Client Portal. Please review and approve or decline.`,
         timestamp: nowIso,
         read: false,
         order_id: existingClient.order_id,
@@ -1788,11 +2387,11 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     ].slice(0, 100));
 
     addLog({
-      action: 'Pengajuan Edit Data Klien',
+      action: 'Client Change Request',
       event_type: 'portal_action',
-      details: `${existingClient.client_name} mengajukan perubahan data via Portal Klien${
+      details: `${existingClient.client_name} requested a details change via the Client Portal${
         changeReq.reason ? ` (${changeReq.reason})` : ''
-      }. Menunggu verifikasi Admin.`,
+      }. Waiting for admin review.`,
       order_id: existingClient.order_id,
       client_id: existingClient.id,
       client_name: existingClient.client_name,
@@ -1862,10 +2461,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     updateClient(clientId, updates);
 
     addLog({
-      action: 'Perubahan Data Klien Disetujui (ACC)',
+      action: 'Client Change Approved',
       event_type: 'data_update',
-      details: `Admin menyetujui pengajuan perubahan data ${existingClient.client_name}${
-        adminNote?.trim() ? ` · Catatan: ${adminNote.trim()}` : ''
+      details: `The admin approved the change request for ${existingClient.client_name}${
+        adminNote?.trim() ? ` · Note: ${adminNote.trim()}` : ''
       }.`,
       order_id: existingClient.order_id,
       client_id: existingClient.id,
@@ -1900,10 +2499,10 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     );
 
     addLog({
-      action: 'Perubahan Data Klien Ditolak',
+      action: 'Client Change Declined',
       event_type: 'data_update',
-      details: `Admin menolak pengajuan perubahan data ${existingClient.client_name}${
-        adminNote?.trim() ? ` · Alasan: ${adminNote.trim()}` : ''
+      details: `The admin declined the change request for ${existingClient.client_name}${
+        adminNote?.trim() ? ` · Reason: ${adminNote.trim()}` : ''
       }.`,
       order_id: existingClient.order_id,
       client_id: existingClient.id,
@@ -2130,22 +2729,36 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     const nowIso = new Date().toISOString();
     if (res.ok && res.clientFolderUrl) {
       setClients(prev =>
-        prev.map(c =>
-          c.id === clientId
-            ? {
-                ...c,
-                drive_folder_url: res.clientFolderUrl,
-                drive_folder_id: res.clientFolderId,
-                drive_jpg_folder_url: res.jpgFolderUrl,
-                drive_edited_folder_url: res.editedFolderUrl,
-                drive_announcement_folder_url: res.announcementFolderUrl,
-                drive_raw_folder_url: res.rawFolderUrl,
-                drive_folder_path: res.fullPath,
-                drive_announcement_mirrored_count: res.mirroredCount,
-                updated_at: nowIso
-              }
-            : c
-        )
+        prev.map(c => {
+          if (c.id !== clientId) return c;
+          const nextSessions =
+            Array.isArray(c.sessions) && res.sessionSubfolders?.length
+              ? c.sessions.map(s => {
+                  const sub = res.sessionSubfolders?.find(x => x.sessionNo === s.session_no);
+                  if (!sub) return s;
+                  return {
+                    ...s,
+                    drive_jpg_subfolder_id: sub.jpgId,
+                    drive_jpg_subfolder_url: sub.jpgUrl,
+                    drive_raw_subfolder_id: sub.rawId,
+                    drive_raw_subfolder_url: sub.rawUrl
+                  };
+                })
+              : c.sessions;
+          return {
+            ...c,
+            drive_folder_url: res.clientFolderUrl,
+            drive_folder_id: res.clientFolderId,
+            drive_jpg_folder_url: res.jpgFolderUrl,
+            drive_edited_folder_url: res.editedFolderUrl,
+            drive_announcement_folder_url: res.announcementFolderUrl,
+            drive_raw_folder_url: res.rawFolderUrl,
+            drive_folder_path: res.fullPath,
+            drive_announcement_mirrored_count: res.mirroredCount,
+            sessions: nextSessions,
+            updated_at: nowIso
+          };
+        })
       );
 
       addLog({
@@ -2343,6 +2956,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
     const now = new Date();
     const nowIso = now.toISOString();
+    const todayStr = nowIso.split('T')[0];
 
     const selectionDeadline = new Date();
     selectionDeadline.setDate(selectionDeadline.getDate() + 5);
@@ -2352,16 +2966,60 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     finalExpires.setDate(finalExpires.getDate() + 7);
     const finalExpiresStr = finalExpires.toISOString().split('T')[0];
 
+    const autoTxs: Transaction[] = [];
+    const settledMap = new Map<string, ClientBooking>();
+
+    if (targetStatus === 'file_uploaded') {
+      targets.forEach((c, idx) => {
+        const targetTotal = c.total_price || c.package_price;
+        const remaining = Math.max(0, targetTotal - c.paid_amount);
+        const invoiceNo = buildInvoiceNumber(c);
+        if (c.payment_status !== 'PAID' && remaining > 0) {
+          autoTxs.push({
+            id: `tx-auto-bulk-${Date.now()}-${idx}`,
+            date: todayStr,
+            client_id: c.id,
+            client_name: c.client_name,
+            order_id: c.order_id,
+            type: 'Final Payment',
+            amount: remaining,
+            payment_method: 'Automatic Final Payment (03 Photo Gallery)',
+            status: 'verified',
+            admin_notes: `Automatic final payment on bulk update to 03 Photo Gallery · Invoice ${invoiceNo}`,
+            created_at: nowIso
+          });
+        }
+        settledMap.set(c.id, {
+          ...c,
+          status: 'file_uploaded',
+          file_uploaded: true,
+          paid_amount: targetTotal,
+          payment_status: 'PAID' as PaymentStatus,
+          invoice_number: invoiceNo,
+          invoice_issued_at: c.invoice_issued_at || todayStr,
+          invoice_drive_status:
+            c.invoice_drive_status === 'uploaded' ? 'uploaded' : 'pending_drive',
+          updated_at: nowIso
+        });
+      });
+    }
+
+    const nextTransactions = autoTxs.length > 0 ? [...autoTxs, ...transactions] : transactions;
+    if (autoTxs.length > 0) {
+      setTransactions(nextTransactions);
+    }
+
     setClients(prev =>
       prev.map(c => {
         if (!idSet.has(c.id)) return c;
+        if (targetStatus === 'file_uploaded') {
+          return settledMap.get(c.id) || c;
+        }
         const patch: Partial<ClientBooking> = {
           status: targetStatus,
           updated_at: nowIso
         };
-        if (targetStatus === 'file_uploaded') {
-          patch.file_uploaded = true;
-        } else if (targetStatus === 'selection_pending') {
+        if (targetStatus === 'selection_pending') {
           patch.file_uploaded = true;
           patch.selection_deadline = c.selection_deadline || selectionDeadlineStr;
         } else if (targetStatus === 'final_access') {
@@ -2377,6 +3035,11 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         void lockClientGallerySubfoldersToViewer(c).then(lockRes =>
           handleDriveLockResult(c, lockRes)
         );
+        const settled = settledMap.get(c.id);
+        if (settled && c.invoice_drive_status !== 'uploaded' && !c.invoice_drive_file_id) {
+          autoInvoicedClientIdsRef.current.add(c.id);
+          void sendInvoiceToClientDrive(c.id, settled, nextTransactions);
+        }
       });
     }
 
@@ -2425,12 +3088,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setTransactions(prev => prev.filter(t => !orphanIds.has(t.id)));
     const total = orphans.reduce((sum, t) => sum + Number(t.amount || 0), 0);
     addLog({
-      action: 'Bersihkan Transaksi Klien Terhapus',
+      action: 'Clean Up Deleted Clients\' Transactions',
       event_type: 'payment',
-      details: `Menghapus ${orphans.length} transaksi (total Rp ${total.toLocaleString("id-ID")}) milik klien yang sudah dihapus: ${orphans
+      details: `Deleted ${orphans.length} transactions (total Rp ${total.toLocaleString('id-ID')}) belonging to deleted clients: ${orphans
         .slice(0, 10)
         .map(t => `${t.type} ${t.client_name} (${t.order_id})`)
-        .join(", ")}`
+        .join(', ')}`
     });
     return orphans.length;
   };
@@ -2564,12 +3227,6 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   };
 
   // 6. Settings CRUD: Photographers, Packages, Message Templates
-  const cleanProfile = (profile: PhotographerProfile): PhotographerProfile => ({
-    email: profile.email?.trim().toLowerCase() || undefined,
-    whatsapp: profile.whatsapp?.trim() || undefined,
-    calendar_enabled: Boolean(profile.calendar_enabled && profile.email?.trim())
-  });
-
   const addPhotographer = (name: string, profile?: PhotographerProfile): boolean => {
     const cleaned = name.trim();
     if (!cleaned) return false;
@@ -2613,23 +3270,109 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     return true;
   };
 
+  const cleanProfile = (
+    profile: PhotographerProfile,
+    fallbackPayouts?: FreelancePayoutItem[],
+    fallbackPassword?: string
+  ): PhotographerProfile => {
+    const feePerHour = Math.max(0, Math.round(Number(profile.fee_per_hour || 0)));
+    const halfMode: 'percent_50' | 'fixed' | undefined =
+      feePerHour > 0 ? (profile.half_hour_mode === 'fixed' ? 'fixed' : 'percent_50') : undefined;
+    const halfFixed =
+      halfMode === 'fixed' ? Math.max(0, Math.round(Number(profile.fee_half_hour_fixed || 0))) : undefined;
+    const payouts = profile.payouts !== undefined ? profile.payouts : fallbackPayouts;
+    const rawPass =
+      profile.portal_password !== undefined
+        ? profile.portal_password
+        : profile.password !== undefined
+        ? profile.password
+        : fallbackPassword;
+    const cleanPass = (rawPass || '').trim() || undefined;
+    return {
+      nickname: profile.nickname?.trim() || undefined,
+      email: profile.email?.trim().toLowerCase() || undefined,
+      whatsapp: profile.whatsapp?.trim() || undefined,
+      portal_password: cleanPass,
+      calendar_enabled: Boolean(profile.calendar_enabled && profile.email?.trim()),
+      fee_per_hour: feePerHour > 0 ? feePerHour : undefined,
+      half_hour_mode: halfMode,
+      fee_half_hour_fixed: halfFixed && halfFixed > 0 ? halfFixed : undefined,
+      payouts: Array.isArray(payouts) && payouts.length > 0 ? payouts : undefined
+    };
+  };
+
   const updatePhotographerProfile = (name: string, profile: PhotographerProfile) => {
-    const next = cleanProfile(profile);
     const prevProfile = photographerProfiles[name] || {};
+    const prevPassword = (prevProfile.portal_password || prevProfile.password || '').trim() || undefined;
+    const next = cleanProfile(profile, prevProfile.payouts, prevPassword);
     setPhotographerProfiles(prev => ({ ...prev, [name]: next }));
     if (
+      prevProfile.nickname !== next.nickname ||
       prevProfile.email !== next.email ||
       Boolean(prevProfile.calendar_enabled) !== Boolean(next.calendar_enabled) ||
-      prevProfile.whatsapp !== next.whatsapp
+      prevProfile.whatsapp !== next.whatsapp ||
+      prevPassword !== next.portal_password ||
+      Number(prevProfile.fee_per_hour || 0) !== Number(next.fee_per_hour || 0) ||
+      prevProfile.half_hour_mode !== next.half_hour_mode ||
+      Number(prevProfile.fee_half_hour_fixed || 0) !== Number(next.fee_half_hour_fixed || 0)
     ) {
       addLog({
-        action: 'Update Kontak Fotografer',
+        action: 'Photographer Contact Updated',
         event_type: 'data_update',
-        details: `Memperbarui kontak ${name}: email ${next.email || "-"}, WhatsApp ${
-          next.whatsapp || "-"
-        }, Google Calendar ${next.calendar_enabled ? "aktif" : "nonaktif"}.`
+        details: `Updated ${name}: email ${next.email || '-'}, fee/hour ${
+          next.fee_per_hour ? `Rp ${next.fee_per_hour.toLocaleString('id-ID')}` : 'Owner/Rp 0'
+        }, Google Calendar ${next.calendar_enabled ? 'on' : 'off'}.`
       });
     }
+  };
+
+  const addFreelancePayout = (
+    fgName: string,
+    payout: Omit<FreelancePayoutItem, 'id' | 'created_at'>
+  ) => {
+    const amount = Math.max(0, Math.round(Number(payout.amount || 0)));
+    if (!fgName.trim() || amount <= 0) return;
+    const item: FreelancePayoutItem = {
+      ...payout,
+      amount,
+      id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      created_at: new Date().toISOString()
+    };
+    setPhotographerProfiles(prev => {
+      const existing = prev[fgName] || {};
+      const nextPayouts = [item, ...(existing.payouts || [])];
+      return {
+        ...prev,
+        [fgName]: { ...existing, payouts: nextPayouts }
+      };
+    });
+    addLog({
+      action: 'Freelance Payment Recorded',
+      event_type: 'payment',
+      details: `Freelance fee transfer to ${fgName} of Rp ${amount.toLocaleString('id-ID')} (${
+        payout.payment_method || 'Bank Transfer'
+      })${payout.notes ? ` · ${payout.notes}` : ''}.`
+    });
+  };
+
+  const deleteFreelancePayout = (fgName: string, payoutId: string) => {
+    setPhotographerProfiles(prev => {
+      const existing = prev[fgName];
+      if (!existing?.payouts) return prev;
+      const nextPayouts = existing.payouts.filter(p => p.id !== payoutId);
+      return {
+        ...prev,
+        [fgName]: {
+          ...existing,
+          payouts: nextPayouts.length > 0 ? nextPayouts : undefined
+        }
+      };
+    });
+    addLog({
+      action: 'Delete Freelance Payment Record',
+      event_type: 'payment',
+      details: `Deleted 1 freelance transfer record for ${fgName}.`
+    });
   };
 
   const deletePhotographer = (name: string) => {
@@ -2683,6 +3426,25 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       action: 'Delete Package',
       event_type: 'data_update',
       details: `Deleted package "${target.name}" (${target.region.toUpperCase()}) from the package list`
+    });
+  };
+
+  const reorderPackages = (region: 'malang' | 'surabaya', orderedIds: string[]) => {
+    setPackages(prev => {
+      const regionPkgs = prev.filter(p => p.region === region);
+      const otherPkgs = prev.filter(p => p.region !== region);
+      const byId = new Map(regionPkgs.map(p => [p.id, p]));
+      const reordered: PackagePlan[] = [];
+      for (const id of orderedIds) {
+        const found = byId.get(id);
+        if (found) {
+          reordered.push(found);
+          byId.delete(id);
+        }
+      }
+      // Sertakan sisa paket bila ada
+      for (const rem of byId.values()) reordered.push(rem);
+      return region === 'malang' ? [...reordered, ...otherPkgs] : [...otherPkgs, ...reordered];
     });
   };
 
@@ -2761,14 +3523,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     setDriveConfig(DEFAULT_DRIVE_CONFIG);
     setSelectedYear(new Date().getFullYear());
   };
-
-  // Pratinjau: request dari form publik langsung masuk antrean lokal
   const ingestLocalRequest = (req: BookingRequest) => {
     setRequests(prev => (prev.some(r => r.id === req.id) ? prev : [req, ...prev]));
   };
-
-  // 8. Hapus SEMUA data klien/booking/transaksi (mulai bersih sebelum dipakai sungguhan).
-  // Paket, add-on, fotografer, template, dan pengaturan Drive tetap disimpan.
   const clearAllOperationalData = () => {
     setClients([]);
     setRequests([]);
@@ -2872,6 +3629,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     photographers,
     photographerProfiles,
     updatePhotographerProfile,
+    addFreelancePayout,
+    deleteFreelancePayout,
     fgAutomationStatus,
     fgBoardKeyMissing,
     runFgAutomationNow,
@@ -2895,6 +3654,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     deleteNotification,
     clearAllNotifications,
     confirmBookingRequest,
+    rejectBookingRequest,
     updateClient,
     submitClientChangeRequest,
     approveClientChangeRequest,
@@ -2915,6 +3675,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     addPackage,
     updatePackage,
     deletePackage,
+    reorderPackages,
     addAddon,
     updateAddon,
     deleteAddon,

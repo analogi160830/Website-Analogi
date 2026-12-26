@@ -26,7 +26,12 @@ import {
   User
 } from 'lucide-react';
 import { BookingStatus, Region } from '../../types';
-import { formatDateIndo, getStatusDetails, sortPhotoCodesAscending } from '../../utils/formatters';
+import {
+  formatDateIndo,
+  getStatusDetails,
+  sortPhotoCodesAscending,
+  shouldAutoStartPhotoSession
+} from '../../utils/formatters';
 import {
   buildEditListText,
   buildFgClientChatText,
@@ -37,18 +42,18 @@ import {
 } from '../../utils/fgMessages';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import {
+  fetchAllFgSessionsAsAdmin,
   fetchFgBoardByHash,
-  fetchFgBoardByPin,
-  submitFgUpdateToFirestore,
+  fetchFgBoardByPassword,
+  submitFgUpdateToSupabase as submitFgUpdateToFirestore,
   type FgFieldAction,
   type FgSessionCardDoc
-} from '../../services/firestoreSync';
+} from '../../services/supabaseSync';
 
 type FgSessionItem = FgSessionCardDoc & { region_id: Region; status: BookingStatus };
 
 interface FgFieldPortalProps {
   onExitPortal: () => void;
-  previewData?: { clients: any[]; photographers: string[] };
 }
 
 const FG_NAME_STORAGE_KEY = 'bestari_fg_selected_name_v1';
@@ -75,7 +80,7 @@ const ALL_FG = 'all';
 
 function isAssigned(name?: string): boolean {
   const n = (name || '').trim().toLowerCase();
-  return n !== '' && n !== 'belum ditugaskan' && n !== 'unassigned';
+  return n !== '' && n !== 'unassigned';
 }
 
 function isRawPending(s: FgSessionItem): boolean {
@@ -106,7 +111,7 @@ async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
-export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, previewData }) => {
+export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal }) => {
   const [isAuthed, setIsAuthed] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [verifiedPin, setVerifiedPin] = useState('');
@@ -116,11 +121,13 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
 
   const [sessions, setSessions] = useState<FgSessionItem[]>([]);
   const [photographers, setPhotographers] = useState<string[]>([]);
+  const today = todayIsoInStudioZone();
+  const [selectedDate, setSelectedDate] = useState<string>(() => today);
   const [selectedFg, setSelectedFg] = useState<string>(() => {
     try {
-      return localStorage.getItem(FG_NAME_STORAGE_KEY) || '';
+      return localStorage.getItem(FG_NAME_STORAGE_KEY) || ALL_FG;
     } catch {
-      return '';
+      return ALL_FG;
     }
   });
   const [isLoading, setIsLoading] = useState(false);
@@ -137,12 +144,22 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
   const [showHistory, setShowHistory] = useState(false);
   const [confirmJpgId, setConfirmJpgId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [lockedFgName, setLockedFgName] = useState<string | null>(null);
 
-  const today = todayIsoInStudioZone();
-
-  const applyBoard = (data: { photographers?: string[]; sessions?: FgSessionCardDoc[] }) => {
+  const applyBoard = (data: {
+    photographers?: string[];
+    sessions?: FgSessionCardDoc[];
+    fgName?: string;
+    lockedFg?: boolean;
+  }) => {
     if (Array.isArray(data.photographers)) setPhotographers(data.photographers);
     if (Array.isArray(data.sessions)) setSessions(data.sessions as FgSessionItem[]);
+    if (data.lockedFg && data.fgName) {
+      setLockedFgName(data.fgName);
+      setSelectedFg(data.fgName);
+    } else if (data.lockedFg === false) {
+      setLockedFgName(null);
+    }
   };
 
   /** Muat jadwal; mengembalikan true bila data berhasil didapat dari salah satu sumber. */
@@ -150,11 +167,11 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     setIsLoading(true);
     try {
       const pinToUse = (pinOverride ?? verifiedPin).trim();
-      const hashToUse = hashOverride ?? boardHash ?? readStoredBoardHash();
+      const hashToUse = hashOverride ?? readStoredBoardHash() ?? boardHash;
       const [apiRes, cloudBoard] = await Promise.all([
         fetch('/api/fg/schedule', { credentials: 'include' }).catch(() => null),
         pinToUse
-          ? fetchFgBoardByPin(pinToUse).catch(() => null)
+          ? fetchFgBoardByPassword(pinToUse).catch(() => null)
           : hashToUse
           ? fetchFgBoardByHash(hashToUse).catch(() => null)
           : Promise.resolve(null)
@@ -163,7 +180,16 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
       if (cloudBoard) {
         setIsAuthed(true);
         setBoardHash(cloudBoard.boardHash);
-        storeBoardHash(cloudBoard.boardHash);
+        const cloudPassHash =
+          'passHash' in cloudBoard && typeof cloudBoard.passHash === 'string'
+            ? cloudBoard.passHash
+            : null;
+        const persistHash =
+          cloudPassHash ||
+          hashOverride ||
+          (cloudBoard.lockedFg ? readStoredBoardHash() : null) ||
+          cloudBoard.boardHash;
+        storeBoardHash(persistHash);
         applyBoard(cloudBoard);
         return true;
       }
@@ -175,7 +201,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
       };
       if (data.ok) {
         setIsAuthed(true);
-        applyBoard(data);
+        applyBoard({ ...data, lockedFg: false });
         return true;
       }
       return false;
@@ -186,51 +212,28 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     }
   };
 
-  // Saat portal dibuka (termasuk dari link Google Calendar): pakai akses yang tersimpan di perangkat.
-  // Bila tidak ada data yang bisa dimuat, tampilkan form kode akses (bukan halaman kosong).
+  // Saat portal dibuka: pakai akses tersimpan di perangkat, atau otomatis buka mode Admin bila sedang login Admin.
   useEffect(() => {
-    if (previewData) {
-      setPhotographers(previewData.photographers || []);
-      setSessions(
-        (previewData.clients || []).map(c => ({
-          id: c.id,
-          order_id: c.order_id,
-          client_name: c.client_name,
-          booking_year: c.booking_year,
-          region_id: c.region_id,
-          campus: c.campus,
-          photo_location: c.photo_location,
-          photo_date: c.photo_date,
-          session_time: c.session_time,
-          package_name: c.package_name,
-          edit_quota: c.edit_quota,
-          photographer: c.photographer,
-          status: c.status,
-          notes: c.notes,
-          drive_folder_url: c.drive_folder_url,
-          drive_jpg_folder_url: c.drive_jpg_folder_url,
-          drive_edited_folder_url: c.drive_edited_folder_url,
-          selected_photo_ids: c.selected_photo_ids || [],
-          editing_deadline: c.editing_deadline,
-          fg_detail: {
-            phone: c.phone,
-            instagram: c.instagram,
-            drive_raw_folder_url: c.drive_raw_folder_url,
-            selection_submitted_at: c.selection_submitted_at,
-            selected_photos_count: c.selected_photos_count,
-            raw: c.fg_workflow?.raw
-          }
-        }))
-      );
-      setIsAuthed(true);
-      return;
-    }
     const storedHash = readStoredBoardHash();
     void (async () => {
+      if (storedHash) {
+        const ok = await loadSchedule(undefined, storedHash);
+        if (ok) return;
+        storeBoardHash(null);
+      }
+
+      const adminBoard = await fetchAllFgSessionsAsAdmin().catch(() => null);
+      if (adminBoard && adminBoard.sessions.length >= 0 && adminBoard.boardHash) {
+        setIsAuthed(true);
+        setBoardHash(adminBoard.boardHash);
+        applyBoard({ ...adminBoard, lockedFg: false });
+        return;
+      }
+
       const sessionRes = await fetch('/api/fg/session', { credentials: 'include' })
         .then(res => (res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null))
         .catch(() => null);
-      if (!storedHash && !sessionRes?.authenticated) return;
+      if (!sessionRes?.authenticated) return;
       const ok = await loadSchedule(undefined, storedHash);
       if (!ok) {
         storeBoardHash(null);
@@ -242,69 +245,78 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
   // Tautan dari Google Calendar (?client=...) langsung membuka detail klien tersebut
   useEffect(() => {
     if (deepLinkApplied || !openClientId || sessions.length === 0) return;
-    const target = sessions.find(s => s.id === openClientId);
-    if (target && isAssigned(target.photographer)) {
-      setSelectedFg(target.photographer);
-    } else if (!target) {
+    const target =
+      sessions.find(s => s.id === openClientId) ||
+      sessions.find(s => s.id.startsWith(`${openClientId}::`));
+    if (target) {
+      if (target.id !== openClientId) setOpenClientId(target.id);
+      if (!lockedFgName && isAssigned(target.photographer)) {
+        setSelectedFg(target.photographer);
+      }
+    } else {
       setOpenClientId(null);
     }
     setDeepLinkApplied(true);
-  }, [sessions, openClientId, deepLinkApplied]);
+  }, [sessions, openClientId, deepLinkApplied, lockedFgName]);
 
   useEffect(() => {
     try {
-      if (selectedFg) localStorage.setItem(FG_NAME_STORAGE_KEY, selectedFg);
+      if (selectedFg && !lockedFgName) localStorage.setItem(FG_NAME_STORAGE_KEY, selectedFg);
     } catch {
       // abaikan
     }
-  }, [selectedFg]);
+  }, [selectedFg, lockedFgName]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
     const cleanPin = pinInput.trim();
     if (!cleanPin) {
-      setLoginError('Masukkan Kode Akses Tim FG terlebih dahulu.');
+      setLoginError('Enter your photographer portal password first.');
       return;
     }
 
     setIsLoggingIn(true);
     try {
-      const [apiRes, cloudBoard] = await Promise.all([
-        fetch('/api/fg/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ pin: cleanPin })
-        }).catch(() => null),
-        fetchFgBoardByPin(cleanPin).catch(() => null)
-      ]);
-
-      const apiData = apiRes
-        ? ((await apiRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null)
-        : null;
-
+      // 1. Cek langsung ke Supabase (mendukung password pribadi per-FG case-insensitive & PIN tim dari env FG_ACCESS_PIN)
+      const cloudBoard = await fetchFgBoardByPassword(cleanPin).catch(() => null);
       if (cloudBoard) {
         setIsAuthed(true);
         setVerifiedPin(cleanPin);
         setBoardHash(cloudBoard.boardHash);
-        storeBoardHash(cloudBoard.boardHash);
+        storeBoardHash(cloudBoard.passHash || cloudBoard.boardHash);
         applyBoard(cloudBoard);
         setPinInput('');
         return;
       }
 
+      // 2. Fallback ke server lokal (/api/fg/login untuk PIN tim dari env FG_ACCESS_PIN)
+      const apiRes = await fetch('/api/fg/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ pin: cleanPin })
+      }).catch(() => null);
+
+      const apiData = apiRes
+        ? ((await apiRes.json().catch(() => null)) as { ok?: boolean; error?: string } | null)
+        : null;
+
       if (!apiRes || !apiRes.ok || !apiData?.ok) {
-        setLoginError(apiData?.error || 'Kode akses Tim FG tidak sesuai.');
+        setLoginError(
+          apiData?.error ||
+            'Incorrect photographer portal password. Use the password from your Calendar invite or contact the admin.'
+        );
         return;
       }
 
       setIsAuthed(true);
       setVerifiedPin(cleanPin);
+      setLockedFgName(null);
       setPinInput('');
       await loadSchedule(cleanPin);
     } catch {
-      setLoginError('Gagal terhubung ke server.');
+      setLoginError('Failed to connect to the server.');
     } finally {
       setIsLoggingIn(false);
     }
@@ -313,6 +325,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
   const handleLogout = async () => {
     setIsAuthed(false);
     setVerifiedPin('');
+    setLockedFgName(null);
     setBoardHash(null);
     storeBoardHash(null);
     setSessions([]);
@@ -371,14 +384,14 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           ok: true,
           text:
             action === 'mark_photo_session'
-              ? 'Status sesi diperbarui menjadi 02 Photo Session.'
+              ? 'Session status updated to 02 Photo Session.'
               : action === 'mark_jpg_uploaded'
-              ? 'JPG dilaporkan selesai. Galeri klien dibuka (03 Photo Gallery) setelah admin online.'
-              : 'Laporan RAW terkirim. Sistem mencocokkan isi folder RAW dengan list edit saat admin online; hasilnya muncul di sini setelah Refresh.'
+              ? 'JPG reported as done. The client gallery opens (03 Photo Gallery) once the admin is online.'
+              : 'RAW report sent. The system matches the RAW folder with the edit list when the admin is online; results appear here after Refresh.'
         });
         if (res?.ok && !boardHash) await loadSchedule();
       } else {
-        setFeedbackBanner({ ok: false, text: 'Gagal mengirim status. Periksa koneksi lalu coba lagi.' });
+        setFeedbackBanner({ ok: false, text: 'Failed to send the status. Check your connection and try again.' });
       }
     } finally {
       setActionBusyId(null);
@@ -394,17 +407,60 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
   };
 
   const fgOptions = useMemo(() => {
-    const set = new Set(photographers.filter(isAssigned));
-    sessions.forEach(s => isAssigned(s.photographer) && set.add(s.photographer));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    const parseEntry = (raw: string): { name: string; label: string; email?: string } => {
+      const trimmed = raw.trim();
+      const match = trimmed.match(/^(.+?)\s*\(([^()]+@[^()]+)\)$/);
+      if (match) {
+        const name = match[1].trim();
+        const email = match[2].trim();
+        return { name, email, label: `${name} (${email})` };
+      }
+      return { name: trimmed, label: trimmed };
+    };
+
+    const map = new Map<string, { name: string; label: string; email?: string }>();
+    photographers.forEach(raw => {
+      if (!isAssigned(raw)) return;
+      const parsed = parseEntry(raw);
+      if (!isAssigned(parsed.name)) return;
+      const existing = map.get(parsed.name);
+      if (!existing || (!existing.email && parsed.email)) {
+        map.set(parsed.name, parsed);
+      }
+    });
+    sessions.forEach(s => {
+      if (!isAssigned(s.photographer)) return;
+      const parsed = parseEntry(s.photographer);
+      if (!isAssigned(parsed.name)) return;
+      if (!map.has(parsed.name)) {
+        map.set(parsed.name, parsed);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [photographers, sessions]);
+
+  const [fgNowMs, setFgNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setFgNowMs(Date.now()), 30 * 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const effectiveSessions = useMemo(
+    () =>
+      sessions.map(s =>
+        shouldAutoStartPhotoSession(s, fgNowMs)
+          ? { ...s, status: 'photo_session' as const }
+          : s
+      ),
+    [sessions, fgNowMs]
+  );
 
   const mySessions = useMemo(
     () =>
-      sessions.filter(s =>
+      effectiveSessions.filter(s =>
         selectedFg === ALL_FG ? true : selectedFg ? s.photographer === selectedFg : false
       ),
-    [sessions, selectedFg]
+    [effectiveSessions, selectedFg]
   );
 
   const groups = useMemo(() => {
@@ -413,18 +469,21 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     const rawPending = mySessions.filter(isRawPending).sort((a, b) =>
       (a.fg_detail?.selection_submitted_at || '').localeCompare(b.fg_detail?.selection_submitted_at || '')
     );
-    const upcoming = mySessions
+    const dateFiltered = selectedDate
+      ? mySessions.filter(s => (s.photo_date || '').slice(0, 10) === selectedDate)
+      : mySessions;
+    const upcoming = dateFiltered
       .filter(s => s.status === 'confirmed' || s.status === 'photo_session')
       .sort(byDate);
-    const waitingClient = mySessions
+    const waitingClient = dateFiltered
       .filter(s => s.status === 'file_uploaded' || s.status === 'selection_pending')
       .sort(byDate);
     const used = new Set([...rawPending, ...upcoming, ...waitingClient].map(s => s.id));
-    const history = mySessions.filter(s => !used.has(s.id)).sort((a, b) => byDate(b, a));
-    return { rawPending, upcoming, waitingClient, history };
-  }, [mySessions]);
+    const history = dateFiltered.filter(s => !used.has(s.id)).sort((a, b) => byDate(b, a));
+    return { rawPending, upcoming, waitingClient, history, dateFilteredCount: dateFiltered.length };
+  }, [mySessions, selectedDate]);
 
-  const openClient = sessions.find(s => s.id === openClientId) || null;
+  const openClient = effectiveSessions.find(s => s.id === openClientId) || null;
 
   // ------------------------------------------------------------------ Login
   if (!isAuthed) {
@@ -432,16 +491,16 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
       <div className="min-h-screen bestari-canvas-bg text-[#0E2440] flex flex-col items-center justify-center p-4 font-['DM_Sans'] antialiased">
         <div className="w-full max-w-md space-y-6">
           <div className="flex flex-col items-center text-center space-y-2.5">
-            <div className="w-12 h-12 rounded-xl bg-white/84 backdrop-blur-xl border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] shadow-lg">
+            <div className="w-12 h-12 rounded-xl bg-white border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] shadow-lg">
               <Camera className="w-6 h-6" />
             </div>
             <h1 className="text-2xl font-semibold tracking-wide text-[#0E2440] font-the-season">
-              Bestari Tim FG &amp; Editor
+              Analogi Pict Photographer &amp; Editor Team
             </h1>
-            <p className="text-xs text-[#547294]">Portal Lapangan Khusus Fotografer (Bebas Data Keuangan)</p>
+            <p className="text-xs text-[#435E7E]">Field Portal for Photographers (No Financial Data)</p>
           </div>
 
-          <div className="p-6 bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl shadow-2xl space-y-4">
+          <div className="p-6 bg-white border border-[#CFE3FA] rounded-2xl shadow-2xl space-y-4">
             {loginError && (
               <div className="p-3 bg-rose-50 border border-rose-200/70 rounded-xl flex items-start gap-2 text-xs text-rose-700">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -451,15 +510,15 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-[#1458BA]">Kode Akses Tim FG</label>
+                <label className="block text-xs font-semibold text-[#1458BA]">Photographer Team Access Code</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#6C86A6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="password"
                     value={pinInput}
                     onChange={e => setPinInput(e.target.value)}
-                    placeholder="Masukkan kode akses tim"
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#F4F9FF] border border-[#D4E6FA] rounded-xl text-sm text-[#0E2440] placeholder-[#7F98B5] focus:outline-none focus:border-[#1C73E8]"
+                    placeholder="Enter the team access code"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-sm text-[#0E2440] placeholder-[#435E7E] focus:outline-none focus:border-[#1C73E8]"
                   />
                 </div>
               </div>
@@ -468,17 +527,17 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                 disabled={isLoggingIn}
                 className="w-full py-2.5 px-4 bg-[#1C73E8] hover:bg-[#1458BA] text-white text-sm font-bold rounded-xl shadow-lg disabled:opacity-60"
               >
-                {isLoggingIn ? 'Memverifikasi...' : 'Masuk ke Jadwal Lapangan'}
+                {isLoggingIn ? 'Verifying...' : 'Open Field Schedule'}
               </button>
             </form>
 
             <button
               type="button"
               onClick={onExitPortal}
-              className="w-full py-2 px-3 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#D4E6FA] text-xs text-[#547294] hover:text-[#0E2440] flex items-center justify-center gap-1.5"
+              className="w-full py-2 px-3 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs text-[#6C86A6] hover:text-[#0E2440] flex items-center justify-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali</span>
+              <span>Back</span>
             </button>
           </div>
         </div>
@@ -487,16 +546,16 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
   }
 
   const header = (
-    <header className="sticky top-0 z-20 sky-topbar-glass backdrop-blur-md border-b border-[#D4E6FA]">
+    <header className="sticky top-0 z-20 sky-topbar-glass backdrop-blur-md border-b border-[#CFE3FA]">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-white/84 backdrop-blur-xl border border-[#BFDDFB] flex items-center justify-center text-[#1C73E8] shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-white border border-[#1C73E8]/40 flex items-center justify-center text-[#1458BA] shrink-0">
             <Camera className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold text-[#0E2440] truncate">Portal Tim FG &amp; Editor</h1>
-            <p className="text-[11px] text-[#547294] truncate">
-              {selectedFg && selectedFg !== ALL_FG ? selectedFg : 'Jadwal & tugas lapangan'}
+            <h1 className="text-base font-bold text-[#0E2440] truncate">Photographer &amp; Editor Portal</h1>
+            <p className="text-[11px] text-[#435E7E] truncate">
+              {selectedFg && selectedFg !== ALL_FG ? selectedFg : 'Schedule & field tasks'}
             </p>
           </div>
         </div>
@@ -505,7 +564,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           <button
             type="button"
             onClick={() => void loadSchedule()}
-            className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#D4E6FA] text-xs text-[#1458BA] flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs text-[#1458BA] flex items-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
@@ -513,10 +572,10 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#D4E6FA] text-xs text-[#0E2440] flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs text-[#0E2440] flex items-center gap-1.5"
           >
-            <LogOut className="w-3.5 h-3.5 text-[#1C73E8]" />
-            <span className="hidden sm:inline">Keluar</span>
+            <LogOut className="w-3.5 h-3.5 text-[#1458BA]" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </div>
@@ -527,8 +586,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     <div
       className={`p-3.5 rounded-xl flex items-start gap-2 text-xs border ${
         feedbackBanner.ok
-          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-          : 'bg-rose-50 border-rose-200/70 text-rose-700'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+          : 'bg-rose-50 border-rose-200 text-rose-700'
       }`}
     >
       {feedbackBanner.ok ? (
@@ -556,8 +615,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     const showMissing = Boolean(raw && raw.status !== 'waiting' && raw.status !== 'complete');
 
     const Row: React.FC<{ label: string; value?: React.ReactNode }> = ({ label, value }) => (
-      <div className="flex justify-between gap-4 py-1.5 border-b border-[#D4E6FA]/60 last:border-0">
-        <span className="text-[#547294] shrink-0">{label}</span>
+      <div className="flex justify-between gap-4 py-1.5 border-b border-[#CFE3FA]/60 last:border-0">
+        <span className="text-[#435E7E] shrink-0">{label}</span>
         <span className="text-[#0E2440] text-right break-words min-w-0">{value || '-'}</span>
       </div>
     );
@@ -574,8 +633,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           rel="noreferrer"
           className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-between gap-2 ${
             highlight
-              ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700 hover:bg-emerald-950/70'
-              : 'bg-[#F4F9FF] border-[#D4E6FA] text-[#1458BA] hover:bg-[#EAF4FF]'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+              : 'bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA] hover:bg-[#EAF4FF]'
           }`}
         >
           <span className="inline-flex items-center gap-1.5">
@@ -585,8 +644,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           <ExternalLink className="w-3.5 h-3.5 opacity-70" />
         </a>
       ) : (
-        <div className="px-3 py-2 rounded-xl border border-[#D4E6FA]/60 text-xs text-[#6C86A6] bg-white/75 backdrop-blur-md">
-          {label} (belum tersedia)
+        <div className="px-3 py-2 rounded-xl border border-[#CFE3FA]/60 text-xs text-[#435E7E] bg-[#F4F9FF]/60">
+          {label} (not available yet)
         </div>
       );
 
@@ -603,16 +662,16 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
             className="inline-flex items-center gap-1.5 text-[#1458BA] hover:text-[#0E2440] font-semibold"
           >
             <ArrowLeft className="w-4 h-4" />
-            Kembali ke daftar klien
+            Back to client list
           </button>
 
           {banner}
 
-          <section className="p-4 sm:p-5 bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl space-y-3">
+          <section className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-lg font-bold text-[#0E2440]">{s.client_name}</h2>
-                <p className="text-[#547294] font-mono">{s.order_id}</p>
+                <p className="text-[#435E7E] font-mono">{s.order_id}</p>
               </div>
               <span
                 className={`px-2 py-1 rounded-md border text-[11px] font-semibold ${meta.badgeBg} ${meta.badgeText} ${meta.badgeBorder}`}
@@ -621,12 +680,12 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F9FF] border border-[#D4E6FA] font-mono font-bold text-[#1458BA]">
-                <CalendarDays className="w-3.5 h-3.5 text-[#1C73E8]" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F9FF] border border-[#CFE3FA] font-mono font-bold text-[#1458BA]">
+                <CalendarDays className="w-3.5 h-3.5 text-[#1458BA]" />
                 {formatDateIndo(s.photo_date)}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F9FF] border border-[#D4E6FA] font-mono">
-                <Clock className="w-3.5 h-3.5 text-[#1C73E8]" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F9FF] border border-[#CFE3FA] font-mono">
+                <Clock className="w-3.5 h-3.5 text-[#1458BA]" />
                 {formatSessionTimeLabel(s.session_time)}
               </span>
             </div>
@@ -641,28 +700,27 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                   className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center justify-center gap-1.5"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  Chat Klien via WA
+                  Chat Client on WhatsApp
                 </a>
               ) : (
-                <div className="px-3 py-2.5 rounded-xl border border-[#D4E6FA] text-[#6C86A6] text-center">
-                  Nomor WA klien belum ada
+                <div className="px-3 py-2.5 rounded-xl border border-[#CFE3FA] text-[#6C86A6] text-center">
+                  No client WhatsApp number yet
                 </div>
               )}
               <button
                 type="button"
                 onClick={() => void handleCopy('chat', chatText)}
-                className="px-3 py-2.5 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#D4E6FA] text-[#1458BA] font-semibold inline-flex items-center justify-center gap-1.5"
+                className="px-3 py-2.5 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#1458BA] font-semibold inline-flex items-center justify-center gap-1.5"
               >
                 {copiedKey === 'chat' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
-                {copiedKey === 'chat' ? 'Format chat tersalin' : 'Salin Format Chat'}
+                {copiedKey === 'chat' ? 'Format chat tersalin' : 'Copy Chat Format'}
               </button>
 
               {(s.status === 'confirmed' || s.status === 'photo_session') &&
                 (confirmJpgId === s.id ? (
                   <div className="sm:col-span-2 p-3 rounded-xl bg-amber-50/90 border border-amber-200 space-y-2">
-                    <p className="text-amber-800">
-                      Pastikan <b>semua</b> JPG sudah selesai terunggah ke subfolder JPG. Setelah ditekan,
-                      galeri langsung dibuka untuk klien.
+                    <p className="text-amber-700">
+                      Make sure <b>all</b> JPGs have finished uploading to the JPG subfolder. Once you press this, the gallery opens for the client.
                     </p>
                     <div className="flex gap-2">
                       <button
@@ -671,14 +729,14 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                         onClick={() => void handleFieldAction(s, 'mark_jpg_uploaded')}
                         className="px-3 py-2 rounded-lg bg-[#1C73E8] hover:bg-[#1458BA] text-white font-bold disabled:opacity-50"
                       >
-                        Ya, semua JPG sudah terunggah
+                        Yes, all JPGs are uploaded
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmJpgId(null)}
-                        className="px-3 py-2 rounded-lg bg-[#F4F9FF] border border-[#D4E6FA] text-[#547294]"
+                        className="px-3 py-2 rounded-lg bg-[#F4F9FF] border border-[#CFE3FA] text-[#6C86A6]"
                       >
-                        Batal
+                        Cancel
                       </button>
                     </div>
                   </div>
@@ -688,7 +746,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                     onClick={() => setConfirmJpgId(s.id)}
                     className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white font-bold"
                   >
-                    JPG Selesai Diunggah (03)
+                    JPG Upload Done (03)
                   </button>
                 ))}
               {rawPending && (
@@ -699,7 +757,7 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                   className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <UploadCloud className="w-4 h-4" />
-                  RAW Selesai Diunggah
+                  RAW Upload Done
                 </button>
               )}
             </div>
@@ -709,39 +767,39 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
           {(s.selected_photo_ids || []).length > 0 && (
             <section
               className={`p-4 sm:p-5 rounded-2xl border space-y-3 ${
-                rawPending ? 'bg-rose-50/80 border-rose-200' : 'bg-white/84 backdrop-blur-xl border-[#D4E6FA]'
+                rawPending ? 'bg-rose-50 border-rose-200' : 'bg-white border-[#CFE3FA]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-[#1C73E8]" />
-                  List Edit dari Klien ({codes.length} foto)
+                  <ImageIcon className="w-4 h-4 text-[#1458BA]" />
+                  Client Edit List ({codes.length} photos)
                 </h3>
                 {s.editing_deadline && (
-                  <span className="font-mono text-amber-700">Deadline edit: {formatDateIndo(s.editing_deadline)}</span>
+                  <span className="font-mono text-amber-600">Deadline edit: {formatDateIndo(s.editing_deadline)}</span>
                 )}
               </div>
-              <p className="text-[#547294]">
-                Disetor klien: <b className="text-[#0E2440]">{formatDateIndo(detail.selection_submitted_at)}</b>
+              <p className="text-[#435E7E]">
+                Submitted by client: <b className="text-[#0E2440]">{formatDateIndo(detail.selection_submitted_at)}</b>
               </p>
 
               {raw?.status === 'complete' ? (
-                <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-200 text-emerald-700 flex items-center gap-2">
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    Semua RAW sudah lengkap ({raw.expected}/{raw.expected})
-                    {raw.completed_by === 'manual' ? ', ditandai admin.' : ', terdeteksi otomatis.'}
+                    All RAW files are complete ({raw.expected}/{raw.expected})
+                    {raw.completed_by === 'manual' ? ', marked by the admin.' : ', detected automatically.'}
                   </span>
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-[#F4F9FF] border border-[#D4E6FA] space-y-2">
+                <div className="p-3 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0E2440]">Progres RAW di folder</span>
+                    <span className="font-semibold text-[#0E2440]">RAW progress in the folder</span>
                     <span className="font-mono font-bold text-[#1458BA]">
                       {raw?.found || 0}/{raw?.expected || codes.length}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#252A36] overflow-hidden">
+                  <div className="h-2 rounded-full bg-white overflow-hidden">
                     <div
                       className="h-full bg-[#1C73E8]"
                       style={{
@@ -749,11 +807,10 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                       }}
                     />
                   </div>
-                  <p className="text-[#547294] leading-relaxed">
-                    Unggah file RAW dengan <b>nama asli dari kamera</b> ke subfolder RAW. Sistem mencocokkan nama
-                    file (tanpa melihat ekstensi) dengan list di bawah.
+                  <p className="text-[#435E7E] leading-relaxed">
+                    Upload RAW files with their <b>original camera names</b> to the RAW subfolder. The system matches file names (ignoring extensions) with the list below.
                     {raw?.checked_at
-                      ? ` Dicek terakhir ${new Date(raw.checked_at).toLocaleString('id-ID', {
+                      ? ` Last checked ${new Date(raw.checked_at).toLocaleString('id-ID', {
                           day: 'numeric',
                           month: 'short',
                           hour: '2-digit',
@@ -762,8 +819,8 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                       : ''}
                   </p>
                   {raw?.fg_reported_at && (
-                    <p className="text-emerald-700">
-                      Anda sudah melapor RAW diunggah pada{' '}
+                    <p className="text-emerald-600">
+                      You reported RAW uploaded on{' '}
                       {new Date(raw.fg_reported_at).toLocaleString('id-ID', {
                         day: 'numeric',
                         month: 'short',
@@ -773,12 +830,12 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                       .
                     </p>
                   )}
-                  {raw?.error && <p className="text-amber-700">Catatan sistem: {raw.error}</p>}
+                  {raw?.error && <p className="text-amber-600">System note: {raw.error}</p>}
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <LinkButton href={rawFolder} label="Buka Folder RAW (upload di sini)" highlight />
+                <LinkButton href={rawFolder} label="Open RAW Folder (upload here)" highlight />
                 <button
                   type="button"
                   onClick={() =>
@@ -792,10 +849,10 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                       })
                     )
                   }
-                  className="px-3 py-2 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#D4E6FA] text-[#1458BA] font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="px-3 py-2 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#1458BA] font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   {copiedKey === 'codes' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedKey === 'codes' ? 'Daftar edit tersalin' : 'Salin Daftar Edit'}
+                  {copiedKey === 'codes' ? 'Daftar edit tersalin' : 'Copy Edit List'}
                 </button>
               </div>
 
@@ -808,10 +865,10 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                       key={code}
                       className={`px-2 py-1 rounded-md border font-mono text-[11px] ${
                         isMissing
-                          ? 'bg-rose-950/50 border-rose-200 text-rose-700'
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
                           : isDone
-                          ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700'
-                          : 'bg-[#F4F9FF] border-[#D4E6FA] text-[#1458BA]'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                          : 'bg-[#F4F9FF] border-[#CFE3FA] text-[#1458BA]'
                       }`}
                     >
                       {code}
@@ -820,16 +877,16 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                 })}
               </div>
               {showMissing && (
-                <p className="text-[#547294]">Merah = belum ada di folder RAW, hijau = sudah terdeteksi.</p>
+                <p className="text-[#435E7E]">Red = not in the RAW folder yet, green = detected.</p>
               )}
             </section>
           )}
 
           {/* Data dari form klien */}
-          <section className="p-4 sm:p-5 bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl space-y-2">
+          <section className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
             <h3 className="font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-              <User className="w-4 h-4 text-[#1C73E8]" />
-              Data dari Form Klien
+              <User className="w-4 h-4 text-[#1458BA]" />
+              Client Form Details
             </h3>
             <div>
               <Row
@@ -854,39 +911,39 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
                   ) : undefined
                 }
               />
-              <Row label="Kampus" value={s.campus} />
+              <Row label="Campus" value={s.campus} />
               <Row
-                label="Lokasi / spot"
+                label="Location / spot"
                 value={
                   <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-[#1C73E8]" />
+                    <MapPin className="w-3 h-3 text-[#1458BA]" />
                     {s.photo_location || '-'}
                   </span>
                 }
               />
               <Row label="Area" value={s.region_id === 'surabaya' ? 'Surabaya' : 'Malang'} />
               <Row
-                label="Paket"
+                label="Package"
                 value={
                   <span className="inline-flex items-center gap-1">
-                    <Package className="w-3 h-3 text-[#1C73E8]" />
-                    {s.package_name} (kuota {s.edit_quota} edit)
+                    <Package className="w-3 h-3 text-[#1458BA]" />
+                    {s.package_name} (quota {s.edit_quota} edit)
                   </span>
                 }
               />
               <Row label="Add-on" value={(detail.addons || []).join(', ') || undefined} />
-              <Row label="Catatan konsep" value={s.notes} />
+              <Row label="Concept notes" value={s.notes} />
             </div>
           </section>
 
           {/* Folder Drive */}
-          <section className="p-4 sm:p-5 bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl space-y-2">
+          <section className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
             <h3 className="font-bold text-[#1458BA] uppercase tracking-wider flex items-center gap-1.5">
-              <FolderOpen className="w-4 h-4 text-[#1C73E8]" />
-              Folder Google Drive Klien
+              <FolderOpen className="w-4 h-4 text-[#1458BA]" />
+              Client Google Drive Folder
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <LinkButton href={s.drive_folder_url} label="Folder Utama Klien" />
+              <LinkButton href={s.drive_folder_url} label="Client Main Folder" />
               <LinkButton href={s.drive_jpg_folder_url} label="Subfolder JPG" />
               <LinkButton href={detail.drive_raw_folder_url} label="Subfolder RAW" highlight />
               <LinkButton href={s.drive_edited_folder_url} label="Subfolder Edited" />
@@ -914,27 +971,27 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
         }}
         className={`w-full text-left p-3.5 rounded-2xl border flex items-center gap-3 transition-colors ${
           variant === 'raw'
-            ? 'bg-rose-50/90 border-rose-200 hover:bg-rose-50'
-            : 'bg-white/86 backdrop-blur-xl border-white hover:bg-white'
+            ? 'bg-rose-50 border-rose-200 hover:bg-rose-100'
+            : 'bg-white border-[#CFE3FA] hover:bg-[#EAF4FF]'
         }`}
       >
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-bold text-sm text-[#0E2440] truncate">{s.client_name}</span>
             {isToday && (
-              <span className="px-1.5 py-0.5 rounded bg-[#1C73E8] text-white text-[10px] font-bold">HARI INI</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#1C73E8] text-white text-[10px] font-bold">TODAY</span>
             )}
           </div>
-          <div className="text-[11px] text-[#547294] flex flex-wrap gap-x-3 gap-y-0.5">
+          <div className="text-[11px] text-[#6C86A6] flex flex-wrap gap-x-3 gap-y-0.5">
             <span>{formatDateIndo(s.photo_date)}</span>
             <span>{formatSessionTimeLabel(s.session_time)}</span>
             <span className="truncate">{s.campus}</span>
-            {selectedFg === ALL_FG && <span className="text-[#1C73E8]">FG: {s.photographer || '-'}</span>}
+            {selectedFg === ALL_FG && <span className="text-[#1458BA]">FG: {s.photographer || '-'}</span>}
           </div>
           {variant === 'raw' ? (
             <div className="text-[11px] font-semibold text-rose-700">
               RAW {raw?.found || 0}/{total} · list disetor {formatDateIndo(s.fg_detail?.selection_submitted_at)}
-              {raw?.fg_reported_at ? ' · sudah dilaporkan' : ''}
+              {raw?.fg_reported_at ? ' · reported' : ''}
             </div>
           ) : (
             <span
@@ -956,10 +1013,10 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
     tone
   }) =>
     count > 0 ? (
-      <section className="space-y-2.5">
+      <section className="space-y-2">
         <h2
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/82 backdrop-blur-md border border-white shadow-xs text-[11px] font-bold uppercase tracking-wider ${
-            tone === 'raw' ? 'text-rose-700' : 'text-[#1458BA]'
+          className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+            tone === 'raw' ? 'text-rose-600' : 'text-[#1458BA]'
           }`}
         >
           {tone === 'raw' && <AlertTriangle className="w-3.5 h-3.5" />}
@@ -975,51 +1032,127 @@ export const FgFieldPortal: React.FC<FgFieldPortalProps> = ({ onExitPortal, prev
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 space-y-5 text-xs">
         {banner}
 
-        <div className="p-4 bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl space-y-2">
-          <label className="block font-semibold text-[#1458BA]">Nama Anda</label>
-          <select
-            value={selectedFg}
-            onChange={e => setSelectedFg(e.target.value)}
-            className="w-full px-3 py-2.5 bg-[#F4F9FF] border border-[#D4E6FA] rounded-xl text-sm text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
-          >
-            <option value="">Pilih nama fotografer...</option>
-            {fgOptions.map(fg => (
-              <option key={fg} value={fg}>
-                {fg}
-              </option>
-            ))}
-            <option value={ALL_FG}>Semua fotografer</option>
-          </select>
+        <div className="p-4 bg-white border border-[#CFE3FA] rounded-2xl space-y-3">
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#1458BA]">Photo Session Date</label>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => setSelectedDate(e.target.value)}
+                aria-label="Choose a session date"
+                className="flex-1 min-w-[160px] px-3 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-sm text-[#0E2440] focus:outline-none focus:border-[#1C73E8] [color-scheme:dark]"
+              />
+              <button
+                type="button"
+                onClick={() => setSelectedDate(today)}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap ${
+                  selectedDate === today
+                    ? 'bg-[#1C73E8] text-white border-[#1C73E8]'
+                    : 'bg-white text-[#435E7E] hover:text-[#0E2440] border-[#CFE3FA]'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap ${
+                  selectedDate === ''
+                    ? 'bg-[#1C73E8] text-white border-[#1C73E8]'
+                    : 'bg-white text-[#435E7E] hover:text-[#0E2440] border-[#CFE3FA]'
+                }`}
+              >
+                All
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-semibold text-[#1458BA]">Photographer</label>
+            {lockedFgName ? (
+              <div className="w-full px-3.5 py-2.5 bg-[#F4F9FF] border border-[#1C73E8]/40 rounded-xl flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-[#0E2440]">
+                  <Lock className="w-3.5 h-3.5 text-[#1458BA] shrink-0" />
+                  <span>{lockedFgName}</span>
+                </span>
+                <span className="text-[11px] text-[#435E7E]">Only my sessions</span>
+              </div>
+            ) : (
+              <select
+                value={selectedFg}
+                onChange={e => setSelectedFg(e.target.value)}
+                className="w-full px-3 py-2.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl text-sm text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+              >
+                <option value={ALL_FG}>All photographers</option>
+                {fgOptions.map(fg => (
+                  <option key={fg.name} value={fg.name}>
+                    {fg.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
-        {!selectedFg ? (
-          <div className="p-8 text-center bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl text-[#547294]">
-            Pilih nama Anda untuk melihat klien yang dijadwalkan untuk Anda.
-          </div>
-        ) : mySessions.length === 0 ? (
-          <div className="p-8 text-center bg-white/84 backdrop-blur-xl border border-[#D4E6FA] rounded-2xl text-[#547294]">
-            Belum ada klien yang dijadwalkan untuk {selectedFg === ALL_FG ? 'tim' : selectedFg}.
+        {groups.rawPending.length === 0 && groups.dateFilteredCount === 0 ? (
+          <div className="p-8 text-center bg-white border border-[#CFE3FA] rounded-2xl text-[#435E7E] space-y-3">
+            <p>
+              {selectedDate
+                ? `No photo sessions scheduled on ${formatDateIndo(selectedDate)} to ${
+                    selectedFg === ALL_FG ? 'team' : selectedFg
+                  }.`
+                : `No clients scheduled for ${selectedFg === ALL_FG ? 'team' : selectedFg}.`}
+            </p>
+            {selectedDate && (
+              <button
+                type="button"
+                onClick={() => setSelectedDate('')}
+                className="px-4 py-2 rounded-xl bg-[#1C73E8]/15 hover:bg-[#1458BA]/25 border border-[#1C73E8]/40 text-[#1458BA] font-semibold"
+              >
+                See All Dates
+              </button>
+            )}
           </div>
         ) : (
           <>
-            <Section title="Tugas Upload RAW Tertunda" count={groups.rawPending.length} tone="raw">
+            <Section title="Pending RAW Uploads" count={groups.rawPending.length} tone="raw">
               {groups.rawPending.map(s => renderRow(s, 'raw'))}
             </Section>
-            <Section title="Jadwal Sesi Mendatang" count={groups.upcoming.length}>
+            <Section
+              title={
+                selectedDate
+                  ? `Sessions · ${formatDateIndo(selectedDate)}`
+                  : 'Upcoming Sessions'
+              }
+              count={groups.upcoming.length}
+            >
               {groups.upcoming.map(s => renderRow(s))}
             </Section>
-            <Section title="Menunggu Klien Memilih Foto" count={groups.waitingClient.length}>
+            <Section title="Waiting for Client Photo Picks" count={groups.waitingClient.length}>
               {groups.waitingClient.map(s => renderRow(s))}
             </Section>
+            {selectedDate && groups.upcoming.length === 0 && groups.waitingClient.length === 0 && groups.history.length === 0 && (
+              <div className="p-5 text-center bg-white border border-[#CFE3FA] rounded-2xl text-[#435E7E] space-y-2.5">
+                <p>No photo sessions on {formatDateIndo(selectedDate)}.</p>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#1C73E8]/15 hover:bg-[#1458BA]/25 border border-[#1C73E8]/40 text-[#1458BA] font-semibold"
+                >
+                  See All Dates
+                </button>
+              </div>
+            )}
             {groups.history.length > 0 && (
-              <section className="space-y-2.5">
+              <section className="space-y-2">
                 <button
                   type="button"
                   onClick={() => setShowHistory(v => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 backdrop-blur-md border border-white shadow-xs text-[11px] font-bold uppercase tracking-wider text-[#435E7E] hover:bg-white cursor-pointer"
+                  className="text-[11px] font-bold uppercase tracking-wider text-[#435E7E] flex items-center gap-1.5"
                 >
                   {showHistory ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  Riwayat &amp; Selesai ({groups.history.length})
+                  History &amp; Done ({groups.history.length})
                 </button>
                 {showHistory && <div className="space-y-2">{groups.history.map(s => renderRow(s))}</div>}
               </section>

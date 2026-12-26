@@ -1,25 +1,44 @@
+import React, { Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import App from './App.tsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.tsx';
+import { AmbientFx } from './components/common/AmbientFx.tsx';
+import { detectEntryRoute } from './entries/routes';
 import './index.css';
-import { IS_PREVIEW } from './config/brand';
 
+// Tiap halaman hanya mengunduh kodenya sendiri. Klien yang membuka Portal Klien
+// atau Form Reservasi tidak ikut mengunduh kode dashboard admin.
+const entries = {
+  portal: lazy(() => import('./entries/PortalEntry')),
+  booking: lazy(() => import('./entries/BookingEntry')),
+  fg: lazy(() => import('./entries/FgEntry')),
+  root: lazy(() => import('./entries/RootEntry'))
+};
+const Entry = entries[detectEntryRoute()];
+
+// Service worker (mode aplikasi & cache) didaftarkan setelah halaman selesai dimuat,
+// agar tidak berebut sinyal dengan halaman yang sedang dibuka klien.
 if (
   typeof window !== 'undefined' &&
   'serviceWorker' in navigator &&
   import.meta.env.VITE_PREVIEW_MODE !== 'true'
 ) {
-  registerSW({ immediate: true });
+  const register = () => window.setTimeout(() => registerSW({ immediate: true }), 3000);
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 }
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
-    <App />
-    {IS_PREVIEW && (
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[100] px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur border border-[#CFE3FA] shadow-lg text-[11px] font-semibold text-[#435E7E] pointer-events-none whitespace-nowrap">
-      Preview · sample data, saved only in this browser
-      </div>
-    )}
+    <AmbientFx />
+    <Suspense
+      fallback={
+        <div className="min-h-screen bestari-canvas-bg flex items-center justify-center">
+          <div className="w-8 h-8 rounded-full border-2 border-[#1C73E8]/30 border-t-[#1C73E8] animate-spin" />
+        </div>
+      }
+    >
+      <Entry />
+    </Suspense>
   </ErrorBoundary>
 );
