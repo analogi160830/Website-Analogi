@@ -161,12 +161,26 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
     setIsSending(true);
     setError('');
     try {
-      const res = await fetch('/api/portal/payment-proof', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ clientId: client.id, cardHash, image: preview })
-      });
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 45000);
+      let res: Response;
+      try {
+        res = await fetch('/api/portal/payment-proof', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ clientId: client.id, cardHash, image: preview }),
+          signal: controller.signal
+        });
+      } catch (err) {
+        throw new Error(
+          err instanceof DOMException && err.name === 'AbortError'
+            ? 'The upload took too long. Check your connection and try again.'
+            : 'Could not reach the server. Check your connection and try again.'
+        );
+      } finally {
+        window.clearTimeout(timer);
+      }
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; submittedAt?: string; error?: string };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Could not send your receipt. Please try again.');

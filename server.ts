@@ -1447,11 +1447,15 @@ const PORT = Number(process.env.PORT) || 3000;
   const supabaseReady = () => Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
   async function supabaseRpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
-    const resp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: supabaseAnonHeaders(),
-      body: JSON.stringify(args)
-    });
+    const resp = await withTimeout(
+      fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: supabaseAnonHeaders(),
+        body: JSON.stringify(args)
+      }),
+      10000,
+      `Supabase ${fn}`
+    );
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
       throw new Error(`Supabase ${fn} gagal (HTTP ${resp.status}) ${text.slice(0, 160)}`);
@@ -1464,6 +1468,12 @@ const PORT = Number(process.env.PORT) || 3000;
     notes: string;
     amount: number | null;
   }
+
+  const withTimeout = <T,>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`${label} timeout`)), ms))
+    ]);
 
   async function checkProofWithAi(
     base64: string,
@@ -1495,9 +1505,12 @@ const PORT = Number(process.env.PORT) || 3000;
     try {
       const ai = new GoogleGenAI({ apiKey: geminiKey });
       let raw = '';
-      for (const model of Array.from(new Set(['gemini-3.5-flash-lite', ...GEMINI_FALLBACK_MODELS]))) {
+      // Maksimal 2 model, masing-masing 9 detik: bukti tetap tersimpan walau AI lambat
+      const startedAt = Date.now();
+      for (const model of Array.from(new Set(['gemini-3.5-flash-lite', ...GEMINI_FALLBACK_MODELS])).slice(0, 2)) {
+        if (Date.now() - startedAt > 12000) break;
         try {
-          const response = await ai.models.generateContent({
+          const response = await withTimeout(ai.models.generateContent({
             model,
             contents: [
               {
@@ -1506,7 +1519,7 @@ const PORT = Number(process.env.PORT) || 3000;
               }
             ],
             config: { temperature: 0, maxOutputTokens: 300, responseMimeType: 'application/json' }
-          });
+          }), 9000, 'Gemini');
           raw = (response.text || '').trim();
           if (raw) break;
         } catch (err) {
@@ -1517,7 +1530,7 @@ const PORT = Number(process.env.PORT) || 3000;
       if (!raw) {
         return {
           status: issues.length ? 'flag' : 'unchecked',
-          notes: [...issues, 'AI tidak memberi jawaban, bukti belum dicek otomatis.'].join(' '),
+          notes: [...issues, 'AI tidak menjawab tepat waktu, bukti belum dicek otomatis.'].join(' '),
           amount: null
         };
       }
