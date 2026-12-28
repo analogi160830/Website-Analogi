@@ -104,6 +104,30 @@ const STORAGE_KEYS = {
   DRIVE_CONFIG: 'bestari_drive_config_v1'
 };
 
+export const PAYMENT_PROOF_METHOD = 'Transfer receipt (Client Portal)';
+
+function parsePaymentProofComment(comment?: string): {
+  proof_id?: string;
+  ai_status: 'ok' | 'flag' | 'unchecked';
+  ai_notes?: string;
+  ai_amount?: number | null;
+  amount_due?: number;
+} {
+  try {
+    const parsed = comment ? JSON.parse(comment) : {};
+    const status = parsed.ai_status === 'ok' || parsed.ai_status === 'flag' ? parsed.ai_status : 'unchecked';
+    return {
+      proof_id: typeof parsed.proof_id === 'string' ? parsed.proof_id : undefined,
+      ai_status: status,
+      ai_notes: typeof parsed.ai_notes === 'string' ? parsed.ai_notes : undefined,
+      ai_amount: typeof parsed.ai_amount === 'number' ? parsed.ai_amount : null,
+      amount_due: typeof parsed.amount_due === 'number' ? parsed.amount_due : undefined
+    };
+  } catch {
+    return { ai_status: 'unchecked' };
+  }
+}
+
 /** Tahun (YYYY) dari tanggal foto "YYYY-MM-DD"; null bila kosong atau tidak masuk akal. */
 function yearFromPhotoDate(photoDate?: string): number | null {
   if (!photoDate) return null;
@@ -906,6 +930,27 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
                   feedback_skipped: true,
                   updated_at: nowIso
                 };
+              } else if (sub.action === 'submit_payment_proof') {
+                // Klien dianggap jujur: langsung LUNAS. AI hanya memberi tanda bila janggal.
+                const info = parsePaymentProofComment(sub.comment);
+                const totalDue = Number(updated.total_price || updated.package_price || 0);
+                updated = {
+                  ...updated,
+                  payment_status: 'PAID',
+                  paid_amount: Math.max(Number(updated.paid_amount || 0), totalDue),
+                  fg_workflow: {
+                    ...(updated.fg_workflow || {}),
+                    payment_proof: {
+                      proof_id: info.proof_id || sub.id,
+                      submitted_at: sub.created_at || nowIso,
+                      ai_status: info.ai_status,
+                      ai_notes: info.ai_notes,
+                      ai_amount: info.ai_amount ?? null,
+                      amount_due: info.amount_due
+                    }
+                  },
+                  updated_at: nowIso
+                };
               } else if (sub.action === 'request_edit') {
                 let parsed: { reason?: string; proposed?: ClientChangeRequestProposal } = {};
                 try {
@@ -942,6 +987,71 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
             return updated;
           })
         );
+
+        const proofSubs = matchedPending.filter(p => p.action === 'submit_payment_proof');
+        if (proofSubs.length > 0) {
+          const proofTxs: Transaction[] = [];
+          const proofNotifs: SystemNotification[] = [];
+          proofSubs.forEach(sub => {
+            const target = clientsRef.current.find(c => c.id === sub.client_id);
+            if (!target) return;
+            const info = parsePaymentProofComment(sub.comment);
+            const remaining = Math.max(
+              0,
+              Number(target.total_price || target.package_price || 0) - Number(target.paid_amount || 0)
+            );
+            if (remaining > 0) {
+              proofTxs.push({
+                id: `tx-proof-${sub.id}`,
+                date: (sub.created_at || nowIso).split('T')[0],
+                client_id: target.id,
+                client_name: target.client_name,
+                order_id: target.order_id,
+                type: 'Final Payment',
+                amount: remaining,
+                payment_method: PAYMENT_PROOF_METHOD,
+                status: 'verified',
+                admin_notes: `Uploaded by the client in the Client Portal. AI check: ${info.ai_notes || info.ai_status}`,
+                created_at: sub.created_at || nowIso
+              });
+            }
+            proofNotifs.push({
+              id: `notif-proof-${sub.id}`,
+              type: 'payment_pending',
+              title:
+                info.ai_status === 'flag'
+                  ? `Payment Proof Needs a Check · ${target.client_name}`
+                  : `Payment Proof Uploaded · ${target.client_name}`,
+              message:
+                info.ai_status === 'flag'
+                  ? `${target.client_name} (${target.order_id}) uploaded a transfer receipt that looks unusual: ${info.ai_notes || '-'}`
+                  : `${target.client_name} (${target.order_id}) uploaded a transfer receipt. Marked as paid.`,
+              timestamp: sub.created_at || nowIso,
+              read: info.ai_status !== 'flag',
+              order_id: target.order_id,
+              client_id: target.id
+            });
+            addLog({
+              action: 'Final Payment Proof Uploaded',
+              event_type: 'payment',
+              details: `${target.client_name} uploaded a transfer receipt in the Client Portal and was marked as paid. AI check: ${info.ai_notes || info.ai_status}`,
+              order_id: target.order_id,
+              client_id: target.id,
+              client_name: target.client_name,
+              actor: 'Client Portal',
+              admin_user_id: `CLIENT-${target.client_id_display}`
+            });
+          });
+          if (proofTxs.length > 0) {
+            setTransactions(prev => [
+              ...proofTxs.filter(tx => !prev.some(p => p.id === tx.id)),
+              ...prev
+            ]);
+          }
+          if (proofNotifs.length > 0) {
+            setNotifications(prev => [...proofNotifs, ...prev].slice(0, 100));
+          }
+        }
 
         const selectionSubs = matchedPending.filter(p => p.action === 'submit_selection');
         const editSubs = matchedPending.filter(p => p.action === 'request_edit');
@@ -2267,22 +2377,6 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       setSelectedYear(effectiveUpdates.booking_year);
     }
 
-    if (updates.status && updates.status !== existingClient.status) {
-      const prevLogs = existingClient.fg_workflow?.email_logs || {};
-      let autoEmailStage: ClientEmailStage | null = null;
-      if (updates.status === 'photo_session' && mergedClient.payment_status !== 'PAID') {
-        autoEmailStage = 'pelunasan';
-      } else if (updates.status === 'file_uploaded' || updates.status === 'selection_pending') {
-        autoEmailStage = 'foto_siap';
-      } else if (updates.status === 'editing') {
-        autoEmailStage = 'progres_edit';
-      } else if (updates.status === 'final_access' || updates.status === 'completed') {
-        autoEmailStage = 'edit_selesai';
-      }
-      if (autoEmailStage && prevLogs[autoEmailStage]?.status !== 'sent') {
-        void sendClientStageEmail(clientId, autoEmailStage, mergedClient);
-      }
-    }
 
     if (shouldMoveDrive) {
       void moveClientDriveFolderIfNeeded(clientId, {
@@ -3836,6 +3930,66 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       })
     );
   }, [clients, hasHydrated]);
+
+  // =====================================================================
+  // Email otomatis ke klien (3 email), dipicu dari perubahan status apa pun
+  // jalurnya: tombol admin, Portal FG, Portal Klien, update massal.
+  //   1. Pengingat pelunasan  : H-1 jam 12.00 WIB (utama lewat Vercel Cron;
+  //                             di sini sebagai cadangan, mis. booking mendadak)
+  //   2. Foto siap dipilih    : saat masuk 03 Photo Gallery
+  //   3. Hasil edit siap      : saat masuk 06 Final Access
+  // Tiap email hanya terkirim otomatis sekali (lihat email_logs).
+  // =====================================================================
+  const lastStatusRef = useRef<Map<string, ClientBooking['status']>>(new Map());
+  const autoEmailInFlightRef = useRef<Set<string>>(new Set());
+  const [autoEmailTick, setAutoEmailTick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setAutoEmailTick(n => n + 1), 5 * 60 * 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!hasHydrated || !isAdminAuthenticated) return;
+    const seen = lastStatusRef.current;
+    const firstRun = seen.size === 0;
+    const nowMs = Date.now();
+    const todayWib = new Date(nowMs + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+    const trySend = (c: ClientBooking, stage: ClientEmailStage) => {
+      const key = `${c.id}:${stage}`;
+      if (autoEmailInFlightRef.current.has(key)) return;
+      if (c.fg_workflow?.email_logs?.[stage]?.status === 'sent') return;
+      const email = (c.email || c.fg_workflow?._client_email || '').trim();
+      if (!email) return;
+      autoEmailInFlightRef.current.add(key);
+      void sendClientStageEmail(c.id, stage, c);
+    };
+
+    clients.forEach(c => {
+      const prev = seen.get(c.id);
+      seen.set(c.id, c.status);
+
+      // Cadangan pengingat pelunasan: sudah lewat H-1 jam 12.00 WIB, sesi belum lewat
+      if (
+        c.status === 'confirmed' &&
+        c.payment_status !== 'PAID' &&
+        !c.fg_workflow?.payment_proof &&
+        /^\d{4}-\d{2}-\d{2}/.test(c.photo_date || '')
+      ) {
+        const photoDay = c.photo_date.slice(0, 10);
+        const [y, m, d] = photoDay.split('-').map(Number);
+        // 12.00 WIB = 05.00 UTC; beri jeda 30 menit agar cron server lebih dulu mengirim
+        const reminderAtMs = Date.UTC(y, m - 1, d - 1, 5, 30, 0);
+        if (nowMs >= reminderAtMs && photoDay >= todayWib) trySend(c, 'pelunasan');
+      }
+
+      if (firstRun || prev === undefined || prev === c.status) return;
+      const enteredGallery =
+        c.status === 'file_uploaded' ||
+        (c.status === 'selection_pending' && (prev === 'confirmed' || prev === 'photo_session'));
+      if (enteredGallery) trySend(c, 'foto_siap');
+      if (c.status === 'final_access') trySend(c, 'edit_selesai');
+    });
+  }, [clients, hasHydrated, isAdminAuthenticated, autoEmailTick]);
 
   return {
     syncStatus,

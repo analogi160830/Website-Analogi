@@ -55,7 +55,8 @@ export interface PortalSubmissionDoc {
     | 'submit_feedback'
     | 'submit_fg_rating'
     | 'skip_feedback'
-    | 'request_edit';
+    | 'request_edit'
+    | 'submit_payment_proof';
   selected_ids?: string[];
   rating?: number;
   comment?: string;

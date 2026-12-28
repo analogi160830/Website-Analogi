@@ -45,6 +45,7 @@ import {
   shouldAutoStartPhotoSession
 } from '../../utils/formatters';
 import { useAdminWhatsapp } from '../../utils/adminContact';
+import { PortalPaymentProof, usePaymentProofStatus } from './PortalPaymentProof';
 import { downloadInvoicePdf } from '../../utils/invoiceGenerator';
 import { ClientHelpCenter } from './ClientHelpCenter';
 import { ClientEditRequestModal } from './ClientEditRequestModal';
@@ -1230,6 +1231,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     document.body.classList.add('booking-calm');
     return () => document.body.classList.remove('booking-calm');
   }, [showLoginScreen]);
+
+  // Bukti pelunasan dari portal (tahap 01)
+  const paymentProof = usePaymentProofStatus(client, portalCardHash, serverTransactions ?? transactions);
   if (showLoginScreen) {
     const waHelpLink = buildWhatsAppLink(
       adminWaNumber,
@@ -1646,7 +1650,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   { label: 'Package', value: client.package_name || '-' },
                   {
                     label: 'Payment',
-                    value:
+                    value: paymentProof.submittedAt ? (
+                        <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-[#EAF4FF] text-[#1458BA]">
+                          Transfer being verified
+                        </span>
+                      ) :
                       client.payment_status === 'PAID' ? (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
                           PAID
@@ -1659,6 +1667,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   }
                 ]}
               />
+
+              {(paymentProof.submittedAt || client.payment_status !== 'PAID') && (
+                <PortalPaymentProof
+                  client={client}
+                  cardHash={portalCardHash}
+                  remainingBalance={remainingBalance}
+                  adminWaNumber={adminWaNumber}
+                  submittedAt={paymentProof.submittedAt}
+                  onSubmitted={paymentProof.markSubmitted}
+                />
+              )}
 
               <div className="flex justify-center pt-1">
                 <button

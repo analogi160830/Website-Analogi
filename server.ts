@@ -24,6 +24,7 @@ import type {
 } from './src/types/index.ts';
 import { INITIAL_ADDONS, INITIAL_PACKAGES } from './src/services/mockData.ts';
 import { dispatchClientEmail } from './src/services/clientEmailTemplates.ts';
+import { BRAND } from './src/config/brand.ts';
 import { DEFAULT_CHATBOT_FAQS, evaluateFaqConfidence } from './src/services/chatbotEngine.ts';
 
 interface PersistedBestariState {
@@ -1432,6 +1433,366 @@ const PORT = Number(process.env.PORT) || 3000;
   });
 
   // 5. Client Portal Actions (Protected by Scoped Portal Cookie OR Admin Cookie)
+
+  // =====================================================================
+  // Bukti pelunasan dari Portal Klien + pengecekan awal oleh AI.
+  // AI tidak mengubah status: klien tetap dianggap lunas, admin hanya diberi
+  // tanda bila bukti terlihat janggal. Tidak memakai service_role key.
+  // =====================================================================
+  const supabaseAnonHeaders = (): Record<string, string> => ({
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    'Content-Type': 'application/json'
+  });
+  const supabaseReady = () => Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+  async function supabaseRpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
+    const resp = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: supabaseAnonHeaders(),
+      body: JSON.stringify(args)
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`Supabase ${fn} gagal (HTTP ${resp.status}) ${text.slice(0, 160)}`);
+    }
+    return (await resp.json()) as T;
+  }
+
+  interface ProofAiResult {
+    status: 'ok' | 'flag' | 'unchecked';
+    notes: string;
+    amount: number | null;
+  }
+
+  async function checkProofWithAi(
+    base64: string,
+    mimeType: string,
+    amountDue: number,
+    duplicateElsewhere: boolean
+  ): Promise<ProofAiResult> {
+    const issues: string[] = [];
+    if (duplicateElsewhere) issues.push('Gambar yang sama pernah dipakai klien lain.');
+
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') {
+      return {
+        status: issues.length ? 'flag' : 'unchecked',
+        notes: issues.length ? issues.join(' ') : 'AI belum aktif (GEMINI_API_KEY kosong), bukti tidak dicek otomatis.',
+        amount: null
+      };
+    }
+
+    const expectedAccount = BRAND.bank.isPlaceholder ? '' : BRAND.bank.accountNumber.replace(/\D/g, '');
+    const prompt = [
+      'Kamu membaca foto/screenshot bukti transfer bank Indonesia.',
+      'Balas HANYA JSON tanpa teks lain dengan kunci:',
+      '{"is_transfer_receipt": boolean, "status_success": boolean, "amount": number|null, "recipient_name": string|null, "recipient_account": string|null, "transfer_date": "YYYY-MM-DD"|null, "looks_edited": boolean, "reason": string}',
+      'amount dalam rupiah tanpa titik. recipient_account hanya angka yang terlihat (boleh sebagian tersamar).',
+      'looks_edited = true bila ada tanda angka atau teks ditempel/diedit.'
+    ].join('\n');
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: geminiKey });
+      let raw = '';
+      for (const model of Array.from(new Set(['gemini-3.5-flash-lite', ...GEMINI_FALLBACK_MODELS]))) {
+        try {
+          const response = await ai.models.generateContent({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: prompt }, { inlineData: { mimeType, data: base64 } }]
+              }
+            ],
+            config: { temperature: 0, maxOutputTokens: 300, responseMimeType: 'application/json' }
+          });
+          raw = (response.text || '').trim();
+          if (raw) break;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (/API_KEY_INVALID|PERMISSION_DENIED|401|403/i.test(msg)) break;
+        }
+      }
+      if (!raw) {
+        return {
+          status: issues.length ? 'flag' : 'unchecked',
+          notes: [...issues, 'AI tidak memberi jawaban, bukti belum dicek otomatis.'].join(' '),
+          amount: null
+        };
+      }
+      const parsed = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as {
+        is_transfer_receipt?: boolean;
+        status_success?: boolean;
+        amount?: number | null;
+        recipient_name?: string | null;
+        recipient_account?: string | null;
+        transfer_date?: string | null;
+        looks_edited?: boolean;
+        reason?: string;
+      };
+      const amount = typeof parsed.amount === 'number' && Number.isFinite(parsed.amount) ? parsed.amount : null;
+
+      if (parsed.is_transfer_receipt === false) issues.push('Gambar tidak terlihat seperti bukti transfer.');
+      if (parsed.status_success === false) issues.push('Transfer tidak terlihat berhasil.');
+      if (amount === null) issues.push('Nominal tidak terbaca.');
+      else if (amountDue > 0 && amount + 1000 < amountDue) {
+        issues.push(`Nominal Rp${amount.toLocaleString('id-ID')} kurang dari sisa tagihan Rp${amountDue.toLocaleString('id-ID')}.`);
+      }
+      const acct = (parsed.recipient_account || '').replace(/\D/g, '');
+      if (expectedAccount && acct.length >= 4 && !expectedAccount.endsWith(acct.slice(-4))) {
+        issues.push('Nomor rekening tujuan tidak cocok dengan rekening studio.');
+      }
+      if (parsed.transfer_date) {
+        const d = Date.parse(`${parsed.transfer_date}T00:00:00+07:00`);
+        const ageDays = (Date.now() - d) / 86400000;
+        if (Number.isFinite(ageDays) && (ageDays > 14 || ageDays < -1)) {
+          issues.push(`Tanggal transfer (${parsed.transfer_date}) tidak wajar.`);
+        }
+      }
+      if (parsed.looks_edited) issues.push('Ada tanda gambar diedit.');
+
+      return {
+        status: issues.length ? 'flag' : 'ok',
+        notes: issues.length
+          ? issues.join(' ')
+          : `Cocok: Rp${(amount || 0).toLocaleString('id-ID')}${parsed.recipient_name ? ` ke ${parsed.recipient_name}` : ''}${parsed.transfer_date ? ` (${parsed.transfer_date})` : ''}.`,
+        amount
+      };
+    } catch {
+      return {
+        status: issues.length ? 'flag' : 'unchecked',
+        notes: [...issues, 'Gagal membaca bukti dengan AI.'].join(' '),
+        amount: null
+      };
+    }
+  }
+
+  const proofRateLimit = new Map<string, number[]>();
+
+  app.post('/api/portal/payment-proof', async (req, res) => {
+    try {
+      const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId.trim() : '';
+      const cardHash = typeof req.body?.cardHash === 'string' ? req.body.cardHash.trim() : '';
+      const dataUrl = typeof req.body?.image === 'string' ? req.body.image : '';
+      const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+      if (!clientId || !match) {
+        res.status(400).json({ error: 'Foto bukti transfer belum dipilih atau formatnya tidak didukung (JPG/PNG).' });
+        return;
+      }
+      if (dataUrl.length > 2_400_000) {
+        res.status(413).json({ error: 'Ukuran foto terlalu besar. Coba foto ulang atau kirim screenshot.' });
+        return;
+      }
+
+      const ipKey = `proof:${req.ip || 'unknown'}`;
+      const recent = (proofRateLimit.get(ipKey) || []).filter(t => Date.now() - t < 60 * 60 * 1000);
+      if (recent.length >= 8) {
+        res.status(429).json({ error: 'Terlalu banyak unggahan. Coba lagi nanti atau hubungi admin.' });
+        return;
+      }
+      proofRateLimit.set(ipKey, [...recent, Date.now()]);
+
+      const mimeType = match[1];
+      const base64 = match[2];
+      const sha256 = crypto.createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex');
+      const nowIso = new Date().toISOString();
+      const proofId = `proof-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+
+      if (supabaseReady()) {
+        if (!/^[a-f0-9]{64}$/.test(cardHash)) {
+          res.status(401).json({ error: 'Sesi portal tidak valid. Silakan masuk ulang dengan ID dan PIN.' });
+          return;
+        }
+        const card = await supabaseRpc<{ client_id?: string; total_price?: number; package_price?: number; paid_amount?: number } | null>(
+          'get_portal_card',
+          { p_card_hash: cardHash }
+        );
+        if (!card || card.client_id !== clientId) {
+          res.status(401).json({ error: 'Sesi portal tidak valid. Silakan masuk ulang dengan ID dan PIN.' });
+          return;
+        }
+        const amountDue = Math.max(0, Number(card.total_price || card.package_price || 0) - Number(card.paid_amount || 0));
+        const duplicate = Boolean(
+          await supabaseRpc<boolean>('payment_proof_seen', { p_sha256: sha256, p_client_id: clientId }).catch(() => false)
+        );
+        const ai = await checkProofWithAi(base64, mimeType, amountDue, duplicate);
+
+        const insertProof = await fetch(`${SUPABASE_URL}/rest/v1/payment_proofs`, {
+          method: 'POST',
+          headers: { ...supabaseAnonHeaders(), Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            id: proofId,
+            card_hash: cardHash,
+            client_id: clientId,
+            image_data: dataUrl,
+            image_sha256: sha256,
+            amount_due: amountDue,
+            ai_status: ai.status,
+            ai_notes: ai.notes.slice(0, 600),
+            ai_amount: ai.amount,
+            created_at: nowIso
+          })
+        });
+        if (!insertProof.ok) {
+          const text = await insertProof.text().catch(() => '');
+          if (/payment_proofs|relation|schema cache/i.test(text)) {
+            res.status(503).json({ error: 'Fitur bukti transfer belum diaktifkan admin. Silakan kirim bukti lewat WhatsApp admin.' });
+            return;
+          }
+          throw new Error(`Gagal menyimpan bukti (HTTP ${insertProof.status}).`);
+        }
+
+        const insertSub = await fetch(`${SUPABASE_URL}/rest/v1/portal_submissions`, {
+          method: 'POST',
+          headers: { ...supabaseAnonHeaders(), Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            id: `psub-${proofId}`,
+            card_hash: cardHash,
+            client_id: clientId,
+            action: 'submit_payment_proof',
+            comment: JSON.stringify({
+              proof_id: proofId,
+              ai_status: ai.status,
+              ai_notes: ai.notes.slice(0, 600),
+              ai_amount: ai.amount,
+              amount_due: amountDue
+            }),
+            created_at: nowIso
+          })
+        });
+        if (!insertSub.ok) {
+          const text = await insertSub.text().catch(() => '');
+          throw new Error(`Bukti tersimpan tetapi notifikasi ke admin gagal (HTTP ${insertSub.status}) ${text.slice(0, 120)}`);
+        }
+
+        res.json({ ok: true, submittedAt: nowIso, aiStatus: ai.status });
+        return;
+      }
+
+      // Mode lokal (tanpa Supabase): simpan langsung ke database server
+      const admin = getAuthenticatedAdmin(req);
+      const portalSession = getAuthenticatedPortalClient(req);
+      if (!admin && !(portalSession && portalSession.clientId === clientId)) {
+        res.status(401).json({ error: 'Sesi portal tidak valid. Silakan masuk ulang dengan ID dan PIN.' });
+        return;
+      }
+      const state = await readServerState();
+      const idx = state ? state.clients.findIndex(c => c.id === clientId) : -1;
+      if (!state || idx === -1) {
+        res.status(404).json({ error: 'Data klien tidak ditemukan.' });
+        return;
+      }
+      const current = state.clients[idx];
+      const amountDue = Math.max(0, Number(current.total_price || current.package_price || 0) - Number(current.paid_amount || 0));
+      const duplicate = state.clients.some(
+        c => c.id !== clientId && (c.fg_workflow as { payment_proof?: { sha256?: string } } | undefined)?.payment_proof?.sha256 === sha256
+      );
+      const ai = await checkProofWithAi(base64, mimeType, amountDue, duplicate);
+      const totalDue = Number(current.total_price || current.package_price || 0);
+      const nextClients = [...state.clients];
+      nextClients[idx] = {
+        ...current,
+        payment_status: 'PAID',
+        paid_amount: Math.max(Number(current.paid_amount || 0), totalDue),
+        fg_workflow: {
+          ...(current.fg_workflow || {}),
+          payment_proof: {
+            proof_id: proofId,
+            submitted_at: nowIso,
+            ai_status: ai.status,
+            ai_notes: ai.notes,
+            ai_amount: ai.amount,
+            amount_due: amountDue,
+            sha256,
+            image_data: dataUrl
+          }
+        } as ClientBooking['fg_workflow'],
+        updated_at: nowIso
+      };
+      const nextTransactions =
+        amountDue > 0
+          ? [
+              {
+                id: `tx-proof-psub-${proofId}`,
+                date: nowIso.split('T')[0],
+                client_id: current.id,
+                client_name: current.client_name,
+                order_id: current.order_id,
+                type: 'Final Payment' as const,
+                amount: amountDue,
+                payment_method: 'Transfer receipt (Client Portal)',
+                status: 'verified' as const,
+                admin_notes: `Uploaded by the client in the Client Portal. AI check: ${ai.notes}`,
+                created_at: nowIso
+              },
+              ...state.transactions
+            ]
+          : state.transactions;
+      await writeServerState({ ...state, clients: nextClients, transactions: nextTransactions });
+      res.json({ ok: true, submittedAt: nowIso, aiStatus: ai.status });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Gagal mengunggah bukti transfer.'
+      });
+    }
+  });
+
+  // =====================================================================
+  // Pengingat pelunasan H-1 jam 12.00 WIB (Vercel Cron, 05:00 UTC).
+  // Vercel mengirim header "Authorization: Bearer <CRON_SECRET>".
+  // =====================================================================
+  app.get('/api/cron/payment-reminder', async (req, res) => {
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    const auth = String(req.headers.authorization || '');
+    if (!cronSecret || auth !== `Bearer ${cronSecret}`) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    if (!supabaseReady()) {
+      res.status(503).json({ error: 'Supabase belum dikonfigurasi.' });
+      return;
+    }
+    try {
+      const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+      const tomorrow = new Date(Date.UTC(wibNow.getUTCFullYear(), wibNow.getUTCMonth(), wibNow.getUTCDate() + 1));
+      const photoDate =
+        typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+          ? req.query.date
+          : tomorrow.toISOString().slice(0, 10);
+
+      const targets = await supabaseRpc<Array<Record<string, unknown>> | null>('get_payment_reminder_targets', {
+        p_secret: cronSecret,
+        p_photo_date: photoDate
+      });
+      if (targets === null) {
+        res.status(500).json({ error: 'Kode rahasia cron di Supabase (app_secrets) belum diisi atau tidak sama dengan CRON_SECRET.' });
+        return;
+      }
+
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+      const siteUrl = (process.env.PUBLIC_SITE_URL || (host ? `https://${host}` : '')).replace(/\/$/, '');
+      const results: Array<{ id: string; status: string; error?: string }> = [];
+      for (const t of targets) {
+        const client = { ...(t as unknown as ClientBooking), email: String(t.email || '') } as ClientBooking;
+        const log = await dispatchClientEmail({
+          stage: 'pelunasan',
+          client,
+          portalUrl: siteUrl ? `${siteUrl}/?portal=1` : undefined
+        });
+        await supabaseRpc('mark_payment_reminder', {
+          p_secret: cronSecret,
+          p_client_id: client.id,
+          p_log: log
+        }).catch(() => null);
+        results.push({ id: client.id, status: log.status, error: log.error });
+      }
+      res.json({ ok: true, photoDate, sent: results.filter(r => r.status === 'sent').length, results });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Cron pengingat pelunasan gagal.' });
+    }
+  });
+
   app.post('/api/portal/action', async (req, res) => {
     try {
       const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';

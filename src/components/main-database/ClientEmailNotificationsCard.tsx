@@ -12,22 +12,17 @@ const EMAIL_STAGES: Array<{ stage: ClientEmailStage; label: string; desc: string
   {
     stage: 'pelunasan',
     label: '1. Final Payment Reminder',
-    desc: 'Remaining balance & bank transfer details'
+    desc: 'Automatic: D-1 at 12:00 WIB if unpaid · upload-proof button'
   },
   {
     stage: 'foto_siap',
     label: '2. Photos Ready (Selection)',
-    desc: 'Drive link & photo selection guide'
-  },
-  {
-    stage: 'progres_edit',
-    label: '3. Editing in Progress',
-    desc: 'Confirmation that selection entered editing queue'
+    desc: 'Automatic: when the client enters 03 Photo Gallery'
   },
   {
     stage: 'edit_selesai',
-    label: '4. Edited Ready + 7-Day Notice',
-    desc: 'Final download link & 7-day Drive retention notice'
+    label: '3. Edited Ready + 7-Day Notice',
+    desc: 'Automatic: when the client enters 06 Final Access'
   }
 ];
 
@@ -96,7 +91,7 @@ export const ClientEmailNotificationsCard: React.FC<ClientEmailNotificationsCard
         <div>
           <h4 className="text-xs font-bold text-[#0E2440]">Automated Email Notifications</h4>
           <p className="text-[11px] text-[#5B7A9E]">
-            Used for Google Portal Login and 4-stage client status updates.
+            Used for Google Portal Login and 3 automatic client emails.
           </p>
         </div>
       </div>

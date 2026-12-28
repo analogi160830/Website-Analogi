@@ -215,6 +215,19 @@ export interface ChatbotDoubtLog {
   promoted_faq_id?: string;
 }
 
+export interface PaymentProofInfo {
+  proof_id: string;
+  submitted_at: string;
+  /** ok = AI tidak menemukan kejanggalan, flag = perlu dicek admin, unchecked = AI tidak aktif */
+  ai_status: 'ok' | 'flag' | 'unchecked';
+  ai_notes?: string;
+  ai_amount?: number | null;
+  amount_due?: number;
+  sha256?: string;
+  /** Hanya dipakai di mode lokal (tanpa Supabase) */
+  image_data?: string;
+}
+
 export interface FgWorkflowState {
   raw?: RawUploadState;
   gcal_session?: CalendarEventRef;
@@ -238,6 +251,8 @@ export interface FgWorkflowState {
   _sessions?: ClientSessionItem[];
   /** Internal copy of client email saved in fg_workflow jsonb so no SQL migration is required. */
   _client_email?: string;
+  /** Bukti pelunasan yang diunggah klien di Portal Klien (gambar disimpan di tabel payment_proofs). */
+  payment_proof?: PaymentProofInfo;
   /** Delivery log for the 4 automated client email stages. */
   email_logs?: Partial<Record<ClientEmailStage, EmailNotificationLog>>;
   /** Dedicated photographer rating submitted by the client in Stage 03 Photo Gallery (1-5 stars). */

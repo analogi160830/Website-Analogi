@@ -145,17 +145,18 @@ export function renderClientEmail(input: SendClientEmailInput): {
         <tr><td style="padding:9px 14px;color:#435E7E;border-bottom:1px solid #E4EFFB;">Paid (Deposit)</td><td style="padding:9px 14px;text-align:right;font-weight:600;border-bottom:1px solid #E4EFFB;">${escapeHtml(formatRupiah(paidAmount))}</td></tr>
         <tr><td style="padding:10px 14px;color:#0E2440;font-weight:700;">Remaining Balance</td><td style="padding:10px 14px;text-align:right;font-weight:800;color:#1C73E8;">${escapeHtml(formatRupiah(remaining))}</td></tr>
       </table>
-      <p style="margin:0;">Please transfer to <strong>${escapeHtml(BANK_LINE)}</strong> and send your payment proof to Admin on WhatsApp.</p>
+      <p style="margin:0 0 10px;">Please transfer to <strong>${escapeHtml(BANK_LINE)}</strong>, then upload your transfer receipt in the Client Portal using the button below.</p>
+      <p style="margin:0;">Your photographer will contact you by 8 PM WIB the day before your session to confirm the details.</p>
     `;
     const html = wrapEmailLayout({
       eyebrow: `FINAL PAYMENT · ${orderId}`,
       heading: 'Final payment summary for your session.',
       bodyHtml,
-      ctaLabel: portalUrl ? 'Open Client Portal' : undefined,
+      ctaLabel: portalUrl ? 'Send Payment Proof' : undefined,
       ctaUrl: portalUrl || undefined,
       waUrl
     });
-    const text = `Hi ${name},\n\nFinal payment summary for order ${orderId}:\nPackage Total: ${formatRupiah(totalPrice)}\nPaid: ${formatRupiah(paidAmount)}\nRemaining Balance: ${formatRupiah(remaining)}\n\nTransfer to ${BANK_LINE} and confirm via WhatsApp Admin.\n\n${BRAND.name}`;
+    const text = `Hi ${name},\n\nFinal payment summary for order ${orderId}:\nPackage Total: ${formatRupiah(totalPrice)}\nPaid: ${formatRupiah(paidAmount)}\nRemaining Balance: ${formatRupiah(remaining)}\n\nTransfer to ${BANK_LINE}, then upload your transfer receipt in the Client Portal${portalUrl ? `: ${portalUrl}` : '.'}\n\n${BRAND.name}`;
     return { subject, html, text };
   }
 

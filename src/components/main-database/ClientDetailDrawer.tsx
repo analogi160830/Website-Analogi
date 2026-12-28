@@ -70,6 +70,7 @@ import {
   renderMessageTemplate
 } from '../../utils/formatters';
 import { BRAND } from '../../config/brand';
+import { supabase } from '../../lib/supabase';
 
 type DrawerSectionKey =
   | 'stage'
@@ -845,8 +846,8 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         {/* Menu ikon: isi tiap bagian baru muncul setelah ikonnya diklik */}
         {(() => {
           const hasFg = Boolean(client.photographer?.trim() && client.photographer !== 'Unassigned');
-          const emailSent = Object.values(client.fg_workflow?.email_logs || {}).filter(
-            l => l?.status === 'sent'
+          const emailSent = (['pelunasan', 'foto_siap', 'edit_selesai'] as const).filter(
+            k => client.fg_workflow?.email_logs?.[k]?.status === 'sent'
           ).length;
           const hasEmail = Boolean((client.email || client.fg_workflow?._client_email || '').trim());
           const balance = Math.max(0, (client.total_price || client.package_price || 0) - (client.paid_amount || 0));
@@ -884,7 +885,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             {
               key: 'email',
               label: 'Email',
-              sub: hasEmail ? `${emailSent}/4 sent` : 'Not set',
+              sub: hasEmail ? `${emailSent}/3 sent` : 'Not set',
               icon: <Mail className="w-6 h-6" />,
               hidden: !onSendClientEmail
             },
@@ -2370,6 +2371,9 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
 
               {isSectionOpen('payment') && (
                 <div className="px-4 pb-4 pt-3 border-t border-[#CFE3FA] space-y-3">
+                  {client.fg_workflow?.payment_proof && (
+                    <PaymentProofCard client={client} />
+                  )}
                   <div className="p-3 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl grid grid-cols-3 gap-2 text-center text-xs">
                 <div>
                   <span className="text-[10px] text-[#6C86A6] uppercase">Total Bill</span>
@@ -2983,6 +2987,84 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
           </>
         )}
       </div>
+    </div>
+  );
+};
+
+/** Bukti pelunasan dari Portal Klien: hasil cek AI + tombol lihat gambar (hanya admin). */
+const PaymentProofCard: React.FC<{ client: ClientBooking }> = ({ client }) => {
+  const proof = client.fg_workflow?.payment_proof;
+  const [imageUrl, setImageUrl] = useState<string | null>(proof?.image_data || null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  if (!proof) return null;
+
+  const loadImage = async () => {
+    if (imageUrl) {
+      window.open(imageUrl, '_blank', 'noopener');
+      return;
+    }
+    if (!supabase) {
+      setError('The receipt image is only available when the cloud database is connected.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const { data, error: err } = await supabase
+      .from('payment_proofs')
+      .select('image_data')
+      .eq('id', proof.proof_id)
+      .maybeSingle();
+    setLoading(false);
+    if (err || !data?.image_data) {
+      setError(err?.message || 'Receipt image not found.');
+      return;
+    }
+    setImageUrl(data.image_data as string);
+  };
+
+  const tone =
+    proof.ai_status === 'flag'
+      ? 'bg-amber-50 border-amber-200 text-amber-800'
+      : proof.ai_status === 'ok'
+      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+      : 'bg-[#F4F9FF] border-[#CFE3FA] text-[#435E7E]';
+  const label =
+    proof.ai_status === 'flag' ? 'Needs a check' : proof.ai_status === 'ok' ? 'Looks fine' : 'Not checked by AI';
+
+  return (
+    <div className="rounded-xl border border-[#CFE3FA] bg-white p-3 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-[#0E2440]">Transfer receipt from the client</div>
+          <div className="text-[11px] text-[#6C86A6]">
+            Uploaded {formatDateIndo(proof.submitted_at.slice(0, 10))} · marked as paid automatically
+          </div>
+        </div>
+        <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10.5px] font-semibold ${tone}`}>{label}</span>
+      </div>
+      {proof.ai_notes && <p className="text-[11.5px] text-[#435E7E] leading-relaxed">{proof.ai_notes}</p>}
+      {imageUrl && (
+        <a href={imageUrl} target="_blank" rel="noopener noreferrer" className="block">
+          <img
+            src={imageUrl}
+            alt={`Transfer receipt from ${client.client_name}`}
+            className="w-full max-h-[360px] object-contain rounded-lg border border-[#DCEBFA] bg-[#F4F9FF]"
+          />
+        </a>
+      )}
+      {!imageUrl && (
+        <button
+          type="button"
+          onClick={() => void loadImage()}
+          disabled={loading}
+          className="w-full min-h-[38px] rounded-lg border border-[#CFE3FA] bg-[#F4F9FF] hover:bg-[#EAF4FF] text-xs font-semibold text-[#0E2440] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+        >
+          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+          <span>{loading ? 'Loading receipt...' : 'View transfer receipt'}</span>
+        </button>
+      )}
+      {error && <p className="text-[11px] text-rose-600">{error}</p>}
     </div>
   );
 };
