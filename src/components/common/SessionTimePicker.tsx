@@ -101,7 +101,7 @@ export const SessionTimePicker: React.FC<SessionTimePickerProps> = ({
       {/* Start Time */}
       <div className="inline-flex items-center gap-1">
         <select
-          aria-label="Start hour"
+          aria-label="Jam mulai"
           value={parts.startH}
           onChange={e => emit(e.target.value, parts.startM, parts.endH, parts.endM, true)}
           className={selectClass}
@@ -114,7 +114,7 @@ export const SessionTimePicker: React.FC<SessionTimePickerProps> = ({
         </select>
         <span className={`${light ? 'text-[#1458BA]' : 'text-[#1458BA]'} font-bold font-mono text-sm select-none`}>:</span>
         <select
-          aria-label="Start minute"
+          aria-label="Menit mulai"
           value={parts.startM}
           onChange={e => emit(parts.startH, e.target.value, parts.endH, parts.endM, true)}
           className={selectClass}
@@ -132,7 +132,7 @@ export const SessionTimePicker: React.FC<SessionTimePickerProps> = ({
       {/* End Time */}
       <div className="inline-flex items-center gap-1">
         <select
-          aria-label="End hour"
+          aria-label="Jam selesai"
           value={parts.endH}
           onChange={e => emit(parts.startH, parts.startM, e.target.value, parts.endM, false)}
           className={selectClass}
@@ -145,7 +145,7 @@ export const SessionTimePicker: React.FC<SessionTimePickerProps> = ({
         </select>
         <span className={`${light ? 'text-[#1458BA]' : 'text-[#1458BA]'} font-bold font-mono text-sm select-none`}>:</span>
         <select
-          aria-label="End minute"
+          aria-label="Menit selesai"
           value={parts.endM}
           onChange={e => emit(parts.startH, parts.startM, parts.endH, e.target.value, false)}
           className={selectClass}

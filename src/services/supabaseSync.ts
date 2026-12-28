@@ -1182,7 +1182,14 @@ export async function submitPublicBookingToSupabase(reqData: BookingRequest): Pr
     photo_date: reqData.photo_date ? reqData.photo_date.slice(0, 32) : undefined,
     session_time: reqData.session_time ? reqData.session_time.slice(0, 64) : undefined,
     photo_location: reqData.photo_location ? reqData.photo_location.slice(0, 160) : undefined,
-    notes: reqData.notes ? reqData.notes.slice(0, 500) : undefined,
+    // Tabel booking_requests tidak punya kolom email: simpan sebagai awalan "[Email: ...]"
+    // di notes (format yang sama dengan sinkron admin, dibaca ulang saat memuat data)
+    notes: (() => {
+      const mail = (reqData.email || '').trim().toLowerCase().slice(0, 120);
+      const base = (reqData.notes || '').replace(/^\[Email:\s*[^\]]+\]\s*/i, '').trim();
+      const merged = mail ? `[Email: ${mail}]${base ? `\n${base}` : ''}` : base;
+      return merged ? merged.slice(0, 500) : undefined;
+    })(),
     status: 'new',
     created_at: reqData.created_at,
     expires_at: reqData.expires_at,

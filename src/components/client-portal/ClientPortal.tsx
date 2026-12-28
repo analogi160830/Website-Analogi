@@ -102,13 +102,13 @@ interface ClientPortalProps {
 }
 
 const PORTAL_STEPS = [
-  { step: 1, shortLabel: 'Booking confirmed', label: '01 Booking Confirmed' },
-  { step: 2, shortLabel: 'Photo session', label: '02 Photo Session' },
-  { step: 3, shortLabel: 'Photo gallery', label: '03 Photo Gallery' },
-  { step: 4, shortLabel: 'Photo selection', label: '04 Photo Selection' },
-  { step: 5, shortLabel: 'Editing process', label: '05 Editing Process' },
-  { step: 6, shortLabel: 'Final delivery', label: '06 Final Delivery' },
-  { step: 7, shortLabel: 'Done', label: '07 Finished' }
+  { step: 1, shortLabel: 'Booking terkonfirmasi', label: '01 Booking Terkonfirmasi' },
+  { step: 2, shortLabel: 'Sesi foto', label: '02 Sesi Foto' },
+  { step: 3, shortLabel: 'Galeri foto', label: '03 Galeri Foto' },
+  { step: 4, shortLabel: 'Pilih foto', label: '04 Pilih Foto' },
+  { step: 5, shortLabel: 'Proses edit', label: '05 Proses Edit' },
+  { step: 6, shortLabel: 'Hasil akhir', label: '06 Hasil Akhir' },
+  { step: 7, shortLabel: 'Selesai', label: '07 Selesai' }
 ];
 
 function getStepNumberFromStatus(status: BookingStatus): number {
@@ -455,7 +455,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 src: gridThumb,
                 fullSrc: fullThumb,
                 sessionNo: s.session_no,
-                sessionLabel: `Session ${s.session_no} · ${s.package_name}`
+                sessionLabel: `Sesi ${s.session_no} · ${s.package_name}`
               });
             });
           }
@@ -558,12 +558,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     <div className="col-span-full flex flex-col items-center justify-center gap-2 py-14 px-6 text-center border border-dashed border-[#CFE3FA] rounded-2xl bg-white/84 backdrop-blur-xl/60">
       <ImageIcon className="w-8 h-8 text-[#435E7E]" />
       <p className="text-sm font-semibold text-[#0E2440]">
-        {isLoadingDriveGallery ? 'Loading photos from the JPG folder...' : 'No photos in the JPG folder yet'}
+        {isLoadingDriveGallery ? 'Memuat foto dari folder JPG...' : 'Belum ada foto di folder JPG'}
       </p>
       <p className="text-xs text-[#6C86A6] max-w-sm">
         {isLoadingDriveGallery
-          ? 'Please wait a moment.'
-          : 'This gallery follows the contents of the JPG folder in your Google Drive. Photos appear automatically after they are uploaded.'}
+          ? 'Tunggu sebentar ya.'
+          : 'Galeri ini mengikuti isi folder JPG di Google Drive-mu. Foto akan muncul otomatis setelah diunggah.'}
       </p>
     </div>
   );
@@ -635,7 +635,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     if (guard.lockUntil > Date.now()) {
       const mins = Math.ceil((guard.lockUntil - Date.now()) / 60000);
       setLoginError(
-        `Too many incorrect attempts. For security, login is temporarily locked. Try again in ${mins} minutes, or contact the admin if you forgot your ID/PIN.`
+        `Terlalu banyak percobaan yang salah. Demi keamanan, login dikunci sementara. Coba lagi dalam ${mins} menit, atau hubungi admin kalau lupa ID/PIN.`
       );
       return;
     }
@@ -644,7 +644,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     const pin = inputPin.replace(/\D/g, '').trim();
 
     if (!query || !pin) {
-      setLoginError('Please enter your Client ID and access PIN first.');
+      setLoginError('Masukkan ID Klien dan PIN akses dulu ya.');
       return;
     }
 
@@ -802,12 +802,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         if (fails >= LOGIN_MAX_ATTEMPTS) {
           writeLoginGuard({ fails: 0, lockUntil: Date.now() + LOGIN_LOCK_MINUTES * 60000 });
           setLoginError(
-            `Incorrect ${LOGIN_MAX_ATTEMPTS} times. For security, sign-in is locked for ${LOGIN_LOCK_MINUTES} minutes. Contact the admin if you forgot your ID/PIN.`
+            `Salah ${LOGIN_MAX_ATTEMPTS} kali. Demi keamanan, login dikunci ${LOGIN_LOCK_MINUTES} menit. Hubungi admin kalau lupa ID/PIN.`
           );
         } else {
           writeLoginGuard({ fails, lockUntil: 0 });
           setLoginError(
-            `Invalid Client ID or access PIN. Make sure your ID (e.g. 001 / AP001-120127) and 5-digit PIN are correct. Attempts remaining: ${LOGIN_MAX_ATTEMPTS - fails}.`
+            `ID Klien atau PIN salah. Pastikan ID (contoh 001 / AP001-120127) dan PIN 5 angka sudah benar. Sisa percobaan: ${LOGIN_MAX_ATTEMPTS - fails}.`
           );
         }
       }
@@ -868,7 +868,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         } | null;
 
         if (!res.ok || !data?.ok) {
-          setLoginError(data?.error || 'Could not find a booking linked to this Google account.');
+          setLoginError(data?.error || 'Tidak ada booking yang terhubung dengan akun Google ini.');
           return;
         }
         if (data.requiresSelection && Array.isArray(data.bookings)) {
@@ -887,7 +887,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           setIsLoggedIn(true);
         }
       } catch {
-        setLoginError('Network error during Google sign-in. Please try again.');
+        setLoginError('Koneksi bermasalah saat masuk dengan Google. Coba lagi ya.');
       } finally {
         setIsGoogleLoading(false);
       }
@@ -936,7 +936,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   const handleGooglePortalSignIn = async () => {
     if (!supabase) {
-      setLoginError('Google sign-in is not configured yet. Please use your Client ID and PIN.');
+      setLoginError('Masuk dengan Google belum tersedia. Gunakan ID Klien dan PIN ya.');
       return;
     }
     setIsGoogleLoading(true);
@@ -954,10 +954,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         }
       });
       if (error) {
-        setLoginError(error.message || 'Failed to start Google sign-in.');
+        setLoginError(error.message || 'Gagal memulai masuk dengan Google.');
       }
     } catch {
-      setLoginError('Failed to start Google sign-in.');
+      setLoginError('Gagal memulai masuk dengan Google.');
     } finally {
       setIsGoogleLoading(false);
     }
@@ -1264,7 +1264,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 className="inline-flex items-center gap-2 min-h-[40px] px-4 text-[13px] font-medium text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full backdrop-blur-md transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
+                <span>Kembali</span>
               </button>
 
               <span
@@ -1278,13 +1278,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             {/* Editorial Headline */}
             <div className="relative z-10 space-y-3 mt-14 lg:mt-auto">
               <h1 className="font-['Playfair_Display'] text-[34px] sm:text-[40px] lg:text-[44px] font-bold leading-[1.12] tracking-tight text-[#0E2440]">
-                Your graduation,
+                Momen wisudamu,
                 <span className="block italic font-semibold text-[#435E7E] mt-0.5">
-                  all in one place.
+                  semua di satu tempat.
                 </span>
               </h1>
               <p className="text-[14px] sm:text-[15px] text-[#435E7E] leading-relaxed max-w-sm">
-                Check your session schedule, choose your favorite photos, and download the final results straight from your phone.
+                Cek jadwal sesi, pilih foto favorit, dan unduh hasil akhirnya langsung dari HP-mu.
               </p>
             </div>
           </div>
@@ -1294,10 +1294,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <div className="w-full max-w-md mx-auto space-y-5 my-auto">
               <div className="space-y-1.5">
                 <h2 className="font-['Playfair_Display'] text-[28px] sm:text-[30px] font-bold text-[#0E2440] tracking-tight leading-tight">
-                  Sign in to the portal
+                  Masuk ke portal
                 </h2>
                 <p className="text-[13.5px] text-[#6C86A6] leading-relaxed">
-                  Use the ID and PIN the admin sent you on WhatsApp.
+                  Gunakan ID dan PIN yang dikirim admin lewat WhatsApp atau email.
                 </p>
               </div>
 
@@ -1310,12 +1310,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-client-id" className="text-[#0E2440] font-semibold text-[13px] block">
-                    Client ID
+                    ID Klien
                   </label>
                   <input
                     id="portal-client-id"
                     type="text"
-                    placeholder="e.g. 003"
+                    placeholder="contoh: 003"
                     value={inputOrderId}
                     onChange={e => setInputOrderId(e.target.value)}
                     required
@@ -1326,13 +1326,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
                 <div className="space-y-1.5">
                   <label htmlFor="portal-client-pin" className="text-[#0E2440] font-semibold text-[13px] block">
-                    5-digit PIN
+                    PIN 5 angka
                   </label>
                   <input
                     id="portal-client-pin"
                     type="password"
                     inputMode="numeric"
-                    placeholder="5-digit PIN from the admin"
+                    placeholder="PIN 5 angka dari admin"
                     maxLength={5}
                     value={inputPin}
                     onChange={e => setInputPin(e.target.value)}
@@ -1343,25 +1343,25 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-[12.5px] pt-0.5">
-                  <span className="text-[#6C86A6]">Private access for each client</span>
+                  <span className="text-[#6C86A6]">Akses pribadi untuk tiap klien</span>
                   <a
                     href={waHelpLink}
                     target="_blank"
                     rel="noreferrer"
                     className="text-[#6C86A6] hover:text-[#0E2440] transition-colors shrink-0"
                   >
-                    Forgot? <span className="font-bold text-[#1458BA]">Ask the admin</span>
+                    Lupa? <span className="font-bold text-[#1458BA]">Tanya admin</span>
                   </a>
                 </div>
 
                 <div className="pt-1">
                   <PortalSlideToConfirm
-                    label="Slide to open the portal"
-                    loadingLabel="Verifying..."
+                    label="Geser untuk membuka portal"
+                    loadingLabel="Memeriksa..."
                     loading={isLoggingIn}
                     onConfirm={() => {
                       if (!inputOrderId.trim() || !inputPin.trim()) {
-                        setLoginError('Enter your client ID and 5-digit PIN first.');
+                        setLoginError('Masukkan ID klien dan PIN 5 angka dulu ya.');
                         return;
                       }
                       loginFormRef.current?.requestSubmit();
@@ -1374,7 +1374,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <div className="space-y-3 pt-1">
                 <div className="flex items-center gap-3 text-[11px] text-[#6C86A6]">
                   <span className="h-px flex-1 bg-[#DCEBFB]" />
-                  <span>or</span>
+                  <span>atau</span>
                   <span className="h-px flex-1 bg-[#DCEBFB]" />
                 </div>
 
@@ -1390,13 +1390,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
                     <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
                   </svg>
-                  <span>{isGoogleLoading ? 'Connecting Google…' : 'Sign in with Google'}</span>
+                  <span>{isGoogleLoading ? 'Menghubungkan Google…' : 'Masuk dengan Google'}</span>
                 </button>
 
                 {googleBookingsPicker.length > 1 && (
                   <div className="p-3.5 rounded-2xl bg-white border border-[#CBE2FA] space-y-2">
                     <div className="text-[11px] font-bold text-[#0E2440]">
-                      Multiple bookings found for {googlePickerEmail}
+                      Ada beberapa booking untuk {googlePickerEmail}
                     </div>
                     <div className="space-y-1.5">
                       {googleBookingsPicker.map(b => (
@@ -1425,7 +1425,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     className="inline-flex items-center gap-2 min-h-[42px] px-4 text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full shadow-xs transition-colors cursor-pointer"
                   >
                     <HelpCircle className="w-4 h-4 text-[#0E2440]" />
-                    <span>{showLoginHelpCenter ? 'Close FAQ' : 'FAQ'}</span>
+                    <span>{showLoginHelpCenter ? 'Tutup FAQ' : 'FAQ'}</span>
                     <ChevronRight
                       className={`w-3.5 h-3.5 text-[#6C86A6] transition-transform ${
                         showLoginHelpCenter ? 'rotate-90' : ''
@@ -1439,7 +1439,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     className="inline-flex items-center gap-1.5 min-h-[42px] px-4 text-[13px] font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-full shadow-xs transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>Ask Assistant</span>
+                    <span>Tanya Asisten</span>
                   </button>
                 </div>
 
@@ -1481,7 +1481,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const photographerLabel =
     client.photographer?.trim() && client.photographer !== 'Unassigned'
       ? client.photographer
-      : 'Waiting for a photographer';
+      : 'Menunggu fotografer';
   const clientInitial = (client.client_name || 'B').trim().charAt(0).toUpperCase() || 'B';
   const isWideStage = currentStep === 4;
 
@@ -1525,18 +1525,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <button
                 type="button"
                 onClick={onExitPortal}
-                aria-label="Back"
-                title="Back"
+                aria-label="Kembali"
+                title="Kembali"
                 className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-medium text-[#0E2440] bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
+                <span>Kembali</span>
               </button>
               <button
                 type="button"
                 onClick={handleLogoutPortal}
-                aria-label="Sign Out"
-                title="Sign Out"
+                aria-label="Keluar"
+                title="Keluar"
                 className="w-11 h-11 rounded-full bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
@@ -1569,11 +1569,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="font-bold text-xs sm:text-sm">
                 {activeChangeRequest.status === 'pending' &&
-                  'Your Change Request Is Being Reviewed'}
+                  'Pengajuan Perubahanmu Sedang Ditinjau'}
                 {activeChangeRequest.status === 'approved' &&
-                  'Change Request Approved'}
+                  'Pengajuan Perubahan Disetujui'}
                 {activeChangeRequest.status === 'rejected' &&
-                  'Change Request Declined'}
+                  'Pengajuan Perubahan Ditolak'}
               </div>
               {activeChangeRequest.status !== 'pending' && (
                 <button
@@ -1588,42 +1588,42 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   }}
                   className="text-[11px] opacity-80 hover:opacity-100 underline cursor-pointer shrink-0 font-semibold"
                 >
-                  Close
+                  Tutup
                 </button>
               )}
             </div>
             <p className="opacity-90 leading-relaxed">
               {activeChangeRequest.status === 'pending' &&
-                'The admin is checking photographer availability and the latest schedule. Your details update automatically once approved.'}
+                'Admin sedang mengecek ketersediaan fotografer dan jadwal terbaru. Detailmu akan berubah otomatis setelah disetujui.'}
               {activeChangeRequest.status === 'approved' &&
-                'Your schedule/package change was approved and applied to the session details below.'}
+                'Perubahan jadwal/paketmu sudah disetujui dan diterapkan ke detail sesi di bawah.'}
               {activeChangeRequest.status === 'rejected' &&
-                'Sorry, the change request could not be approved, so your schedule/package stays as before.'}
+                'Maaf, pengajuan perubahan belum bisa disetujui, jadi jadwal/paketmu tetap seperti sebelumnya.'}
             </p>
             {activeChangeRequest.admin_note && (
               <div className="pt-1 text-[11px] font-medium">
-                Admin note: <span className="font-normal">{activeChangeRequest.admin_note}</span>
+                Catatan admin: <span className="font-normal">{activeChangeRequest.admin_note}</span>
               </div>
             )}
             <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
               {activeChangeRequest.proposed.photo_date && (
                 <span className="px-2.5 py-1 rounded-full bg-[#EAF4FF] border border-black/10">
-                  Date: {formatDateIndo(activeChangeRequest.proposed.photo_date)}
+                  Tanggal: {formatDateIndo(activeChangeRequest.proposed.photo_date)}
                 </span>
               )}
               {activeChangeRequest.proposed.session_time && (
                 <span className="px-2.5 py-1 rounded-full bg-[#EAF4FF] border border-black/10">
-                  Time: {activeChangeRequest.proposed.session_time}
+                  Jam: {activeChangeRequest.proposed.session_time}
                 </span>
               )}
               {activeChangeRequest.proposed.package_name && (
                 <span className="px-2.5 py-1 rounded-full bg-[#EAF4FF] border border-black/10">
-                  Package: {activeChangeRequest.proposed.package_name}
+                  Paket: {activeChangeRequest.proposed.package_name}
                 </span>
               )}
               {activeChangeRequest.proposed.campus && (
                 <span className="px-2.5 py-1 rounded-full bg-[#EAF4FF] border border-black/10">
-                  Campus: {activeChangeRequest.proposed.campus}
+                  Kampus: {activeChangeRequest.proposed.campus}
                 </span>
               )}
             </div>
@@ -1636,9 +1636,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-5">
               <div className="space-y-1.5">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                  Date locked in
+                  Tanggal sudah dikunci
                 </p>
-                <h1 className="sr-only">Countdown to your photo session</h1>
+                <h1 className="sr-only">Hitung mundur sesi fotomu</h1>
               </div>
 
               <PortalSessionCountdown photoDate={client.photo_date} sessionTime={client.session_time} />
@@ -1646,22 +1646,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <PortalTicketCard
                 hideDate
                 rows={[
-                  { label: 'Campus', value: client.campus || '-' },
-                  { label: 'Package', value: client.package_name || '-' },
+                  { label: 'Kampus', value: client.campus || '-' },
+                  { label: 'Paket', value: client.package_name || '-' },
                   {
-                    label: 'Payment',
+                    label: 'Pembayaran',
                     value: paymentProof.submittedAt ? (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-[#EAF4FF] text-[#1458BA]">
-                          Transfer being verified
+                          Transfer sedang diverifikasi
                         </span>
                       ) :
                       client.payment_status === 'PAID' ? (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                          PAID
+                          LUNAS
                         </span>
                       ) : (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-[#1458BA]">
-                          Deposit · balance {formatRupiah(remainingBalance)}
+                          DP · sisa {formatRupiah(remainingBalance)}
                         </span>
                       )
                   }
@@ -1686,7 +1686,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   className="min-h-[48px] px-6 rounded-[18px] text-[13.5px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Edit3 className="w-4 h-4 text-[#0E2440]" />
-                  <span>Request Change</span>
+                  <span>Ajukan Perubahan</span>
                 </button>
               </div>
             </section>
@@ -1699,13 +1699,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-5">
               <div className="space-y-1.5">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                  Session day
+                  Hari sesi
                 </p>
                 <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                  Session prep &amp; final payment
+                  Persiapan sesi &amp; pelunasan
                 </h1>
                 <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed pt-0.5">
-                  The photographer team will contact you to arrange a meeting point. Please pay the balance if your status is still Deposit.
+                  Tim fotografer akan menghubungimu untuk menentukan titik temu. Silakan lunasi sisa pembayaran kalau statusmu masih DP.
                 </p>
               </div>
 
@@ -1713,18 +1713,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 photoDate={client.photo_date}
                 sessionTime={client.session_time}
                 rows={[
-                  { label: 'Campus', value: client.campus || '-' },
-                  { label: 'Photographer', value: photographerLabel },
+                  { label: 'Kampus', value: client.campus || '-' },
+                  { label: 'Fotografer', value: photographerLabel },
                   {
-                    label: 'Payment',
+                    label: 'Pembayaran',
                     value:
                       client.payment_status === 'PAID' ? (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                          PAID
+                          LUNAS
                         </span>
                       ) : (
                         <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-[#1458BA]">
-                          Deposit · balance {formatRupiah(remainingBalance)}
+                          DP · sisa {formatRupiah(remainingBalance)}
                         </span>
                       )
                   }
@@ -1734,7 +1734,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               {client.payment_status !== 'PAID' && (
                 <div className="rounded-[18px] bg-[#F4F9FF] border border-[#CFE3FA] px-4 py-3.5 space-y-1">
                   <div className="text-[11px] uppercase tracking-[0.12em] font-semibold text-[#6C86A6]">
-                    Balance payment account
+                    Rekening pelunasan
                   </div>
                   <div className="font-mono text-[15px] font-bold text-[#0E2440]">
                     {BRAND.bank.name} · {BRAND.bank.accountNumber}
@@ -1747,13 +1747,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <a
                   href={buildWhatsAppLink(
                     adminWaNumber,
-                    `Hello Analogi Pict Admin, I am ${client.client_name} (${client.order_id}) and I'd like to confirm the final payment for my graduation photo session.`
+                    `Halo Admin Analogi Pict, saya ${client.client_name} (${client.order_id}) ingin konfirmasi pelunasan sesi foto wisuda saya.`
                   )}
                   target="_blank"
                   rel="noreferrer"
                   className="w-full min-h-[56px] pl-6 pr-2.5 py-2 rounded-full text-[14.5px] font-semibold text-[#0E2440] bg-white hover:bg-[#EAF4FF] shadow-[0_10px_24px_rgba(24,21,18,0.16)] transition-all active:scale-[0.985] flex items-center justify-between gap-3"
                 >
-                  <span>Confirm Final Payment with Admin (WhatsApp)</span>
+                  <span>Konfirmasi Pelunasan ke Admin (WhatsApp)</span>
                   <span className="w-10 h-10 rounded-full bg-[#F4F9FF] text-[#0E2440] flex items-center justify-center shrink-0">
                     <Phone className="w-4 h-4" />
                   </span>
@@ -1765,7 +1765,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   className="w-full min-h-[48px] px-5 rounded-full text-[13.5px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Edit3 className="w-4 h-4" />
-                  <span>Request Change</span>
+                  <span>Ajukan Perubahan</span>
                 </button>
               </div>
             </section>
@@ -1779,34 +1779,34 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                    JPG gallery ready
+                    Galeri JPG siap
                   </p>
                   <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                    Your raw photos are uploaded
+                    Foto mentahmu sudah diunggah
                   </h1>
                 </div>
                 {client.payment_status === 'PAID' && (
                   <span className="inline-flex px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0 mt-1">
-                    PAID
+                    LUNAS
                   </span>
                 )}
               </div>
 
               <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed -mt-2">
-                Preview them below or go straight to choosing{' '}
-                <strong className="text-[#0E2440]">{editQuota} your favorite photos</strong> to move to the editing stage.
+                Lihat pratinjaunya di bawah atau langsung pilih{' '}
+                <strong className="text-[#0E2440]">{editQuota} foto favoritmu</strong> untuk masuk ke tahap edit.
               </p>
 
               {/* Live Preview Galeri JPG Strip */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#0E2440]">Preview galeri JPG</span>
+                  <span className="font-semibold text-[#0E2440]">Pratinjau galeri JPG</span>
                   <span className="font-medium text-[#1458BA]">
                     {isLoadingDriveGallery
-                      ? 'Loading preview...'
+                      ? 'Memuat pratinjau...'
                       : samplePhotoGallery.length > 0
-                      ? `${samplePhotoGallery.length} photos · tap to zoom`
-                      : 'Preparing gallery...'}
+                      ? `${samplePhotoGallery.length} foto · ketuk untuk memperbesar`
+                      : 'Menyiapkan galeri...'}
                   </span>
                 </div>
 
@@ -1859,7 +1859,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           {thirdPhoto?.src && (
                             <img
                               src={thirdPhoto.src}
-                              alt="See all photos"
+                              alt="Lihat semua foto"
                               referrerPolicy="no-referrer"
                               loading="lazy"
                               decoding="async"
@@ -1868,10 +1868,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           )}
                           <div className="absolute inset-0 bg-white/50 flex flex-col items-center justify-center p-2 text-center">
                             <span className="font-['Playfair_Display'] text-2xl font-bold text-[#0E2440] leading-tight">
-                              {remainingCount > 0 ? `+${remainingCount}` : 'View'}
+                              {remainingCount > 0 ? `+${remainingCount}` : 'Lihat'}
                             </span>
                             <span className="text-[11px] font-medium text-[#0E2440] mt-0.5">
-                              See all
+                              Lihat semua
                             </span>
                           </div>
                         </button>
@@ -1884,24 +1884,24 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               {/* Stat Strip: Kuota Edit & Batas Pilih */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-[16px] bg-[#F4F9FF] border border-[#CFE3FA] px-4 py-3">
-                  <span className="text-[11px] font-medium text-[#6C86A6] block">Edit quota</span>
+                  <span className="text-[11px] font-medium text-[#6C86A6] block">Kuota edit</span>
                   <span className="font-['Playfair_Display'] text-xl font-bold text-[#0E2440] mt-0.5 block">
-                    {editQuota} photos
+                    {editQuota} foto
                   </span>
                 </div>
                 <div className="rounded-[16px] bg-[#F4F9FF] border border-[#CFE3FA] px-4 py-3">
-                  <span className="text-[11px] font-medium text-[#6C86A6] block">Choose by</span>
+                  <span className="text-[11px] font-medium text-[#6C86A6] block">Pilih sebelum</span>
                   <span className="text-[14px] font-bold text-[#1458BA] mt-1.5 block truncate">
                     {client.selection_deadline
                       ? formatDateIndo(client.selection_deadline)
-                      : 'Max D+5'}
+                      : 'Maks H+5'}
                   </span>
                 </div>
               </div>
 
               {/* Primary Slide-to-Confirm CTA */}
               <PortalSlideToConfirm
-                label={`Slide to start choosing photos (${editQuota})`}
+                label={`Geser untuk mulai memilih foto (${editQuota})`}
                 onConfirm={() => {
                   void syncPortalActionToServer('start_selection');
                   onStartPhotoSelection(client.id);
@@ -1922,7 +1922,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   className="min-h-[44px] px-4 rounded-full text-xs sm:text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download All</span>
+                  <span>Unduh Semua</span>
                 </a>
                 <a
                   href={client.drive_folder_url || 'https://drive.google.com'}
@@ -1931,7 +1931,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   className="min-h-[44px] px-4 rounded-full text-xs sm:text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] transition-colors flex items-center justify-center gap-1.5"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Drive</span>
+                  <span>Buka Drive</span>
                 </a>
               </div>
 
@@ -1939,9 +1939,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <div className="rounded-[20px] bg-white border border-[#CBE2FA] p-4 space-y-3 shadow-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="text-xs font-bold text-[#0E2440]">Rate Your Photographer</h4>
+                    <h4 className="text-xs font-bold text-[#0E2440]">Beri Nilai Fotografermu</h4>
                     <p className="text-[11px] text-[#5B7A9E]">
-                      Share quick feedback for {client.photographer || 'your photographer'}.
+                      Kasih masukan singkat untuk {client.photographer || 'fotografermu'}.
                     </p>
                   </div>
                   <Camera className="w-4 h-4 text-[#1C73E8] shrink-0 mt-0.5" />
@@ -1961,7 +1961,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         ))}
                       </div>
                       <span className="text-xs font-semibold text-[#0E2440]">
-                        Thanks for rating {fgRating}/5!
+                        Terima kasih sudah memberi nilai {fgRating}/5!
                       </span>
                     </div>
                     <button
@@ -1982,7 +1982,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           onMouseEnter={() => setFgHoverRating(star)}
                           onMouseLeave={() => setFgHoverRating(0)}
                           onClick={() => setFgRating(star)}
-                          aria-label={`Rate ${star} stars`}
+                          aria-label={`Beri ${star} bintang`}
                           className="p-1 rounded-lg hover:bg-[#EBF5FF] transition-colors cursor-pointer"
                         >
                           <Star
@@ -1999,7 +1999,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       type="text"
                       value={fgRatingComment}
                       onChange={e => setFgRatingComment(e.target.value)}
-                      placeholder="Optional note for your photographer…"
+                      placeholder="Catatan untuk fotografer (opsional)…"
                       className="w-full h-9 px-3 rounded-xl bg-[#F5FAFF] border border-[#CBE2FA] text-xs text-[#0E2440] placeholder:text-[#8AA2BE] focus:outline-none focus:ring-2 focus:ring-[#1C73E8]/25"
                     />
                     <button
@@ -2008,7 +2008,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       onClick={() => void handleSaveFgRating()}
                       className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white text-xs font-bold transition-colors disabled:opacity-45 cursor-pointer"
                     >
-                      {isSubmittingFgRating ? 'Submitting…' : 'Submit Photographer Rating'}
+                      {isSubmittingFgRating ? 'Mengirim…' : 'Kirim Nilai Fotografer'}
                     </button>
                   </div>
                 )}
@@ -2022,7 +2022,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   onClick={() => setShowStage3Details(prev => !prev)}
                   className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-[#0E2440] cursor-pointer"
                 >
-                  <span>Session details &amp; photo selection guide</span>
+                  <span>Detail sesi &amp; panduan memilih foto</span>
                   <ChevronDown
                     className={`w-4 h-4 text-[#6C86A6] shrink-0 transition-transform duration-200 ${
                       showStage3Details ? 'rotate-180' : ''
@@ -2034,30 +2034,30 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <div className="px-4 pb-4 pt-1 border-t border-[#CFE3FA] space-y-3 text-xs">
                     <div className="divide-y divide-[#CFE3FA]">
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="text-[#6C86A6]">Date</span>
+                        <span className="text-[#6C86A6]">Tanggal</span>
                         <span className="font-semibold text-[#0E2440]">
                           {formatDateIndo(client.photo_date)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="text-[#6C86A6]">Session time</span>
+                        <span className="text-[#6C86A6]">Jam sesi</span>
                         <span className="font-semibold text-[#0E2440]">{client.session_time}</span>
                       </div>
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <span className="text-[#6C86A6]">Package</span>
+                        <span className="text-[#6C86A6]">Paket</span>
                         <span className="font-semibold text-[#0E2440] text-right">
                           {client.package_name}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-2">
-                        <span className="text-[#6C86A6]">Photographer</span>
+                        <span className="text-[#6C86A6]">Fotografer</span>
                         <span className="font-semibold text-[#0E2440] text-right">
                           {photographerLabel}
                         </span>
                       </div>
                     </div>
                     <p className="text-[11.5px] text-[#6C86A6] leading-relaxed bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl p-3">
-                      Tip: tap the zoom icon in the photo corner, then swipe left or right to compare poses before sending your edit list.
+                      Tips: ketuk ikon zoom di pojok foto, lalu geser kiri atau kanan untuk membandingkan pose sebelum mengirim daftar edit.
                     </p>
                   </div>
                 )}
@@ -2072,13 +2072,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-4">
               <div className="space-y-1.5">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                  Contact sheet
+                  Lembar kontak
                 </p>
                 <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                  Mark your favorite photos
+                  Tandai foto favoritmu
                 </h1>
                 <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed pt-0.5">
-                  Choose up to {editQuota} photos. The editors work from the list you send.
+                  Pilih maksimal {editQuota} foto. Editor akan mengerjakan sesuai daftar yang kamu kirim.
                 </p>
               </div>
 
@@ -2088,7 +2088,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   Array.isArray(client.sessions) && client.sessions.length > 1
                     ? client.sessions.map(s => ({
                         sessionNo: s.session_no,
-                        label: `Session ${s.session_no} · ${s.package_name}`,
+                        label: `Sesi ${s.session_no} · ${s.package_name}`,
                         count: samplePhotoGallery.filter(p => p.sessionNo === s.session_no).length
                       }))
                     : Array.from(
@@ -2097,7 +2097,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                             const prev = map.get(p.sessionNo);
                             map.set(p.sessionNo, {
                               sessionNo: p.sessionNo,
-                              label: p.sessionLabel || prev?.label || `Session ${p.sessionNo}`,
+                              label: p.sessionLabel || prev?.label || `Sesi ${p.sessionNo}`,
                               count: (prev?.count || 0) + 1
                             });
                           }
@@ -2122,7 +2122,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA] hover:bg-[#DCEEFF]'
                       }`}
                     >
-                      All ({samplePhotoGallery.length})
+                      Semua ({samplePhotoGallery.length})
                     </button>
                     {derivedTabs.map(tab => {
                       const activeTab = activeSessionTab === tab.sessionNo;
@@ -2160,7 +2160,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         setPhotoSearchQuery(e.target.value);
                         setVisiblePhotoCount(GALLERY_PAGE_SIZE);
                       }}
-                      placeholder="Search photo code (e.g. DSC00204)..."
+                      placeholder="Cari kode foto (contoh DSC00204)..."
                       className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] placeholder:text-[#6C86A6] focus:border-[#1C73E8] focus:bg-white outline-none transition-colors"
                     />
                   </div>
@@ -2176,7 +2176,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         : 'bg-[#F4F9FF] text-[#435E7E] border-[#CFE3FA] hover:bg-[#DCEEFF]'
                     }`}
                   >
-                    Selected ({selectedPhotos.length})
+                    Dipilih ({selectedPhotos.length})
                   </button>
                 </div>
               )}
@@ -2198,7 +2198,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   )}
                   {samplePhotoGallery.length > 0 && visiblePhotoGallery.length === 0 && (
                     <div className="col-span-3 sm:col-span-4 lg:col-span-5 py-10 text-center text-xs text-[#6C86A6] bg-[#F4F9FF] rounded-[18px]">
-                      No photos match your search.
+                      Tidak ada foto yang cocok dengan pencarianmu.
                     </div>
                   )}
                   {visiblePhotoGallery.map(photo => {
@@ -2236,8 +2236,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                             const idx = filteredPhotoGallery.findIndex(p => p.id === photo.id);
                             setLightboxIndex(idx >= 0 ? idx : 0);
                           }}
-                          aria-label={`Zoom photo ${photo.id}`}
-                          title="Zoom photo (HD)"
+                          aria-label={`Perbesar foto ${photo.id}`}
+                          title="Perbesar foto (HD)"
                           className="absolute top-2 left-2 w-7 h-7 rounded-full bg-black/40 hover:bg-black/70 border border-[#CFE3FA] text-white flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer"
                         >
                           <Maximize2 className="w-3 h-3" />
@@ -2276,10 +2276,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     onClick={() => setVisiblePhotoCount(prev => prev + GALLERY_PAGE_SIZE)}
                     className="min-h-[42px] px-5 rounded-full text-xs font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] transition-colors cursor-pointer"
                   >
-                    Load {Math.min(GALLERY_PAGE_SIZE, filteredPhotoGallery.length - visiblePhotoCount)} more photos ({filteredPhotoGallery.length - visiblePhotoCount} left)
+                    Muat {Math.min(GALLERY_PAGE_SIZE, filteredPhotoGallery.length - visiblePhotoCount)} foto lagi ({filteredPhotoGallery.length - visiblePhotoCount} tersisa)
                   </button>
                   <span className="text-[11px] text-[#6C86A6]">
-                    Showing {visiblePhotoGallery.length} of {filteredPhotoGallery.length} photos
+                    Menampilkan {visiblePhotoGallery.length} dari {filteredPhotoGallery.length} foto
                   </span>
                 </div>
               )}
@@ -2287,7 +2287,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               {/* Dipilih Counter + Progress Bar + Submit Pill CTA */}
               <div className="pt-2 space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-medium text-[#435E7E]">Selected</span>
+                  <span className="text-sm font-medium text-[#435E7E]">Dipilih</span>
                   <div className="flex items-baseline gap-1">
                     <span className="font-['Playfair_Display'] text-2xl font-bold text-[#0E2440] leading-none">
                       {selectedPhotos.length}
@@ -2308,8 +2308,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <PortalSlideToConfirm
                   label={
                     selectedPhotos.length > 0
-                      ? 'Slide to send your edit list'
-                      : 'Choose at least 1 photo first'
+                      ? 'Geser untuk mengirim daftar edit'
+                      : 'Pilih minimal 1 foto dulu'
                   }
                   disabled={selectedPhotos.length === 0}
                   onConfirm={handleSubmitPhotoList}
@@ -2326,12 +2326,12 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                       <span className="font-['Playfair_Display'] text-base text-[#1458BA]">
                         {selectedPhotos.length}
                       </span>{' '}
-                      / {editQuota} selected
+                      / {editQuota} dipilih
                     </div>
                     <div className="text-[11px] text-[#6C86A6] truncate">
                       {Math.max(0, editQuota - selectedPhotos.length) > 0
-                        ? `${editQuota - selectedPhotos.length} left in your quota`
-                        : 'Ready to send to the editors'}
+                        ? `sisa kuota ${editQuota - selectedPhotos.length} foto`
+                        : 'Siap dikirim ke editor'}
                     </div>
                   </div>
                   <button
@@ -2339,7 +2339,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     onClick={handleSubmitPhotoList}
                     className="min-h-[42px] pl-4 pr-2 py-1.5 bg-white hover:bg-[#EAF4FF] text-[#0E2440] text-xs sm:text-[13px] font-semibold rounded-full inline-flex items-center gap-2 shrink-0 cursor-pointer"
                   >
-                    <span>Submit Edit List</span>
+                    <span>Kirim Daftar Edit</span>
                     <span className="w-7 h-7 rounded-full bg-[#F4F9FF] text-[#0E2440] flex items-center justify-center">
                       <ArrowRight className="w-3.5 h-3.5" />
                     </span>
@@ -2356,24 +2356,24 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-5">
               <div className="space-y-1.5">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                  Being edited
+                  Sedang diedit
                 </p>
                 <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                  Your photos are with the editors
+                  Fotomu sedang dikerjakan editor
                 </h1>
                 <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed pt-0.5">
-                  The editors are working on{' '}
+                  Editor sedang mengerjakan{' '}
                   <strong className="text-[#0E2440]">
-                    {(client.selected_photo_ids || []).length || client.edit_quota} photos
+                    {(client.selected_photo_ids || []).length || client.edit_quota} foto
                   </strong>{' '}
-                  your picks (estimated max D+10, done by {editingMaxDateLabel}).
+                  pilihanmu (perkiraan maks H+10, selesai {editingMaxDateLabel}).
                 </p>
               </div>
 
               <div className="rounded-[20px] bg-[#F4F9FF] border border-[#CFE3FA] p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs text-[#6C86A6]">Estimated done</div>
+                    <div className="text-xs text-[#6C86A6]">Perkiraan selesai</div>
                     <div className="text-[15px] font-bold text-[#0E2440] mt-0.5">
                       {editingMaxDateLabel}
                     </div>
@@ -2398,7 +2398,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     rel="noopener noreferrer"
                     className="w-full min-h-[56px] pl-6 pr-2.5 py-2 rounded-full bg-white hover:bg-[#EAF4FF] text-[#0E2440] text-[14.5px] font-semibold shadow-[0_10px_24px_rgba(24,21,18,0.16)] transition-all active:scale-[0.985] flex items-center justify-between gap-3"
                   >
-                    <span>Open Your Google Drive Folder</span>
+                    <span>Buka Folder Google Drive-mu</span>
                     <span className="w-10 h-10 rounded-full bg-[#F4F9FF] text-[#0E2440] flex items-center justify-center shrink-0">
                       <ExternalLink className="w-4 h-4" />
                     </span>
@@ -2414,7 +2414,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                           className="min-h-[44px] px-4 rounded-full bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] text-xs sm:text-[13px] font-semibold text-[#0E2440] inline-flex items-center justify-center gap-1.5"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
-                          <span>JPG Folder</span>
+                          <span>Folder JPG</span>
                         </a>
                       )}
                       {client.drive_announcement_folder_url && (
@@ -2449,13 +2449,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-4">
                 <div className="space-y-1.5">
                   <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                    Ready to download
+                    Siap diunduh
                   </p>
                   <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                    Your edited photos are ready
+                    Hasil edit fotomu sudah siap
                   </h1>
                   <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed pt-0.5">
-                    The JPG and Edited Photos folders are complete in Google Drive.
+                    Folder JPG dan Foto Edit sudah lengkap di Google Drive.
                   </p>
                 </div>
 
@@ -2466,9 +2466,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 />
 
                 <p className="text-xs text-[#6C86A6] leading-relaxed">
-                  This box follows the Edited Photos folder in Drive.
+                  Kotak ini mengikuti folder Foto Edit di Drive.
                   {serverGalleryFiles.length > 0
-                    ? ` JPG folder: ${serverGalleryFiles.length} files.`
+                    ? ` Folder JPG: ${serverGalleryFiles.length} file.`
                     : ''}
                 </p>
 
@@ -2478,14 +2478,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     {finalAccessDaysRemaining}
                   </span>
                   <p className="text-[13px] text-[#1458BA] leading-snug">
-                    days until Drive access closes. Download and keep your own copy.
+                    hari lagi akses Drive ditutup. Unduh dan simpan salinanmu sendiri.
                   </p>
                 </div>
 
                 {/* Primary Slide-to-Confirm & Secondary Pill CTAs */}
                 <div className="space-y-2.5 pt-1">
                   <PortalSlideToConfirm
-                    label="Slide to download all files"
+                    label="Geser untuk mengunduh semua file"
                     icon="download"
                     onConfirm={() => {
                       window.open(
@@ -2504,7 +2504,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     }}
                     className="w-full min-h-[52px] px-5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8] text-[#0E2440] font-semibold text-[14.5px] rounded-full transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <span>Downloaded → Leave a Review</span>
+                    <span>Sudah diunduh, beri ulasan</span>
                   </button>
                 </div>
 
@@ -2521,7 +2521,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         className="py-2.5 px-3.5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        <span>JPG Folder</span>
+                        <span>Folder JPG</span>
                       </a>
                     )}
                     {client.drive_edited_folder_url && (
@@ -2532,7 +2532,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         className="py-2.5 px-3.5 bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-1.5"
                       >
                         <ExternalLink className="w-3 h-3" />
-                        <span>Edited Photos</span>
+                        <span>Foto Edit</span>
                       </a>
                     )}
                     {client.drive_announcement_folder_url && (
@@ -2570,16 +2570,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               />
               <div className="relative z-10 space-y-2">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#435E7E]">
-                  Thank you
+                  Terima kasih
                 </p>
                 <h1 className="font-['Playfair_Display'] text-[28px] sm:text-[34px] font-bold leading-[1.15] tracking-tight text-[#0E2440]">
-                  Happy graduation,{' '}
+                  Selamat wisuda,{' '}
                   <span className="italic font-semibold text-[#435E7E]">
                     {getFirstName(client.client_name)}!
                   </span>
                 </h1>
                 <p className="text-[13.5px] sm:text-sm text-[#435E7E] leading-relaxed max-w-md pt-0.5">
-                  All sessions and final files are done. May the memories last.
+                  Semua sesi dan file akhir sudah selesai. Semoga kenangannya abadi.
                 </p>
               </div>
             </section>
@@ -2588,24 +2588,24 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[24px] p-5 sm:p-7 shadow-[0_2px_12px_rgba(24,20,16,0.04)] space-y-5">
               <div className="space-y-1">
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
-                  Just one minute
+                  Cuma satu menit
                 </p>
                 <h2 className="font-['Playfair_Display'] text-[26px] sm:text-[28px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                  How was your experience?
+                  Bagaimana pengalamanmu?
                 </h2>
               </div>
 
               {reviewSkipped ? (
                 <div className="p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-[18px] text-center space-y-2">
                   <p className="text-sm text-[#0E2440] font-medium">
-                    Thank you for trusting Analogi Pict with your graduation!
+                    Terima kasih sudah memercayakan momen wisudamu ke Analogi Pict!
                   </p>
                   <button
                     type="button"
                     onClick={() => setReviewSkipped(false)}
                     className="text-xs font-semibold text-[#1458BA] underline cursor-pointer"
                   >
-                    Leave a review now?
+                    Mau beri ulasan sekarang?
                   </button>
                 </div>
               ) : (
@@ -2626,7 +2626,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                               !reviewSubmitted && setRating(prev => (prev === star ? 0 : star))
                             }
                             className="p-1 transition-transform hover:scale-125 focus:outline-none disabled:hover:scale-100 cursor-pointer"
-                            title={`Give ${star} stars`}
+                            title={`Beri ${star} bintang`}
                           >
                             <Star
                               className={`w-8 h-8 sm:w-9 sm:h-9 transition-colors ${
@@ -2641,22 +2641,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                     </div>
                     {rating > 0 && (
                       <p className="text-xs font-semibold text-[#1458BA] text-center sm:text-left">
-                        {rating === 5 && '★★★★★ Excellent'}
-                        {rating === 4 && 'Good'}
-                        {rating === 3 && '★★★☆☆ Good'}
-                        {rating === 2 && '★★☆☆☆ Fair'}
-                        {rating === 1 && '★☆☆☆☆ Needs Improvement'}
+                        {rating === 5 && '★★★★★ Luar biasa'}
+                        {rating === 4 && '★★★★☆ Bagus'}
+                        {rating === 3 && '★★★☆☆ Cukup baik'}
+                        {rating === 2 && '★★☆☆☆ Biasa'}
+                        {rating === 1 && '★☆☆☆☆ Perlu diperbaiki'}
                       </p>
                     )}
                   </div>
 
                   {/* Review Textarea */}
                   <div className="space-y-1.5">
-                    <label className="text-[13px] font-semibold text-[#0E2440] block">Review</label>
+                    <label className="text-[13px] font-semibold text-[#0E2440] block">Ulasan</label>
                     <textarea
                       rows={4}
                       disabled={reviewSubmitted}
-                      placeholder="Write your review here..."
+                      placeholder="Tulis ulasanmu di sini..."
                       value={feedbackComment}
                       onChange={e => setFeedbackComment(e.target.value)}
                       className="w-full p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-[18px] text-[14px] text-[#0E2440] placeholder:text-[#435E7E] focus:outline-none focus:border-[#1C73E8] transition-colors disabled:opacity-70 resize-y"
@@ -2665,15 +2665,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
                   {reviewSubmitted ? (
                     <div className="p-3.5 bg-emerald-50 text-emerald-700 text-sm font-semibold text-center rounded-[16px]">
-                      ✓ Thank you! Your review is saved.
+                      ✓ Terima kasih! Ulasanmu sudah tersimpan.
                     </div>
                   ) : (
                     <div className="space-y-2.5 pt-1">
                       <PortalSlideToConfirm
                         label={
                           rating > 0 || feedbackComment.trim()
-                            ? 'Slide to send your review'
-                            : 'Give a star rating or write a review first'
+                            ? 'Geser untuk mengirim ulasan'
+                            : 'Beri bintang atau tulis ulasan dulu'
                         }
                         disabled={rating === 0 && !feedbackComment.trim()}
                         onConfirm={handleSaveReview}
@@ -2684,7 +2684,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                         onClick={handleSkipReview}
                         className="w-full py-2 text-xs font-medium text-[#6C86A6] hover:text-[#0E2440] transition-colors cursor-pointer"
                       >
-                        Skip for now
+                        Lewati dulu
                       </button>
                     </div>
                   )}
@@ -2695,18 +2695,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             {/* Compact Package & Payment Summary Card */}
             <section className="bg-[#F4F9FF] border border-[#CFE3FA] rounded-[22px] px-5 py-1.5 divide-y divide-[#CFE3FA] text-sm shadow-[0_2px_10px_rgba(24,20,16,0.03)]">
               <div className="flex items-center justify-between gap-3 py-3.5">
-                <span className="text-[#6C86A6]">Package</span>
+                <span className="text-[#6C86A6]">Paket</span>
                 <span className="font-bold text-[#0E2440] text-right">{client.package_name}</span>
               </div>
               <div className="flex items-center justify-between gap-3 py-3.5">
                 <span className="text-[#6C86A6]">Payment</span>
                 {client.payment_status === 'PAID' ? (
                   <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                    PAID
+                    LUNAS
                   </span>
                 ) : (
                   <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-[#1458BA]">
-                    Deposit · balance {formatRupiah(remainingBalance)}
+                    DP · sisa {formatRupiah(remainingBalance)}
                   </span>
                 )}
               </div>
@@ -2734,18 +2734,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <div className="text-[14.5px] font-bold text-[#0E2440] leading-snug">
-                    Invoice &amp; payment proof
+                    Invoice &amp; bukti pembayaran
                   </div>
                   <div className="text-xs text-[#6C86A6] truncate">
                     {client.payment_status === 'PAID'
-                      ? 'Download the official PDF'
-                      : 'Deposit status · view bill'}
+                      ? 'Unduh PDF resmi'
+                      : 'Status DP · lihat tagihan'}
                   </div>
                 </div>
               </div>
               {client.payment_status === 'PAID' && currentStep === 6 ? (
                 <span className="inline-flex px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 shrink-0">
-                  PAID
+                  LUNAS
                 </span>
               ) : (
                 <ChevronRight className="w-4 h-4 text-[#435E7E] shrink-0" />
@@ -2756,7 +2756,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <a
                 href={buildWhatsAppLink(
                   adminWaNumber,
-                  `Hello Analogi Pict Admin, I am ${client.client_name} (${client.order_id}) would like to ask about the schedule or graduation photos.`
+                  `Halo Admin Analogi Pict, saya ${client.client_name} (${client.order_id}) ingin bertanya soal jadwal atau foto wisuda.`
                 )}
                 target="_blank"
                 rel="noreferrer"
@@ -2768,10 +2768,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   </div>
                   <div className="min-w-0">
                     <div className="text-[14.5px] font-bold text-[#0E2440] leading-snug">
-                      Chat the admin on WhatsApp
+                      Chat admin lewat WhatsApp
                     </div>
                     <div className="text-xs text-[#6C86A6] truncate">
-                      Ask about the schedule &amp; photos
+                      Tanya soal jadwal &amp; foto
                     </div>
                   </div>
                 </div>
@@ -2789,7 +2789,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             className="inline-flex items-center gap-2 min-h-[42px] px-5 text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full shadow-xs transition-colors cursor-pointer"
           >
             <HelpCircle className="w-4 h-4 text-[#0E2440]" />
-            <span>{showFaqSection ? 'Close FAQ' : 'FAQ'}</span>
+            <span>{showFaqSection ? 'Tutup FAQ' : 'FAQ'}</span>
             <ChevronRight
               className={`w-3.5 h-3.5 text-[#6C86A6] transition-transform ${
                 showFaqSection ? 'rotate-90' : ''
@@ -2822,11 +2822,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               : 'bg-white/92 text-[#0E2440] border-[#CFE3FA]'
           }`}
         >
-          {sendStatus === 'sending' && 'Sending to the studio...'}
-          {sendStatus === 'retrying' && 'Connection problem, retrying...'}
-          {sendStatus === 'sent' && 'Sent to the studio'}
+          {sendStatus === 'sending' && 'Mengirim ke studio...'}
+          {sendStatus === 'retrying' && 'Koneksi bermasalah, mencoba lagi...'}
+          {sendStatus === 'sent' && 'Terkirim ke studio'}
           {sendStatus === 'queued' &&
-            'Not sent yet. Don\'t close this page; it will retry automatically when the connection is back.'}
+            'Belum terkirim. Jangan tutup halaman ini, akan dicoba lagi otomatis saat koneksi kembali.'}
         </div>
       )}
 
@@ -2886,7 +2886,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <button
                 type="button"
                 onClick={() => setLightboxIndex(null)}
-                aria-label="Close preview"
+                aria-label="Tutup pratinjau"
                 className="w-10 h-10 rounded-full bg-[#EAF4FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] text-[#0E2440] flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -2897,7 +2897,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   {activePhoto.id}
                 </div>
                 <div className="text-[11px] text-[#435E7E] truncate">
-                  Photos {lightboxIndex + 1} of {totalPhotos}
+                  Foto {lightboxIndex + 1} dari {totalPhotos}
                   {activePhoto.sessionLabel ? ` · ${activePhoto.sessionLabel}` : ''}
                 </div>
               </div>
@@ -2916,7 +2916,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <button
                   type="button"
                   onClick={goPrev}
-                  aria-label="Previous photo"
+                  aria-label="Foto sebelumnya"
                   className="absolute left-1 sm:left-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-[#CFE3FA] text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -2926,7 +2926,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
               <div className="relative max-w-full max-h-full flex items-center justify-center">
                 {isActiveSelected && (
                   <span className="absolute top-3 right-3 z-10 px-3 py-1 rounded-full bg-[#F4F9FF] text-[#0E2440] text-[11px] font-bold shadow-lg">
-                    ✓ Selected #{selectedOrderIdx + 1}
+                    ✓ Dipilih #{selectedOrderIdx + 1}
                   </span>
                 )}
                 <img
@@ -2942,7 +2942,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <button
                   type="button"
                   onClick={goNext}
-                  aria-label="Next photo"
+                  aria-label="Foto berikutnya"
                   className="absolute right-1 sm:right-3 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-[#CFE3FA] text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -3023,10 +3023,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <Check className="w-4 h-4" />
                   <span>
                     {isActiveSelected
-                      ? `Selected (#${selectedOrderIdx + 1}) · Tap to undo`
+                      ? `Dipilih (#${selectedOrderIdx + 1}) · Ketuk untuk batal`
                       : isQuotaFull
-                      ? `Quota full (${selectedPhotos.length} / ${editQuota})`
-                      : `Choose this photo (${selectedPhotos.length + 1} / ${editQuota})`}
+                      ? `Kuota penuh (${selectedPhotos.length} / ${editQuota})`
+                      : `Pilih foto ini (${selectedPhotos.length + 1} / ${editQuota})`}
                   </span>
                 </button>
               ) : (
@@ -3040,14 +3040,14 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   }}
                   className="w-full min-h-[46px] px-5 rounded-full text-xs sm:text-sm font-bold bg-[#F4F9FF] hover:bg-white text-[#0E2440] transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Start choosing photos to edit ({editQuota} quota)</span>
+                  <span>Mulai pilih foto untuk diedit (kuota {editQuota})</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               )}
 
               {totalPhotos > 1 && (
                 <p className="text-[10.5px] text-center text-[#6C86A6]">
-                  Swipe left / right to compare photos
+                  Geser kiri / kanan untuk membandingkan foto
                 </p>
               )}
             </div>
@@ -3058,11 +3058,11 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
       <button
         type="button"
         onClick={() => setShowChatbot(true)}
-        aria-label="Open Client Assistant"
+        aria-label="Buka Asisten Klien"
         className="fixed bottom-5 right-5 z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1C73E8] hover:bg-[#1458BA] text-white text-xs font-bold shadow-lg shadow-[#1C73E8]/30 transition-all hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
       >
         <Sparkles className="w-4 h-4" />
-        <span>Ask Assistant</span>
+        <span>Tanya Asisten</span>
       </button>
 
       <ClientChatbotDrawer

@@ -67,13 +67,13 @@ async function compressImage(file: File): Promise<string> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the photo.'));
+    reader.onerror = () => reject(new Error('Foto tidak bisa dibaca.'));
     reader.readAsDataURL(file);
   });
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('This file is not a supported image.'));
+    el.onerror = () => reject(new Error('File ini bukan gambar yang didukung.'));
     el.src = dataUrl;
   });
   const maxSide = 1600;
@@ -119,24 +119,24 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
             <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-[15px] font-bold text-[#0E2440]">Transfer is being verified</p>
+            <p className="text-[15px] font-bold text-[#0E2440]">Transfer sedang diverifikasi</p>
             <p className="text-[13.5px] text-[#435E7E] leading-relaxed mt-1">
-              Thank you for completing your payment. Your photographer will contact you by 8 PM WIB the day
-              before your session. If you haven&apos;t heard from them by then, please confirm with the admin.
+              Terima kasih sudah melunasi pembayaran. Fotografer akan menghubungimu paling lambat pukul 20.00 WIB
+              sehari sebelum sesi. Kalau sampai jam itu belum dihubungi, silakan konfirmasi ke admin.
             </p>
           </div>
         </div>
         <a
           href={buildWhatsAppLink(
             adminWaNumber,
-            `Hello Admin, I am ${client.client_name} (${client.order_id}). I have uploaded my final payment receipt in the Client Portal.`
+            `Halo Admin, saya ${client.client_name} (${client.order_id}). Saya sudah mengunggah bukti pelunasan di Portal Klien.`
           )}
           target="_blank"
           rel="noreferrer"
           className="w-full min-h-[44px] rounded-[14px] border border-[#CFE3FA] bg-[#F4F9FF] hover:bg-[#EAF4FF] text-[13px] font-semibold text-[#0E2440] flex items-center justify-center gap-2 transition-colors"
         >
           <Phone className="w-4 h-4" aria-hidden="true" />
-          <span>Confirm with the admin</span>
+          <span>Konfirmasi ke admin</span>
         </a>
       </div>
     );
@@ -146,13 +146,13 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
     setError('');
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setError('Please choose a photo or screenshot of your transfer receipt (JPG or PNG).');
+      setError('Pilih foto atau screenshot bukti transfer (JPG atau PNG) ya.');
       return;
     }
     try {
       setPreview(await compressImage(file));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read the photo.');
+      setError(err instanceof Error ? err.message : 'Foto tidak bisa dibaca.');
     }
   };
 
@@ -175,19 +175,19 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
       } catch (err) {
         throw new Error(
           err instanceof DOMException && err.name === 'AbortError'
-            ? 'The upload took too long. Check your connection and try again.'
-            : 'Could not reach the server. Check your connection and try again.'
+            ? 'Unggahan terlalu lama. Cek koneksimu lalu coba lagi.'
+            : 'Server tidak bisa dihubungi. Cek koneksimu lalu coba lagi.'
         );
       } finally {
         window.clearTimeout(timer);
       }
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; submittedAt?: string; error?: string };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not send your receipt. Please try again.');
+        throw new Error(data.error || 'Bukti transfer gagal dikirim. Coba lagi ya.');
       }
       onSubmitted(data.submittedAt || new Date().toISOString());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send your receipt. Please try again.');
+      setError(err instanceof Error ? err.message : 'Bukti transfer gagal dikirim. Coba lagi ya.');
     } finally {
       setIsSending(false);
     }
@@ -196,11 +196,11 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
   return (
     <div className="rounded-[18px] border border-[#CFE3FA] bg-white p-4 sm:p-5 space-y-3.5">
       <div>
-        <p className="text-[15px] font-bold text-[#0E2440]">Send your final payment proof</p>
+        <p className="text-[15px] font-bold text-[#0E2440]">Kirim bukti pelunasan</p>
         <p className="text-[13px] text-[#435E7E] leading-relaxed mt-1">
-          Transfer <strong className="text-[#0E2440]">{formatRupiah(remainingBalance)}</strong> to{' '}
-          <strong className="text-[#0E2440]">{BANK_LINE}</strong>, then upload a photo or screenshot of the
-          receipt here.
+          Transfer <strong className="text-[#0E2440]">{formatRupiah(remainingBalance)}</strong> ke{' '}
+          <strong className="text-[#0E2440]">{BANK_LINE}</strong>, lalu unggah foto atau screenshot bukti
+          transfernya di sini.
         </p>
       </div>
 
@@ -209,7 +209,7 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
         type="file"
         accept="image/*"
         className="sr-only"
-        aria-label="Choose transfer receipt photo"
+        aria-label="Pilih foto bukti transfer"
         onChange={e => void handleFile(e.target.files?.[0])}
       />
 
@@ -217,7 +217,7 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
         <div className="space-y-2.5">
           <img
             src={preview}
-            alt="Selected transfer receipt"
+            alt="Bukti transfer yang dipilih"
             className="w-full max-h-[320px] object-contain rounded-[14px] border border-[#DCEBFA] bg-[#F4F9FF]"
           />
           <div className="grid grid-cols-2 gap-2">
@@ -228,7 +228,7 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
               className="min-h-[46px] rounded-[14px] border border-[#CFE3FA] bg-white hover:bg-[#F4F9FF] text-[13px] font-semibold text-[#0E2440] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
-              <span>Change photo</span>
+              <span>Ganti foto</span>
             </button>
             <button
               type="button"
@@ -237,7 +237,7 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
               className="min-h-[46px] rounded-[14px] bg-[#1C73E8] hover:bg-[#1458BA] text-white text-[13px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-70"
             >
               {isSending && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-              <span>{isSending ? 'Sending...' : 'Send payment proof'}</span>
+              <span>{isSending ? 'Mengirim...' : 'Kirim bukti pelunasan'}</span>
             </button>
           </div>
         </div>
@@ -248,8 +248,8 @@ export const PortalPaymentProof: React.FC<PortalPaymentProofProps> = ({
           className="w-full min-h-[96px] rounded-[16px] border-[1.5px] border-dashed border-[#9CC4F2] bg-[#F4F9FF] hover:bg-[#EAF4FF] text-[#1458BA] flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
           <ImagePlus className="w-6 h-6" aria-hidden="true" />
-          <span className="text-[13.5px] font-semibold">Choose receipt photo</span>
-          <span className="text-[11.5px] text-[#6C86A6]">JPG or PNG · screenshot from m-banking is fine</span>
+          <span className="text-[13.5px] font-semibold">Pilih foto bukti transfer</span>
+          <span className="text-[11.5px] text-[#6C86A6]">JPG atau PNG · screenshot m-banking juga boleh</span>
         </button>
       )}
 

@@ -73,7 +73,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
     }
 
     if (Object.keys(proposed).length === 0) {
-      setErrorMsg('Nothing has changed yet. Change at least one detail before submitting a request.');
+      setErrorMsg('Belum ada yang diubah. Ubah minimal satu detail sebelum mengirim pengajuan.');
       return;
     }
 
@@ -95,16 +95,16 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
               id="client-edit-modal-title"
               className="text-base sm:text-lg font-bold text-[#0E2440] font-['Plus_Jakarta_Sans']"
             >
-              Edit Session Details
+              Ubah Detail Sesi
             </h2>
             <p className="text-xs text-[#435E7E] mt-0.5">
-              Request a change to your graduation date, time, location, or package.
+              Ajukan perubahan tanggal, jam, lokasi, atau paket foto wisudamu.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close the edit form"
+            aria-label="Tutup form perubahan"
             className="w-9 h-9 rounded-full bg-[#EAF4FF] hover:bg-[#DCEEFF] flex items-center justify-center text-[#435E7E] hover:text-[#0E2440] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -114,7 +114,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-800 leading-relaxed">
           <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            Changes do not apply automatically. The Analogi Pict admin checks photographer availability and package details first, then approves or rejects your request.
+            Perubahan tidak langsung berlaku. Admin Analogi Pict akan mengecek ketersediaan fotografer dan detail paket dulu, lalu menyetujui atau menolak pengajuanmu.
           </span>
         </div>
 
@@ -129,7 +129,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
             <div className="space-y-1.5">
               <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-[#1458BA]" />
-                <span>Photo Session Date</span>
+                <span>Tanggal Sesi Foto</span>
               </label>
               <input
                 type="date"
@@ -142,7 +142,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
             <div className="space-y-1.5">
               <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#1458BA]" />
-                <span>Session Time</span>
+                <span>Jam Sesi</span>
               </label>
               <SessionTimePicker value={sessionTime} onChange={setSessionTime} />
             </div>
@@ -152,7 +152,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
             <div className="space-y-1.5">
               <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#1458BA]" />
-                <span>Campus</span>
+                <span>Kampus</span>
               </label>
               <input
                 type="text"
@@ -165,13 +165,13 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
             <div className="space-y-1.5">
               <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#1458BA]" />
-                <span>Location / Photo Spot</span>
+                <span>Lokasi / Spot Foto</span>
               </label>
               <input
                 type="text"
                 value={photoLocation}
                 onChange={e => setPhotoLocation(e.target.value)}
-                placeholder="E.g. Rectorate Building / Garden"
+                placeholder="Contoh: Gedung Rektorat / Taman"
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] focus:border-[#1C73E8] outline-none"
               />
             </div>
@@ -180,7 +180,7 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
           <div className="space-y-1.5">
             <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
               <Package className="w-3.5 h-3.5 text-[#1458BA]" />
-              <span>Photo Package ({client.region_id === 'surabaya' ? 'Surabaya' : 'Malang'})</span>
+              <span>Paket Foto ({client.region_id === 'surabaya' ? 'Surabaya' : 'Malang'})</span>
             </label>
             {(() => {
               const regionPackages = packages.filter(
@@ -216,26 +216,26 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
           <div className="space-y-1.5">
             <label className="text-[#435E7E] font-semibold flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 text-[#1458BA]" />
-              <span>Concept Notes (Optional)</span>
+              <span>Catatan Konsep (Opsional)</span>
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={e => setNotes(e.target.value)}
-              placeholder="Extra notes for the photo session..."
+              placeholder="Catatan tambahan untuk sesi foto..."
               className="w-full px-3 py-2 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] placeholder:text-[#6C86A6] focus:border-[#1C73E8] focus:bg-white outline-none resize-none transition-colors"
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-[#435E7E] font-semibold block">
-              Reason for Change (Optional)
+              Alasan Perubahan (Opsional)
             </label>
             <input
               type="text"
               value={reason}
               onChange={e => setReason(e.target.value)}
-              placeholder="E.g. The campus graduation date was moved, or I want to upgrade my package"
+              placeholder="Contoh: Tanggal wisuda kampus diundur, atau mau upgrade paket"
               className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F4F9FF] border border-[#CFE3FA] text-[#0E2440] focus:border-[#1C73E8] outline-none"
             />
           </div>
@@ -246,14 +246,14 @@ export const ClientEditRequestModal: React.FC<ClientEditRequestModalProps> = ({
               onClick={onClose}
               className="min-h-[44px] px-4 rounded-xl bg-[#F4F9FF] hover:bg-[#EAF4FF] border border-[#CFE3FA] text-[#435E7E] font-semibold transition-colors cursor-pointer"
             >
-              Cancel
+              Batal
             </button>
             <button
               type="submit"
               className="min-h-[44px] px-5 rounded-xl bg-gradient-to-br from-[#435E7E] to-[#1C73E8] hover:from-[#1C73E8] hover:to-[#1458BA] text-[#0E2440] font-bold flex items-center gap-2 cursor-pointer shadow-lg shadow-[#1C73E8]/25 transition-all"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Request Change</span>
+              <span>Ajukan Perubahan</span>
             </button>
           </div>
         </form>

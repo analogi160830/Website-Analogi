@@ -122,7 +122,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const [sentEarlier, setSentEarlier] = useState<BookingRequest[]>([]);
 
   const stepIds = addons.some(a => !isExtraTime(a.name)) ? ['area', 'paket', 'addon', 'data'] : ['area', 'paket', 'data'];
-  const STEP_LABEL: Record<string, string> = { area: 'Area', paket: 'Package', addon: 'Add-On', data: 'Details' };
+  const STEP_LABEL: Record<string, string> = { area: 'Area', paket: 'Paket', addon: 'Add-On', data: 'Data Diri' };
   const [stepIdx, setStepIdx] = useState(0);
   const safeStepIdx = Math.min(stepIdx, stepIds.length - 1);
   const stepId = stepIds[safeStepIdx];
@@ -190,7 +190,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             ? apiData.addons
             : [];
           if (pkgs.length === 0) {
-            setErrorMsg('Failed to load the package catalog. Reload the page to try again.');
+            setErrorMsg('Katalog paket gagal dimuat. Muat ulang halaman untuk mencoba lagi.');
             return;
           }
           setPackages(pkgs);
@@ -301,7 +301,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const findSessionProblem = (): string => {
     for (let i = 0; i < sessions.length; i++) {
       if (sessions.length > 1 && !sessions[i].sessionTime.trim()) {
-        return `Fill in the time for Session ${i + 1}.`;
+        return `Isi jam untuk Sesi ${i + 1}.`;
       }
     }
     for (let i = 0; i < sessions.length; i++) {
@@ -314,7 +314,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         const same = a.sessionTime.trim() === b.sessionTime.trim();
         const overlap = ra && rb ? ra[0] < rb[1] && rb[0] < ra[1] : same;
         if (overlap) {
-          return `Session ${i + 1} and Session ${j + 1} overlap on the same date. Change one of the times.`;
+          return `Sesi ${i + 1} dan Sesi ${j + 1} bentrok di tanggal yang sama. Ubah salah satu jamnya.`;
         }
       }
     }
@@ -328,7 +328,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     groupId: string
   ): Promise<BookingRequest> => {
     const pkg = packageOf(d);
-    if (!pkg) throw new Error('Please choose a photo package first.');
+    if (!pkg) throw new Error('Pilih paket foto dulu ya.');
     const label = sessionTotal > 1 ? `[Session ${sessionNo} of ${sessionTotal}] ` : '';
     const noteText = `${label}${d.notes.trim()}`.trim();
     const sessionFields =
@@ -369,7 +369,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           created = data.request;
           savedToExpress = true;
         } else if (res.status === 400 || res.status === 429) {
-          serverError = data?.error || 'Invalid reservation form data.';
+          serverError = data?.error || 'Data form reservasi tidak valid.';
         }
       } catch {
         // Lanjut ke penyimpanan langsung Supabase di bawah.
@@ -378,9 +378,9 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     }
 
     if (!created) {
-      if (clientName.trim().length < 2) throw new Error('Full name is required (minimum 2 characters).');
-      if (phone.replace(/\D/g, '').length < 8) throw new Error('Invalid WhatsApp number.');
-      if (campus.trim().length < 2) throw new Error('Campus name is required.');
+      if (clientName.trim().length < 2) throw new Error('Nama lengkap wajib diisi (minimal 2 huruf).');
+      if (phone.replace(/\D/g, '').length < 8) throw new Error('Nomor WhatsApp tidak valid.');
+      if (campus.trim().length < 2) throw new Error('Nama kampus wajib diisi.');
       const now = new Date();
       created = {
         id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -414,8 +414,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       await submitPublicBookingToFirestore(created);
     } catch (cloudErr) {
       if (!savedToExpress) {
-        const detail = cloudErr instanceof Error ? cloudErr.message : 'Failed to save to the cloud database.';
-        throw new Error(`Reservation failed to save to the server (${detail}). Please try again.`);
+        const detail = cloudErr instanceof Error ? cloudErr.message : 'Gagal menyimpan ke database.';
+        throw new Error(`Reservasi gagal tersimpan di server (${detail}). Coba lagi ya.`);
       }
     }
     return created;
@@ -425,7 +425,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
     e.preventDefault();
     setErrorMsg('');
     if (!activePackage) {
-      setErrorMsg('Please choose a photo package first.');
+      setErrorMsg('Pilih paket foto dulu ya.');
       return;
     }
     const problem = findSessionProblem();
@@ -450,10 +450,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             setSessions(prev => prev.slice(done.length));
             setActiveIdx(0);
           }
-          const msg = err instanceof Error ? err.message : 'A connection problem occurred while sending the reservation.';
+          const msg = err instanceof Error ? err.message : 'Koneksi bermasalah saat mengirim reservasi.';
           setErrorMsg(
             done.length > 0
-              ? `${done.length} session(s) sent, but Session ${no} failed: ${msg} Fix it and send again. Sessions already sent won't be sent twice.`
+              ? `${done.length} sesi terkirim, tapi Sesi ${no} gagal: ${msg} Perbaiki lalu kirim lagi. Sesi yang sudah terkirim tidak akan terkirim dua kali.`
               : msg
           );
           return;
@@ -490,13 +490,13 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img src={BRAND.images.logo} alt="Analogi Pict logo" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0" />
+            <img src={BRAND.images.logo} alt="Logo Analogi Pict" className="w-10 h-10 rounded-2xl shadow-[0_8px_20px_-8px_rgba(217,87,127,0.6)] shrink-0" />
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E2440] font-display truncate">
                 Analogi Pict
               </h1>
               <p className="text-[11px] text-[#435E7E] truncate">
-                Reservation Form
+                Form Reservasi
               </p>
             </div>
           </div>
@@ -516,14 +516,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               className="px-3 py-1.5 rounded-lg bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-medium text-[#435E7E] hover:text-[#0E2440] flex items-center gap-1.5 whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Back</span>
+              <span className="hidden sm:inline">Kembali</span>
             </button>
           </div>
         </div>
       </header>
 
       {submittedRequests.length === 0 && (
-        <section aria-label="Intro" className="relative overflow-hidden">
+        <section aria-label="Pembuka" className="relative overflow-hidden">
           <div className="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 pt-28 sm:pt-32 pb-10 grid md:grid-cols-[1.1fr_1fr] gap-10 items-center">
             <div>
               <div className="hero-rise flex items-center gap-3" style={{ animationDelay: '0.1s' }}>
@@ -536,27 +536,27 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 className="hero-rise mt-5 font-display font-extrabold leading-[1.02] tracking-[-0.035em] text-[#0E2440] text-[clamp(2.3rem,5vw,3.9rem)]"
                 style={{ animationDelay: '0.22s' }}
               >
-                Your big day,
+                Hari besarmu,
               </h2>
               <p
                 className="hero-rise font-['Playfair_Display'] italic font-medium leading-[1.05] text-[clamp(2.3rem,5vw,3.9rem)] bg-gradient-to-r from-[#1C73E8] via-[#3898EC] to-[#60A5FA] bg-clip-text text-transparent pb-2"
                 style={{ animationDelay: '0.34s' }}
               >
-                beautifully framed.
+                terabadikan dengan indah.
               </p>
               <p className="hero-rise mt-4 max-w-md text-[15px] leading-relaxed text-[#435E7E]" style={{ animationDelay: '0.46s' }}>
-                You've dreamed of this day for years. We turn it into portraits that feel real, warm, cinematic, and yours to keep forever.
+                Hari yang sudah lama kamu impikan. Kami abadikan jadi potret yang terasa nyata, hangat, sinematik, dan bisa kamu simpan selamanya.
               </p>
               <div className="hero-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-3" style={{ animationDelay: '0.6s' }}>
                 <a
                   href="#wizard-top"
                   className="group inline-flex items-center gap-3 px-6 py-3.5 rounded-full bg-gradient-to-r from-[#E2628B] to-[#4BA3F7] text-white text-xs font-extrabold uppercase tracking-[0.2em] shadow-[0_14px_30px_-14px_rgba(217,87,127,0.95)] transition-all hover:brightness-105"
                 >
-                  Start Reservation
+                  Mulai Reservasi
                   <span className="transition-transform group-hover:translate-y-0.5">↓</span>
                 </a>
                 <p className="text-xs text-[#435E7E]">
-                  <span className="font-bold text-[#0E2440]">Rp 100.000 deposit</span> locks in your date
+                  <span className="font-bold text-[#0E2440]">DP Rp 100.000</span> untuk mengunci tanggalmu
                 </p>
               </div>
             </div>
@@ -584,16 +584,16 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             </div>
             <div className="space-y-2">
               <span className="text-[11px] text-[#1458BA]">
-                Reservation Received
+                Reservasi Diterima
               </span>
               <h2 className="text-xl font-bold text-[#0E2440]">
-                Thank you, {submittedRequests[0].client_name}!
+                Terima kasih, {submittedRequests[0].client_name}!
               </h2>
               <p className="text-xs text-[#6C86A6] leading-relaxed">
                 {submittedRequests.length > 1
-                  ? `${submittedRequests.length} session(s) have entered the official Analogi Pict admin queue. `
-                  : 'Your reservation has entered the official Analogi Pict admin queue. '}
-                Your queue slot is held for <strong>3 calendar days</strong> until the Rp 100.000 deposit is verified by the admin via WhatsApp.
+                  ? `${submittedRequests.length} sesi sudah masuk antrean resmi admin Analogi Pict. `
+                  : 'Reservasimu sudah masuk antrean resmi admin Analogi Pict. '}
+                Slot antreanmu ditahan selama <strong>3 hari kalender</strong> sampai DP Rp 100.000 diverifikasi admin lewat WhatsApp.
               </p>
             </div>
 
@@ -602,21 +602,21 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 <div key={r.id} className="p-4 bg-[#F4F9FF] border border-[#CFE3FA] rounded-xl space-y-2 text-xs">
                   {submittedRequests.length > 1 && (
                     <span className="inline-block px-2 py-0.5 rounded-md bg-[#1C73E8]/15 border border-[#1C73E8]/40 text-[10px] font-mono font-bold text-[#1458BA]">
-                      SESSION {i + 1} OF {submittedRequests.length}
+                      SESI {i + 1} DARI {submittedRequests.length}
                     </span>
                   )}
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6C86A6]">Area & Campus</span>
+                    <span className="text-[#6C86A6]">Area & Kampus</span>
                     <span className="font-semibold text-[#0E2440] text-right">
                       {r.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {r.campus}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6C86A6]">Selected Package</span>
+                    <span className="text-[#6C86A6]">Paket Dipilih</span>
                     <span className="font-semibold text-[#1458BA] text-right">{r.package_name}</span>
                   </div>
                   {[
-                    { label: 'Extra Time', items: (r.selected_addons || []).filter(isExtraTime) },
+                    { label: 'Tambahan Waktu', items: (r.selected_addons || []).filter(isExtraTime) },
                     { label: 'Add-On', items: (r.selected_addons || []).filter(n => !isExtraTime(n)) }
                   ]
                     .filter(row => row.items.length > 0)
@@ -628,7 +628,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     ))}
                   {r.photo_date && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#6C86A6]">Session Plan</span>
+                      <span className="text-[#6C86A6]">Rencana Sesi</span>
                       <span className="font-mono text-[#0E2440] text-right">
                         {formatDateIndo(r.photo_date)} ({r.session_time || '-'})
                       </span>
@@ -636,18 +636,18 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   )}
                   {r.photo_location && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-[#6C86A6]">Location</span>
+                      <span className="text-[#6C86A6]">Lokasi</span>
                       <span className="text-[#0E2440] text-right">{r.photo_location}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-2 pt-1.5 border-t border-[#CFE3FA]">
-                    <span className="text-[#6C86A6]">Estimated</span>
+                    <span className="text-[#6C86A6]">Estimasi</span>
                     <span className="font-mono font-bold text-[#1458BA]">{formatRupiah(r.total_price)}</span>
                   </div>
                 </div>
               ))}
               <div className="px-4 py-3 bg-[#F4F9FF] border border-[#1C73E8]/30 rounded-xl flex justify-between items-center">
-                <span className="text-[#6C86A6] font-semibold text-xs">Estimated Total</span>
+                <span className="text-[#6C86A6] font-semibold text-xs">Estimasi Total</span>
                 <span className="font-mono text-base font-bold text-[#1458BA]">
                   {formatRupiah(submittedRequests.reduce((sum, r) => sum + (r.total_price || 0), 0))}
                 </span>
@@ -655,7 +655,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               <div className="p-3.5 bg-white border border-[#CFE3FA] rounded-xl space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-[#6C86A6] block text-[11px]">Deposit transfer to lock your date (Rp 100.000)</span>
+                    <span className="text-[#6C86A6] block text-[11px]">Transfer DP untuk mengunci tanggalmu (Rp 100.000)</span>
                     <span className="font-mono font-bold text-[#0E2440]">{BRAND.bank.name} {BRAND.bank.accountNumber}</span>
                     <span className="text-[#6C86A6] block text-[11px]">a/n {BRAND.bank.accountHolder}</span>
                   </div>
@@ -673,11 +673,11 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         document.execCommand('copy');
                         document.body.removeChild(ta);
                       }
-                      window.alert('Account number copied!');
+                      window.alert('Nomor rekening disalin!');
                     }}
                     className="px-3 py-1.5 rounded-lg bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#1C73E8]/40 text-[#1458BA] font-bold shrink-0 cursor-pointer"
                   >
-                    Copy account
+                    Salin rekening
                   </button>
                 </div>
               </div>
@@ -700,7 +700,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
             >
               <Send className="w-4 h-4" />
-              <span>Confirm &amp; Send Deposit Proof via WhatsApp</span>
+              <span>Konfirmasi &amp; Kirim Bukti DP lewat WhatsApp</span>
             </a>
 
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
@@ -709,14 +709,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 onClick={handleResetNewBooking}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-white/84 backdrop-blur-xl hover:bg-[#EAF4FF] border border-[#CFE3FA] text-xs font-semibold text-[#0E2440]"
               >
-                Make Another Reservation
+                Buat Reservasi Lain
               </button>
               <button
                 type="button"
                 onClick={onOpenClientPortal}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-white hover:bg-[#EAF4FF] text-xs font-bold text-[#0E2440]"
               >
-                Already Have an ID? Open Client Portal
+                Sudah Punya ID? Buka Portal Klien
               </button>
             </div>
           </div>
@@ -764,7 +764,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               </div>
             )}
 
-            <section aria-label="Booking sessions" className="space-y-3">
+            <section aria-label="Sesi booking" className="space-y-3">
               <div className="flex flex-wrap items-stretch gap-2" role="tablist">
                 {sessions.map((d, i) => {
                   const isActive = i === activeIdx;
@@ -784,7 +784,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         onClick={() => setActiveIdx(i)}
                         className="px-3.5 py-2 text-left"
                       >
-                        <span className="block font-bold tracking-wider">Session {i + 1}</span>
+                        <span className="block font-bold tracking-wider">Sesi {i + 1}</span>
                         <span className="block text-[10px] opacity-80">
                           {d.region === 'surabaya' ? 'Surabaya' : 'Malang'} · {packageOf(d)?.name || '-'}
                           {d.sessionTime.trim() ? ` · ${d.sessionTime.trim()}` : ''}
@@ -793,7 +793,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       {sessions.length > 1 && (
                         <button
                           type="button"
-                          aria-label={`Remove Session ${i + 1}`}
+                          aria-label={`Hapus Sesi ${i + 1}`}
                           onClick={() => removeSession(i)}
                           className="px-2.5 py-2 text-[#6C86A6] hover:text-rose-700"
                         >
@@ -810,16 +810,16 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   className="px-4 py-2 rounded-lg border border-dashed border-[#1C73E8]/60 text-[#1458BA] hover:bg-[#1C73E8]/10 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Session</span>
+                  <span>Tambah Sesi</span>
                 </button>
               </div>
               <p className="text-[11px] text-[#6C86A6]">
                 {multi ? (
                   <>
-                    Currently editing <strong className="text-[#1458BA]">Session {activeIdx + 1}</strong> of {sessions.length}. Each session has its own area, package, time, and location. Click a session tab to change it any time.
+                    Sedang mengisi <strong className="text-[#1458BA]">Sesi {activeIdx + 1}</strong> dari {sessions.length}. Tiap sesi punya area, paket, jam, dan lokasinya sendiri. Klik tab sesi untuk mengubahnya kapan saja.
                   </>
                 ) : (
-                  'Want more than one shoot, e.g. morning and afternoon? Add another session; each can have a different area, package, and time.'
+                  'Mau foto lebih dari sekali, misalnya pagi dan sore? Tambah sesi lagi; tiap sesi bisa beda area, paket, dan jam.'
                 )}
               </p>
             </section>
@@ -830,10 +830,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div className="flex items-end justify-between gap-2">
                   <div id="sec-area" className="scroll-mt-8 space-y-1.5">
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Area</h2>
-                  <p className="text-xs sm:text-sm text-[#6C86A6]">Where would you like to be captured? Prices depend on the area.</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Pilih Area</h2>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Mau difoto di mana? Harga menyesuaikan area.</p>
                 </div>
-                  <span className="text-[11px] text-[#435E7E] hidden sm:block">Prices depend on the area</span>
+                  <span className="text-[11px] text-[#435E7E] hidden sm:block">Harga menyesuaikan area</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {(['malang', 'surabaya'] as Region[]).map(r => (
@@ -852,8 +852,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                       </span>
                       <span className="block text-[11px] opacity-80 mt-1.5">
                         {r === 'malang'
-                          ? 'UB, UM, UMM, UIN, Polinema, etc.'
-                          : 'UNAIR, ITS, UNESA, UPN, UINSA, etc.'}
+                          ? 'UB, UM, UMM, UIN, Polinema, dll.'
+                          : 'UNAIR, ITS, UNESA, UPN, UINSA, dll.'}
                       </span>
                     </button>
                   ))}
@@ -864,13 +864,13 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
               {stepId === 'paket' && (
               <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                 <div id="sec-paket" className="scroll-mt-8 space-y-1.5">
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Choose Package</h2>
-                  <p className="text-xs sm:text-sm text-[#6C86A6]">Choose the package that best fits your story.</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Pilih Paket</h2>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Pilih paket yang paling pas dengan ceritamu.</p>
                 </div>
                 {isLoadingCatalog ? (
                   <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#435E7E]">
                     <Loader2 className="w-4 h-4 animate-spin text-[#1458BA]" />
-                    <span>Loading active packages...</span>
+                    <span>Memuat paket yang tersedia...</span>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -897,7 +897,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                             {pkg.description}
                           </p>
                           <span className="text-[10px] font-mono text-[#1458BA]">
-                            Edit Quota: {pkg.edit_quota} Photos
+                            Kuota Edit: {pkg.edit_quota} Foto
                           </span>
                         </button>
                       );
@@ -907,9 +907,9 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 {regionAddons.some(a => isExtraTime(a.name)) && (
                   <div className="space-y-2.5">
                     <div className="space-y-1">
-                      <h3 className="text-sm font-extrabold uppercase tracking-wide text-[#0E2440]">Extra Time</h3>
+                      <h3 className="text-sm font-extrabold uppercase tracking-wide text-[#0E2440]">Tambahan Waktu</h3>
                       <p className="text-xs text-[#6C86A6]">
-                        Optional. An extra session after the main one; it can have a different photographer.
+                        Opsional. Sesi tambahan setelah sesi utama; bisa dengan fotografer berbeda.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -924,7 +924,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 <section className="pt-5 border-t border-[#CFE3FA]/15 space-y-5">
                   <div id="sec-addon" className="scroll-mt-8 space-y-1.5">
                   <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Add-On</h2>
-                  <p className="text-xs sm:text-sm text-[#6C86A6]">Optional extras for a more complete result.</p>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Tambahan opsional untuk hasil yang lebih lengkap.</p>
                 </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {regionAddons.filter(a => !isExtraTime(a.name)).map(addonOption)}
@@ -937,8 +937,8 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
             <div className="max-w-2xl mx-auto w-full space-y-5">
               <section className="p-6 bg-[#F4F9FF]/75 backdrop-blur-md border border-[#CFE3FA]/10 rounded-2xl shadow-2xl space-y-5">
                 <div id="sec-data" className="scroll-mt-8 space-y-1.5">
-                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Details & Schedule</h2>
-                  <p className="text-xs sm:text-sm text-[#6C86A6]">Last step. Fill in your details and schedule, then submit.</p>
+                  <h2 className="text-2xl sm:text-4xl font-extrabold uppercase tracking-tight text-[#0E2440]">Data Diri & Jadwal</h2>
+                  <p className="text-xs sm:text-sm text-[#6C86A6]">Langkah terakhir. Isi data diri dan jadwalmu, lalu kirim.</p>
                 </div>
 
                 {errorMsg && (
@@ -955,14 +955,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   <div className="space-y-1">
                     <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                       <User className="w-3.5 h-3.5 text-[#1458BA]" />
-                      <span>Graduate's Full Name *</span>
+                      <span>Nama Lengkap Wisudawan *</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={clientName}
                       onChange={e => setClientName(e.target.value)}
-                      placeholder="e.g. Alya Putri Rahmadani"
+                      placeholder="contoh: Alya Putri Rahmadani"
                       className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
@@ -971,7 +971,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     <div className="space-y-1">
                       <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5 text-[#1458BA]" />
-                        <span>WhatsApp Number *</span>
+                        <span>Nomor WhatsApp *</span>
                       </label>
                       <input
                         type="tel"
@@ -996,13 +996,13 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
 
                   <div className="space-y-1">
                     <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">
-                      Email (optional · for Google Portal Login &amp; photo updates)
+                      Email (opsional · untuk masuk portal dengan Google &amp; kabar foto)
                     </label>
                     <input
                       type="email"
                       value={email}
                       onChange={e => setEmail(e.target.value)}
-                      placeholder="you@gmail.com"
+                      placeholder="kamu@gmail.com"
                       className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
@@ -1010,14 +1010,14 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   <div className="space-y-1">
                     <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                       <GraduationCap className="w-3.5 h-3.5 text-[#1458BA]" />
-                      <span>Campus Name *</span>
+                      <span>Nama Kampus *</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={campus}
                       onChange={e => setCampus(e.target.value)}
-                      placeholder="e.g. Universitas Brawijaya"
+                      placeholder="contoh: Universitas Brawijaya"
                       className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
@@ -1026,7 +1026,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     <div className="space-y-1">
                       <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-[#1458BA]" />
-                        <span>Photo Date</span>
+                        <span>Tanggal Foto</span>
                       </label>
                       <input
                         type="date"
@@ -1038,7 +1038,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     <div className="space-y-1.5">
                       <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#1458BA]" />
-                        <span>Session Time</span>
+                        <span>Jam Sesi</span>
                       </label>
                       <SessionTimePicker light value={sessionTime} onChange={setSessionTime} />
                     </div>
@@ -1047,24 +1047,24 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   <div className="space-y-1">
                     <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-[#1458BA]" />
-                      <span>Location / Photo Spot</span>
+                      <span>Lokasi / Spot Foto</span>
                     </label>
                     <input
                       type="text"
                       value={photoLocation}
                       onChange={e => setPhotoLocation(e.target.value)}
-                      placeholder="Rectorate Building, Campus Garden, etc."
+                      placeholder="Gedung Rektorat, Taman Kampus, dll."
                       className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">Concept Notes</label>
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">Catatan Konsep</label>
                     <textarea
                       rows={2}
                       value={notes}
                       onChange={e => setNotes(e.target.value)}
-                      placeholder="Pose requests, photos with parents, etc."
+                      placeholder="Request pose, foto bersama orang tua, dll."
                       className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA]/25 rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8] resize-none"
                     />
                   </div>
@@ -1074,9 +1074,9 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   {sessions.map((d, i) => (
                     <div key={d.key} className="flex justify-between gap-2">
                       <span className="text-[#6C86A6]">
-                        {multi ? `Session ${i + 1} · ` : 'Package · '}
+                        {multi ? `Sesi ${i + 1} · ` : 'Paket · '}
                         {packageOf(d)?.name || '-'}
-                        {d.addons.some(isExtraTime) ? ' + Extra Time' : ''}
+                        {d.addons.some(isExtraTime) ? ' + Tambahan Waktu' : ''}
                         {d.addons.filter(n => !isExtraTime(n)).length > 0
                           ? ` + ${d.addons.filter(n => !isExtraTime(n)).length} add-on`
                           : ''}
@@ -1085,18 +1085,18 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     </div>
                   ))}
                   <div className="pt-2 border-t border-[#CFE3FA] flex justify-between items-center">
-                    <span className="font-bold text-[#1458BA]">Estimated Total</span>
+                    <span className="font-bold text-[#1458BA]">Estimasi Total</span>
                     <span className="font-mono text-base font-bold text-[#1458BA]">
                       {formatRupiah(totalPrice)}
                     </span>
                   </div>
                   <p className="text-[10px] text-[#6C86A6] pt-1">
-                    The Rp 100.000 schedule-locking deposit is paid after admin confirmation.
-                    {multi ? ' The admin will confirm the deposit for each session via WhatsApp.' : ''}
+                    DP Rp 100.000 untuk mengunci jadwal dibayar setelah dikonfirmasi admin.
+                    {multi ? ' Admin akan mengonfirmasi DP tiap sesi lewat WhatsApp.' : ''}
                   </p>
                   <div className="mt-2 p-3 rounded-lg bg-white/84 backdrop-blur-xl border border-[#1C73E8]/30 space-y-1">
                     <p className="text-[10px] tracking-wider text-[#6C86A6] font-semibold">
-                      Deposit Payment Account
+                      Rekening Pembayaran DP
                     </p>
                     <p className="text-xs font-bold text-[#1458BA]">{BRAND.bank.name}</p>
                     <div className="flex items-center justify-between gap-2">
@@ -1110,7 +1110,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         }}
                         className="px-2 py-1 text-[10px] font-semibold rounded-md border border-[#1C73E8]/40 text-[#1458BA] hover:bg-[#1C73E8]/10"
                       >
-                        Copy
+                        Salin
                       </button>
                     </div>
                     <p className="text-[11px] text-[#435E7E]">a.n. {BRAND.bank.accountHolder}</p>
@@ -1131,10 +1131,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                   className="px-4 py-3 rounded-lg border border-[#CFE3FA]/20 text-xs font-bold uppercase tracking-widest text-[#0E2440] hover:border-[#CFE3FA]/50 disabled:opacity-30 disabled:cursor-not-allowed"
                 >
                   <ArrowLeft className="w-4 h-4 sm:hidden" />
-                  <span className="hidden sm:inline">Previous</span>
+                  <span className="hidden sm:inline">Sebelumnya</span>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[10px] text-[#6C86A6]">Estimated Total</p>
+                  <p className="text-[10px] text-[#6C86A6]">Estimasi Total</p>
                   <p className="font-mono text-base sm:text-lg font-bold text-[#1458BA] truncate">
                     {formatRupiah(totalPrice)}
                   </p>
@@ -1149,10 +1149,10 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>
                       {isSubmitting
-                        ? 'Sending...'
+                        ? 'Mengirim...'
                         : multi
-                        ? `Send ${sessions.length} Sessions`
-                        : 'Submit Booking'}
+                        ? `Kirim ${sessions.length} Sesi`
+                        : 'Kirim Booking'}
                     </span>
                   </button>
                 ) : (
@@ -1163,7 +1163,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                     disabled={stepId === 'paket' && !activePackage}
                     className="px-5 sm:px-8 py-3 bg-white hover:bg-[#EAF4FF] text-[#0E2440] text-xs font-extrabold rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Next
+                    Lanjut
                   </button>
                 )}
               </div>

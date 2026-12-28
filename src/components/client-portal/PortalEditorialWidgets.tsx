@@ -2,27 +2,27 @@ import React from 'react';
 import { Check, CalendarDays } from 'lucide-react';
 import { BRAND } from '../../config/brand';
 
-const ID_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ID_DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const ID_MONTHS = [
-  'January',
-  'February',
-  'March',
+  'Januari',
+  'Februari',
+  'Maret',
   'April',
-  'May',
-  'June',
-  'July',
-  'August',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
   'September',
-  'October',
+  'Oktober',
   'November',
-  'December'
+  'Desember'
 ];
 
 export function parseTicketDateParts(isoDate?: string): {
   dayNum: string;
   weekdayMonthYear: string;
 } {
-  if (!isoDate) return { dayNum: '-', weekdayMonthYear: 'Date not set' };
+  if (!isoDate) return { dayNum: '-', weekdayMonthYear: 'Tanggal belum diatur' };
   const clean = isoDate.slice(0, 10);
   const parts = clean.split('-').map(Number);
   if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) {
@@ -58,7 +58,7 @@ interface FilmstripStepperProps {
 }
 
 
-const STEP_DOT_LABELS = ['Booked', 'Session', 'Gallery', 'Selection', 'Editing', 'Results', 'Done'];
+const STEP_DOT_LABELS = ['Booking', 'Sesi', 'Galeri', 'Pilih', 'Edit', 'Hasil', 'Selesai'];
 
 export const PortalFilmstripStepper: React.FC<FilmstripStepperProps> = ({
   currentStep,
@@ -69,7 +69,7 @@ export const PortalFilmstripStepper: React.FC<FilmstripStepperProps> = ({
   const progressPct = total > 1 ? ((Math.min(currentStep, total) - 1) / (total - 1)) * 100 : 0;
 
   return (
-    <div aria-label={`Session progress, stage ${currentStep} of ${total}: ${activeMeta.shortLabel}`}>
+    <div aria-label={`Progres sesi, tahap ${currentStep} dari ${total}: ${activeMeta.shortLabel}`}>
       {/* HP: bar tipis 7 segmen + keterangan tahap */}
       <div className="sm:hidden">
         <div className="grid grid-cols-7 gap-[5px]" aria-hidden="true">
@@ -82,7 +82,7 @@ export const PortalFilmstripStepper: React.FC<FilmstripStepperProps> = ({
         </div>
         <div className="mt-2.5 flex items-center justify-between gap-2 text-[13px]">
           <span className="text-[#6C86A6]">
-            Step {currentStep} of {total}
+            Tahap {currentStep} dari {total}
           </span>
           <span className="text-[#0E2440] font-semibold truncate">{activeMeta.shortLabel}</span>
         </div>
@@ -161,31 +161,31 @@ export const PortalSessionCountdown: React.FC<PortalSessionCountdownProps> = ({
     ? sessionTime.toUpperCase().includes('WIB')
       ? sessionTime
       : `${sessionTime} WIB`
-    : 'Time to be confirmed';
+    : 'Jam menyusul';
 
   let big = '';
   let unit = '';
   let sub = '';
   if (days === null) {
     big = '–';
-    unit = 'date to be set';
-    sub = 'The admin will confirm your session date soon.';
+    unit = 'tanggal menyusul';
+    sub = 'Admin akan segera mengonfirmasi tanggal sesimu.';
   } else if (days > 1) {
     big = String(days);
-    unit = 'days to go';
-    sub = 'until your graduation photo session.';
+    unit = 'hari lagi';
+    sub = 'menuju sesi foto wisudamu.';
   } else if (days === 1) {
     big = '1';
-    unit = 'day to go';
-    sub = 'Your graduation photo session is tomorrow.';
+    unit = 'hari lagi';
+    sub = 'Sesi foto wisudamu besok.';
   } else if (days === 0) {
-    big = 'Today';
+    big = 'Hari ini';
     unit = '';
-    sub = "It's your graduation photo session day.";
+    sub = 'Hari ini jadwal sesi foto wisudamu.';
   } else {
     big = String(Math.abs(days));
-    unit = Math.abs(days) === 1 ? 'day ago' : 'days ago';
-    sub = 'Your photos will appear here once the photographer uploads them.';
+    unit = 'hari yang lalu';
+    sub = 'Fotomu akan muncul di sini setelah diunggah fotografer.';
   }
 
   return (
@@ -241,7 +241,7 @@ export const PortalTicketCard: React.FC<PortalTicketCardProps> = ({
     ? sessionTime.toUpperCase().includes('WIB')
       ? sessionTime
       : `${sessionTime} WIB`
-    : 'Time to be confirmed';
+    : 'Jam menyusul';
 
   return (
     <div className="relative rounded-[20px] bg-[#F4F9FF] border border-[#CFE3FA] overflow-hidden">
@@ -372,7 +372,7 @@ export const PortalDeliveryBoxCard: React.FC<PortalDeliveryBoxCardProps> = ({
             {/* White Shipping Label */}
             <div className="relative z-10 bg-[#F4F9FF] rounded-[8px] px-3 py-2.5 w-[74%] shadow-xs border border-black/[0.05]">
               <div className="text-[12px] font-bold text-[#0E2440] leading-tight">
-                Edited Photos
+                Foto Edit
               </div>
               <div className="text-[10.5px] text-[#6C86A6] mt-0.5 truncate">
                 {shortName} · {editedCount} file
@@ -562,7 +562,7 @@ export const PortalSlideToConfirm: React.FC<PortalSlideToConfirmProps> = ({
         className="relative z-10 w-full pl-14 pr-10 text-center text-[14px] sm:text-[14.5px] font-semibold text-[#0E2440] pointer-events-none truncate transition-opacity duration-200"
         style={{ opacity: confirmed || loading ? 1 : Math.max(0.25, 1 - progress * 0.9) }}
       >
-        {loading ? loadingLabel : confirmed ? 'Done!' : label}
+        {loading ? loadingLabel : confirmed ? 'Selesai!' : label}
       </div>
 
       {/* Subtle Directional Chevrons on Right */}

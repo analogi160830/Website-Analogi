@@ -851,7 +851,7 @@ const PORT = Number(process.env.PORT) || 3000;
       const ipKey = `public-booking:${req.ip || 'unknown'}`;
       if (!checkAuthRateLimit(ipKey, 12, 10 * 60 * 1000)) {
         res.status(429).json({
-          error: 'Too many form submissions in a short time. Please try again in a few minutes.'
+          error: 'Terlalu banyak pengiriman form dalam waktu singkat. Coba lagi beberapa menit lagi.'
         });
         return;
       }
@@ -861,6 +861,8 @@ const PORT = Number(process.env.PORT) || 3000;
       const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
       const normalizedPhoneDigits = rawPhone.replace(/\D/g, '');
       const instagram = typeof body.instagram === 'string' ? body.instagram.trim() : '';
+      const emailRaw = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 120) : '';
+      const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : '';
       const campus = typeof body.campus === 'string' ? body.campus.trim() : '';
       const region = body.region === 'surabaya' ? 'surabaya' : 'malang';
       const packageId = typeof body.package_id === 'string' ? body.package_id.trim() : '';
@@ -882,15 +884,15 @@ const PORT = Number(process.env.PORT) || 3000;
         : [];
 
       if (clientName.length < 2) {
-        res.status(400).json({ error: 'Full name is required (minimum 2 characters).' });
+        res.status(400).json({ error: 'Nama lengkap wajib diisi (minimal 2 huruf).' });
         return;
       }
       if (normalizedPhoneDigits.length < 8) {
-        res.status(400).json({ error: 'Invalid WhatsApp number.' });
+        res.status(400).json({ error: 'Nomor WhatsApp tidak valid.' });
         return;
       }
       if (campus.length < 2) {
-        res.status(400).json({ error: 'Campus name is required.' });
+        res.status(400).json({ error: 'Nama kampus wajib diisi.' });
         return;
       }
 
@@ -902,7 +904,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
       const selectedPkg = catalogPackages.find(p => p.id === packageId && p.region === region);
       if (!selectedPkg) {
-        res.status(400).json({ error: 'The selected package is invalid or not available for the chosen area.' });
+        res.status(400).json({ error: 'Paket yang dipilih tidak valid atau tidak tersedia untuk area ini.' });
         return;
       }
 
@@ -934,6 +936,7 @@ const PORT = Number(process.env.PORT) || 3000;
         client_name: clientName,
         phone: rawPhone,
         instagram: instagram || undefined,
+        email: email || undefined,
         campus,
         region,
         package_id: selectedPkg.id,
@@ -986,7 +989,7 @@ const PORT = Number(process.env.PORT) || 3000;
       res.status(201).json({ ok: true, request: newRequest });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to submit the reservation form.'
+        error: err instanceof Error ? err.message : 'Form reservasi gagal dikirim.'
       });
     }
   });
@@ -997,7 +1000,7 @@ const PORT = Number(process.env.PORT) || 3000;
       const ipKey = `portal:${req.ip || 'unknown'}`;
       if (!checkAuthRateLimit(ipKey, 20, 5 * 60 * 1000)) {
         res.status(429).json({
-          error: 'Too many PIN attempts. Please wait a few minutes.'
+          error: 'Terlalu banyak percobaan PIN. Tunggu beberapa menit ya.'
         });
         return;
       }
@@ -1007,7 +1010,7 @@ const PORT = Number(process.env.PORT) || 3000;
       const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
 
       if (!query || !pin) {
-        res.status(400).json({ error: 'Please enter your Client ID and access PIN first.' });
+        res.status(400).json({ error: 'Masukkan ID Klien dan PIN akses dulu ya.' });
         return;
       }
 
@@ -1027,7 +1030,7 @@ const PORT = Number(process.env.PORT) || 3000;
       if (!matched) {
         res.status(401).json({
           error:
-            'Invalid Client ID or access PIN. Make sure your ID (e.g. 001 / AP001-120127) and 5-digit PIN are correct.'
+            'ID Klien atau PIN salah. Pastikan ID (contoh 001 / AP001-120127) dan PIN 5 angka sudah benar.'
         });
         return;
       }
@@ -1053,7 +1056,7 @@ const PORT = Number(process.env.PORT) || 3000;
       });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to verify portal access.'
+        error: err instanceof Error ? err.message : 'Gagal memeriksa akses portal.'
       });
     }
   });
@@ -1066,7 +1069,7 @@ const PORT = Number(process.env.PORT) || 3000;
       const cooldown = checkPortalCooldown(rateKeys);
       if (!cooldown.allowed) {
         res.status(429).json({
-          error: `Too many Google login attempts. Wait ${cooldown.retryAfterSeconds}s.`,
+          error: `Terlalu banyak percobaan masuk dengan Google. Tunggu ${cooldown.retryAfterSeconds} detik.`,
           retryAfterSeconds: cooldown.retryAfterSeconds
         });
         return;
@@ -1078,7 +1081,7 @@ const PORT = Number(process.env.PORT) || 3000;
         typeof req.body?.selectedClientId === 'string' ? req.body.selectedClientId.trim() : '';
 
       if (!supabaseAccessToken) {
-        res.status(400).json({ error: 'Google session token is missing.' });
+        res.status(400).json({ error: 'Token sesi Google tidak ada.' });
         return;
       }
 
@@ -1086,7 +1089,7 @@ const PORT = Number(process.env.PORT) || 3000;
       if (!verifiedEmail) {
         recordPortalFailure(rateKeys);
         res.status(401).json({
-          error: 'Google session is invalid or expired. Please sign in with Google again.'
+          error: 'Sesi Google tidak valid atau kedaluwarsa. Silakan masuk dengan Google lagi.'
         });
         return;
       }
@@ -1103,7 +1106,7 @@ const PORT = Number(process.env.PORT) || 3000;
           ok: false,
           code: 'NO_BOOKING_FOR_EMAIL',
           email: verifiedEmail,
-          error: `Email ${verifiedEmail} is not linked to any booking yet. Sign in using your Client ID + PIN or contact Admin on WhatsApp.`
+          error: `Email ${verifiedEmail} belum terhubung dengan booking mana pun. Masuk dengan ID Klien + PIN atau hubungi Admin lewat WhatsApp.`
         });
         return;
       }
@@ -1134,7 +1137,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
       if (!chosen) {
         res.status(403).json({
-          error: 'Selected booking does not belong to this Google account.'
+          error: 'Booking yang dipilih bukan milik akun Google ini.'
         });
         return;
       }
@@ -1160,7 +1163,7 @@ const PORT = Number(process.env.PORT) || 3000;
       });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to process Google login.'
+        error: err instanceof Error ? err.message : 'Gagal memproses masuk dengan Google.'
       });
     }
   });
@@ -1209,6 +1212,7 @@ const PORT = Number(process.env.PORT) || 3000;
       const portalUrl = typeof req.body?.portalUrl === 'string' ? req.body.portalUrl : undefined;
 
       const validStages: ClientEmailStage[] = [
+        'booking_confirmed',
         'pelunasan',
         'foto_siap',
         'progres_edit',
@@ -1260,7 +1264,7 @@ const PORT = Number(process.env.PORT) || 3000;
           : undefined;
 
       if (!question || question.length < 2) {
-        res.status(400).json({ error: 'Please type a question first.' });
+        res.status(400).json({ error: 'Tulis pertanyaannya dulu ya.' });
         return;
       }
 
@@ -1298,7 +1302,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
           const completion = await ai.models.generateContent({
             model: 'gemini-2.5-flash-lite',
-            contents: `You are the friendly Client Portal assistant for Analogi Pict (graduation photography in Malang & Surabaya). Reply concisely in the same language as the user (English or Indonesian). Do not invent policies not listed below; if unsure, advise contacting Admin on WhatsApp.\n\nReference FAQs:\n${faqRef}${ctxText}\n\nClient question: ${question}`
+            contents: `You are the friendly Client Portal assistant for Analogi Pict (graduation photography in Malang & Surabaya). Reply concisely in casual-polite Indonesian (use \"kamu\"), unless the client writes in English, then reply in English. Do not invent policies not listed below; if unsure, advise contacting Admin on WhatsApp.\n\nReference FAQs:\n${faqRef}${ctxText}\n\nClient question: ${question}`
           });
           const candidate = (completion.text || '').trim();
           if (candidate) {
@@ -1347,13 +1351,13 @@ const PORT = Number(process.env.PORT) || 3000;
         score: evalResult.topScore,
         answer:
           aiRemaining <= 0
-            ? 'You have reached the quick AI reply limit for this session. Please tap the WhatsApp Admin button below so our team can help you directly.'
-            : 'I could not find an exact FAQ match for that question yet. Please tap the WhatsApp Admin button below and our team will assist you right away.',
+            ? 'Jatah jawaban AI untuk sesi ini sudah habis. Silakan ketuk tombol WhatsApp Admin di bawah supaya tim kami bisa langsung membantu.'
+            : 'Belum ada jawaban FAQ yang pas untuk pertanyaan itu. Silakan ketuk tombol WhatsApp Admin di bawah, tim kami akan segera membantu.',
         aiRemaining
       });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to process chat message.'
+        error: err instanceof Error ? err.message : 'Gagal memproses pesan chat.'
       });
     }
   });
@@ -1818,7 +1822,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
       if (!isAuthorizedForClient) {
         res.status(401).json({
-          error: 'Portal session is invalid. Please sign in again with your Client ID and PIN.'
+          error: 'Sesi portal tidak valid. Silakan masuk ulang dengan ID Klien dan PIN.'
         });
         return;
       }
@@ -1920,7 +1924,7 @@ const PORT = Number(process.env.PORT) || 3000;
             : undefined;
         const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 600) : '';
         if (rating === undefined) {
-          res.status(400).json({ error: 'Rating must be between 1 and 5 stars.' });
+          res.status(400).json({ error: 'Nilai harus 1 sampai 5 bintang.' });
           return;
         }
         updated = {
@@ -2033,7 +2037,7 @@ const PORT = Number(process.env.PORT) || 3000;
       res.json({ ok: true, client: updated });
     } catch (err) {
       res.status(500).json({
-        error: err instanceof Error ? err.message : 'Failed to process the client portal action.'
+        error: err instanceof Error ? err.message : 'Gagal memproses aksi di Portal Klien.'
       });
     }
   });

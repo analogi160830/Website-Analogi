@@ -28,71 +28,71 @@ const CLIENT_FAQ_ITEMS: FaqItem[] = [
   {
     id: 'faq-pilih-foto',
     category: 'seleksi',
-    question: 'How do I choose photos to be edited in this portal?',
+    question: 'Bagaimana cara memilih foto yang ingin diedit di portal ini?',
     answer:
-      'After the photographer uploads the preview gallery (Stage 03 Photo Gallery), you can click "Let\'s Choose" right away without waiting for Admin approval, or download all raw photos via "Download All" / "Open Drive Link". Choose your favorite photos up to your package quota, then click "Submit Edit List" — your status automatically moves to Stage 05 Editing Process.',
-    highlight: 'Clients must finish selecting photos within D+5 after the preview gallery is shared.'
+      'Setelah fotografer mengunggah galeri pratinjau (Tahap 03 Galeri Foto), kamu bisa langsung geser tombol "Mulai memilih foto" tanpa menunggu persetujuan admin, atau unduh semua foto mentah lewat "Unduh Semua" / "Buka Drive". Pilih foto favorit sesuai kuota paketmu, lalu kirim lewat "Kirim Daftar Edit". Statusmu otomatis pindah ke Tahap 05 Proses Edit.',
+    highlight: 'Pemilihan foto paling lambat H+5 setelah galeri pratinjau dibagikan.'
   },
   {
     id: 'faq-kuota-foto',
     category: 'seleksi',
-    question: 'Can I have more photos edited beyond my package quota?',
+    question: 'Bisa edit foto lebih banyak dari kuota paket?',
     answer:
-      'Of course! To edit more photos than your package quota, you can order the "Extra Edit" add-on through the Analogi Pict Admin via WhatsApp before or during the selection stage. The admin will update your edit quota in the system.'
+      'Bisa! Untuk mengedit lebih banyak foto dari kuota paket, pesan add-on "Extra Edit" ke Admin Analogi Pict lewat WhatsApp sebelum atau saat tahap pemilihan foto. Admin akan memperbarui kuota editmu di sistem.'
   },
   {
     id: 'faq-revisi',
     category: 'editing_revisi',
-    question: 'What are the revision terms for edited photos?',
+    question: 'Apa ketentuan revisi foto hasil edit?',
     answer:
-      'Revisions cover minor adjustments such as exposure, color tone, cropping, or light detail touch-ups so they match the Analogi Pict color grading style. Replacing photos already selected after they enter the editing queue is not a standard revision. Submit revision requests within 2x24 hours after the final results are delivered.',
-    highlight: 'Maximum 1 minor revision per final delivery.'
+      'Revisi mencakup penyesuaian kecil seperti exposure, warna, crop, atau sentuhan detail ringan agar sesuai gaya color grading Analogi Pict. Mengganti foto yang sudah dipilih setelah masuk antrean edit tidak termasuk revisi standar. Ajukan revisi paling lambat 2x24 jam setelah hasil akhir dikirim.',
+    highlight: 'Maksimal 1 kali revisi kecil per pengiriman hasil akhir.'
   },
   {
     id: 'faq-batas-editing',
     category: 'editing_revisi',
-    question: 'How long does editing my graduation photos take?',
+    question: 'Berapa lama proses edit foto wisudaku?',
     answer:
-      'Editing takes a maximum of D+10 calendar days after your photo selection is finalized by the Admin in Stage 05 Editing Process. You can see the countdown of remaining days directly on the Stage 05 page of this portal.',
-    highlight: 'Editing SLA: Maximum 10 calendar days (or faster depending on the queue).'
+      'Proses edit paling lama H+10 hari kalender setelah pilihan fotomu masuk ke Tahap 05 Proses Edit. Hitung mundur sisa harinya bisa dilihat langsung di halaman Tahap 05 portal ini.',
+    highlight: 'Waktu edit: maksimal 10 hari kalender (bisa lebih cepat, tergantung antrean).'
   },
   {
     id: 'faq-cara-unduh',
     category: 'unduh_file',
-    question: 'How do I download my edited photos and raw files (JPG)?',
+    question: 'Bagaimana cara mengunduh foto hasil edit dan file mentah (JPG)?',
     answer:
-      'When editing is done, the portal moves to Stage 06 Final Delivery. Slide the "Download all files" button to open Google Drive and download the JPG and Edited Photos subfolders at full resolution with no compression. When you\'re done, click "Downloaded, leave a review" to move to Stage 07.'
+      'Setelah editing selesai, portal pindah ke Tahap 06 Hasil Akhir. Geser tombol "Geser untuk mengunduh semua file" untuk membuka Google Drive, lalu unduh subfolder JPG dan Foto Edit dalam resolusi penuh tanpa kompresi. Setelah selesai, tekan "Sudah diunduh, beri ulasan" untuk lanjut ke Tahap 07.'
   },
   {
     id: 'faq-penyimpanan-hapus',
     category: 'unduh_file',
-    question: 'How long are my photo files kept in the Analogi Pict Google Drive before deletion?',
+    question: 'Berapa lama file fotoku disimpan di Google Drive Analogi Pict sebelum dihapus?',
     answer:
-      'Download links in Stage 06 Final Delivery stay active for 7 calendar days after editing is completed. After 7 days, download access closes automatically, files in the Google Drive folder may be deleted to save storage, and the portal moves to Stage 07 Review. Please download & back up your own copy right away.',
-    highlight: 'Important: Download and back up the JPG & Edited Files subfolders before the 7-day limit ends!'
+      'Link unduhan di Tahap 06 Hasil Akhir aktif selama 7 hari kalender setelah editing selesai. Setelah 7 hari, akses unduhan otomatis ditutup, file di folder Google Drive bisa dihapus untuk menghemat penyimpanan, dan portal pindah ke Tahap 07. Segera unduh dan simpan salinanmu sendiri ya.',
+    highlight: 'Penting: unduh dan simpan subfolder JPG & Foto Edit sebelum batas 7 hari berakhir!'
   },
   {
     id: 'faq-login-pin',
     category: 'portal_jadwal',
-    question: 'How do I sign in if I forget my Client ID or access PIN?',
+    question: 'Bagaimana cara masuk kalau lupa ID Klien atau PIN akses?',
     answer:
-      'Sign in using your 3-digit Client ID (e.g. 001 or Order ID AP001-120127) and the 5-digit access PIN sent by the admin via WhatsApp. If you forget it or have trouble signing in, contact the Analogi Pict Admin via WhatsApp to get your portal access details again.'
+      'Masuk dengan ID Klien 3 angka (contoh 001 atau Order ID AP001-120127) dan PIN akses 5 angka yang dikirim admin lewat WhatsApp atau email. Kalau lupa atau kesulitan masuk, hubungi Admin Analogi Pict lewat WhatsApp untuk minta data akses portalmu lagi.'
   },
   {
     id: 'faq-reschedule-pelunasan',
     category: 'portal_jadwal',
-    question: 'What are the rescheduling and final payment terms?',
+    question: 'Apa ketentuan ganti jadwal dan pelunasan?',
     answer:
-      `Schedule or session time changes can be requested up to D-7 before the photo session, as long as a replacement photographer slot is available. The remaining package balance must be paid no later than D-1 before the session to the official account ${BANK_LINE}.`
+      `Perubahan tanggal atau jam sesi bisa diajukan paling lambat H-7 sebelum sesi foto, selama slot fotografer pengganti tersedia. Sisa pembayaran paket dilunasi paling lambat H-1 sebelum sesi ke rekening resmi ${BANK_LINE}, lalu bukti transfernya diunggah di Portal Klien.`
   }
 ];
 
 const CATEGORIES: Array<{ id: 'all' | FaqItem['category']; label: string; icon: React.ElementType }> = [
-  { id: 'all', label: 'All Topics', icon: HelpCircle },
-  { id: 'seleksi', label: 'Choosing Photos', icon: Sliders },
-  { id: 'editing_revisi', label: 'Editing & Revisions', icon: Clock },
-  { id: 'unduh_file', label: 'Download & Save Files', icon: HardDrive },
-  { id: 'portal_jadwal', label: 'Portal & Schedule', icon: ShieldCheck }
+  { id: 'all', label: 'Semua Topik', icon: HelpCircle },
+  { id: 'seleksi', label: 'Pilih Foto', icon: Sliders },
+  { id: 'editing_revisi', label: 'Editing & Revisi', icon: Clock },
+  { id: 'unduh_file', label: 'Unduh & Simpan File', icon: HardDrive },
+  { id: 'portal_jadwal', label: 'Portal & Jadwal', icon: ShieldCheck }
 ];
 
 interface ClientHelpCenterProps {
@@ -123,10 +123,10 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
   });
 
   const waSupportMessage = clientName
-    ? `Hello Analogi Pict Admin, I am ${clientName}${
+    ? `Halo Admin Analogi Pict, saya ${clientName}${
         orderId ? ` (${orderId})` : ''
-      } and I need help with the Client Portal.`
-    : 'Hello Analogi Pict Admin, I need help using the Client Portal.';
+      } butuh bantuan soal Portal Klien.`
+    : 'Halo Admin Analogi Pict, saya butuh bantuan menggunakan Portal Klien.';
 
   const adminWa = useAdminWhatsapp();
   const waSupportUrl = buildWhatsAppLink(adminWa, waSupportMessage);
@@ -141,9 +141,9 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#CFE3FA]">
         <div className="min-w-0">
-          <p className="font-['Playfair_Display'] italic text-xs text-[#1458BA]">Help Center</p>
+          <p className="font-['Playfair_Display'] italic text-xs text-[#1458BA]">Pusat Bantuan</p>
           <h2 className="font-['Playfair_Display'] text-base sm:text-lg font-bold text-[#0E2440] leading-snug">
-            Frequently Asked Questions
+            Pertanyaan yang Sering Diajukan
           </h2>
         </div>
         <a
@@ -153,7 +153,7 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
           className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 rounded-full text-[11.5px] font-semibold text-[#0E2440] bg-white hover:bg-[#EAF4FF] transition-colors shrink-0"
         >
           <MessageCircle className="w-3.5 h-3.5" />
-          <span>Ask Admin</span>
+          <span>Tanya Admin</span>
         </a>
       </div>
 
@@ -165,7 +165,7 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search questions (e.g. choose photos, revision, delete files, download, PIN)..."
+            placeholder="Cari pertanyaan (contoh: pilih foto, revisi, hapus file, unduh, PIN)..."
             className="w-full min-h-[38px] pl-9 pr-3 py-1.5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-full text-xs text-[#0E2440] placeholder-[#435E7E] focus:outline-none focus:border-[#1C73E8] transition-colors"
           />
         </div>
@@ -201,7 +201,7 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
       >
         {filteredFaqs.length === 0 ? (
           <div className="p-5 bg-[#F4F9FF] border border-[#CFE3FA] rounded-[16px] text-center text-xs text-[#6C86A6]">
-            No matching topic. Try other keywords or contact the admin on WhatsApp.
+            Topik tidak ditemukan. Coba kata kunci lain atau hubungi admin lewat WhatsApp.
           </div>
         ) : (
           filteredFaqs.map(item => {
@@ -256,7 +256,7 @@ export const ClientHelpCenter: React.FC<ClientHelpCenterProps> = ({
       {/* Subtle Scroll Hint Footer */}
       {filteredFaqs.length > 3 && (
         <div className="pt-2.5 text-center text-[11px] text-[#435E7E]">
-          Scroll down to see more questions ({filteredFaqs.length} topics)
+          Gulir ke bawah untuk pertanyaan lainnya ({filteredFaqs.length} topik)
         </div>
       )}
     </section>

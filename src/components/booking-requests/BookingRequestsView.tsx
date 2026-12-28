@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Mail,
   Inbox,
   Clock,
   Phone,
@@ -17,7 +18,7 @@ import {
   Loader2,
   XCircle
 } from 'lucide-react';
-import { BookingRequest, PackagePlan, Region, ClientBooking, MessageTemplates } from '../../types';
+import { BookingRequest, PackagePlan, Region, ClientBooking, MessageTemplates, EmailNotificationLog } from '../../types';
 import type { ProvisionClientDriveResult } from '../../services/googleDriveAuth';
 import { GoogleDriveButton } from '../common/GoogleDriveButton';
 import {
@@ -44,7 +45,11 @@ interface BookingRequestsViewProps {
   ) => Promise<ProvisionClientDriveResult>;
   onConfirmRequest: (
     requestId: string
-  ) => { client: ClientBooking; drivePromise: Promise<ProvisionClientDriveResult> } | null;
+  ) => {
+    client: ClientBooking;
+    drivePromise: Promise<ProvisionClientDriveResult>;
+    emailPromise?: Promise<EmailNotificationLog | null>;
+  } | null;
   onRejectRequest?: (requestId: string, reason?: string) => void;
   onOpenNewBookingModal: () => void;
 }
@@ -87,6 +92,9 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
     announcementUrl?: string;
     mirroredCount?: number;
     driveError?: string;
+    emailStatus: 'none' | 'sending' | 'sent' | 'failed';
+    emailTo?: string;
+    emailError?: string;
   } | null>(null);
 
   const filteredRequests = requests.filter(r => {
@@ -121,7 +129,8 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
     const result = onConfirmRequest(req.id);
     if (!result) return;
 
-    const { client: newClient, drivePromise } = result;
+    const { client: newClient, drivePromise, emailPromise } = result;
+    const clientEmail = (newClient.email || newClient.fg_workflow?._client_email || '').trim();
     const orderId = newClient.order_id || 'AP001-120127';
     const matches = orderId.match(/INV(\d{3})/i);
     const id3Digit = matches ? matches[1] : newClient.client_id_display || '001';
@@ -137,11 +146,26 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
       phone: newClient.phone,
       portal_url: portalUrl,
       driveStatus: 'creating',
-      drivePath: newClient.drive_folder_path || ''
+      drivePath: newClient.drive_folder_path || '',
+      emailStatus: clientEmail ? 'sending' : 'none',
+      emailTo: clientEmail || undefined
     });
 
     drivePromise.then(res => {
       applyDriveResultToModal(newClient.id, res);
+    });
+
+    emailPromise?.then(log => {
+      if (!log) return;
+      setConfirmedSuccessModal(prev =>
+        prev && prev.client.id === newClient.id
+          ? {
+              ...prev,
+              emailStatus: log.status === 'sent' ? 'sent' : 'failed',
+              emailError: log.status === 'sent' ? undefined : log.error
+            }
+          : prev
+      );
     });
   };
 
@@ -643,16 +667,44 @@ export const BookingRequestsView: React.FC<BookingRequestsViewProps> = ({
               )}
             </div>
 
+            <div
+              className={`mb-3 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[12px] leading-snug ${
+                confirmedSuccessModal.emailStatus === 'sent'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : confirmedSuccessModal.emailStatus === 'failed'
+                    ? 'border-amber-200 bg-amber-50 text-amber-700'
+                    : 'border-[#CFE3FA] bg-[#F4F9FF] text-[#435E7E]'
+              }`}
+            >
+              {confirmedSuccessModal.emailStatus === 'sending' ? (
+                <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : confirmedSuccessModal.emailStatus === 'sent' ? (
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>
+                {confirmedSuccessModal.emailStatus === 'none' &&
+                  'No email on the form, so no confirmation email was sent. Send the text below via WhatsApp.'}
+                {confirmedSuccessModal.emailStatus === 'sending' &&
+                  `Sending the confirmation email to ${confirmedSuccessModal.emailTo}...`}
+                {confirmedSuccessModal.emailStatus === 'sent' &&
+                  `Confirmation email sent to ${confirmedSuccessModal.emailTo}.`}
+                {confirmedSuccessModal.emailStatus === 'failed' &&
+                  `Confirmation email failed: ${(confirmedSuccessModal.emailError || 'unknown error').replace(/\.+$/, '')}. You can resend it from the client detail (Email).`}
+              </span>
+            </div>
+
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
                 onClick={handleCopyConfirmationMessage}
-                className="flex-1 py-3 px-4 text-xs font-extrabold text-[#1458BA] bg-[#1C73E8] hover:bg-[#DCEEFF] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 py-3 px-4 text-xs font-extrabold text-white bg-[#1C73E8] hover:bg-[#1458BA] active:scale-[0.98] rounded-xl transition-all shadow-[0_6px_20px_-6px_rgba(217, 87, 127,0.55)] text-center flex items-center justify-center gap-2 cursor-pointer"
               >
                 {showCopyToast ? (
-                  <Check className="w-3.5 h-3.5 text-[#0E2440]" />
+                  <Check className="w-3.5 h-3.5 text-white" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5 text-[#0E2440]" />
+                  <Copy className="w-3.5 h-3.5 text-white" />
                 )}
                 <span>Copy Confirmation Text</span>
               </button>

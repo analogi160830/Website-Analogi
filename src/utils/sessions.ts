@@ -281,6 +281,6 @@ export function buildInvoiceLines(client: ClientBooking, catalog: AddOnItem[]): 
   const sum = () => lines.reduce((s, l) => s + l.amount, 0);
   if (lines[0].amount === 0 && total > sum()) lines[0].amount = total - sum();
   const diff = total - sum();
-  if (diff !== 0) lines.push({ title: 'Adjustment', detail: '', amount: diff });
+  if (diff !== 0) lines.push({ title: 'Penyesuaian', detail: '', amount: diff });
   return lines;
 }

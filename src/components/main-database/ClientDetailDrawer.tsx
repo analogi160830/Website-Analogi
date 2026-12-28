@@ -846,7 +846,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
         {/* Menu ikon: isi tiap bagian baru muncul setelah ikonnya diklik */}
         {(() => {
           const hasFg = Boolean(client.photographer?.trim() && client.photographer !== 'Unassigned');
-          const emailSent = (['pelunasan', 'foto_siap', 'edit_selesai'] as const).filter(
+          const emailSent = (['booking_confirmed', 'pelunasan', 'foto_siap', 'edit_selesai'] as const).filter(
             k => client.fg_workflow?.email_logs?.[k]?.status === 'sent'
           ).length;
           const hasEmail = Boolean((client.email || client.fg_workflow?._client_email || '').trim());
@@ -885,7 +885,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
             {
               key: 'email',
               label: 'Email',
-              sub: hasEmail ? `${emailSent}/3 sent` : 'Not set',
+              sub: hasEmail ? `${emailSent}/4 sent` : 'Not set',
               icon: <Mail className="w-6 h-6" />,
               hidden: !onSendClientEmail
             },

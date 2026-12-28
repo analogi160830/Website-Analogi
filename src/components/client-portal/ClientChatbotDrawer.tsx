@@ -22,10 +22,10 @@ interface ClientChatbotDrawerProps {
 }
 
 const QUICK_FAQ_CHIPS = [
-  'How do I select photos?',
-  'Drive link retention?',
-  'When are my photos ready?',
-  'How to pay remaining balance?'
+  'Bagaimana cara memilih foto?',
+  'Berapa lama link Drive aktif?',
+  'Kapan fotoku siap?',
+  'Bagaimana cara melunasi?'
 ];
 
 const formatTimeNow = () =>
@@ -46,7 +46,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
       id: 'welcome',
       role: 'bot',
       source: 'faq',
-      text: `Hi! Pick a quick topic above or ask anything about your session schedule, photo selection gallery, or Google Drive retention.`,
+      text: `Hai! Pilih topik cepat di atas atau tanyakan apa saja soal jadwal sesi, galeri pemilihan foto, atau masa aktif Google Drive.`,
       time: formatTimeNow()
     }
   ]);
@@ -120,7 +120,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
             score: data.score,
             text:
               data.answer ||
-              'Please tap the WhatsApp Admin button below so our team can help you directly.',
+              'Silakan ketuk tombol WhatsApp Admin di bawah supaya tim kami bisa langsung membantu.',
             time: formatTimeNow()
           }
         ]);
@@ -139,7 +139,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
           text:
             localEval.matched && localEval.topFaq
               ? localEval.topFaq.answer
-              : 'I could not reach the assistant right now. Please chat with Admin on WhatsApp below.',
+              : 'Asisten sedang tidak bisa dihubungi. Silakan chat Admin lewat WhatsApp di bawah.',
           time: formatTimeNow()
         }
       ]);
@@ -155,7 +155,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
           text:
             localEval.matched && localEval.topFaq
               ? localEval.topFaq.answer
-              : 'Network issue while sending your message. Please tap WhatsApp Admin below for quick help.',
+              : 'Koneksi bermasalah saat mengirim pesan. Ketuk WhatsApp Admin di bawah untuk bantuan cepat.',
           time: formatTimeNow()
         }
       ]);
@@ -165,8 +165,8 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
   };
 
   const waPrefill = client
-    ? `Hi ${BRAND.name} Admin, I need help with order ${client.order_id} (${client.client_name}).`
-    : `Hi ${BRAND.name} Admin, I need help with the Client Portal.`;
+    ? `Halo Admin ${BRAND.name}, saya butuh bantuan untuk pesanan ${client.order_id} (${client.client_name}).`
+    : `Halo Admin ${BRAND.name}, saya butuh bantuan soal Portal Klien.`;
 
   return (
     <div
@@ -176,7 +176,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Client Portal Assistant"
+        aria-label="Asisten Portal Klien"
         className="w-full sm:w-[400px] h-[82vh] sm:h-[600px] max-h-[90vh] bg-white border border-[#CBE2FA] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
@@ -187,14 +187,14 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
               <Sparkles className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h3 className="text-sm font-bold leading-tight">{BRAND.shortName} Assistant</h3>
-              <p className="text-[11px] text-white/85">Instant FAQ · {aiRemaining} AI replies left</p>
+              <h3 className="text-sm font-bold leading-tight">Asisten {BRAND.shortName}</h3>
+              <p className="text-[11px] text-white/85">FAQ instan · sisa {aiRemaining} jawaban AI</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close assistant"
+            aria-label="Tutup asisten"
             className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
@@ -235,17 +235,17 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
                     {msg.source === 'faq' ? (
                       <>
                         <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                        <span>Instant FAQ</span>
+                        <span>FAQ instan</span>
                       </>
                     ) : msg.source === 'ai' ? (
                       <>
                         <Sparkles className="w-3 h-3 text-[#1C73E8]" />
-                        <span>AI Reply</span>
+                        <span>Jawaban AI</span>
                       </>
                     ) : (
                       <>
                         <MessageCircle className="w-3 h-3 text-amber-500" />
-                        <span>Need Admin Help</span>
+                        <span>Perlu bantuan admin</span>
                       </>
                     )}
                   </div>
@@ -258,7 +258,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
           {isSending && (
             <div className="flex items-start">
               <div className="px-3.5 py-2 rounded-2xl bg-white border border-[#D8E9FC] text-xs text-[#5B7A9E]">
-                Checking answer…
+                Mencari jawaban…
               </div>
             </div>
           )}
@@ -278,13 +278,13 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Ask about schedule, Drive, payment…"
+              placeholder="Tanya soal jadwal, Drive, pembayaran…"
               className="flex-1 h-10 px-3.5 rounded-xl bg-[#F5FAFF] border border-[#CBE2FA] text-xs text-[#0E2440] placeholder:text-[#8AA2BE] focus:outline-none focus:ring-2 focus:ring-[#1C73E8]/30 focus:border-[#1C73E8]"
             />
             <button
               type="submit"
               disabled={isSending || !input.trim()}
-              aria-label="Send message"
+              aria-label="Kirim pesan"
               className="h-10 w-10 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white flex items-center justify-center transition-colors disabled:opacity-45"
             >
               <Send className="w-4 h-4" />
@@ -299,7 +299,7 @@ export const ClientChatbotDrawer: React.FC<ClientChatbotDrawerProps> = ({
               className="w-full h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              Chat with Admin on WhatsApp
+              Chat Admin lewat WhatsApp
             </a>
           )}
         </div>

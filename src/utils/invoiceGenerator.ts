@@ -62,7 +62,7 @@ export function generateInvoicePdfBlob(
 
   doc.setTextColor(160, 165, 175);
   doc.setFontSize(8.5);
-  doc.text('Official Proof of Payment & Invoice for Graduation Photography Services', margin, 33);
+  doc.text('Bukti Pembayaran Resmi & Invoice Jasa Fotografi Wisuda', margin, 33);
 
   // Right header: INVOICE & Status stamp
   doc.setTextColor(242, 241, 237);
@@ -81,14 +81,14 @@ export function generateInvoicePdfBlob(
     doc.setTextColor(11, 12, 15);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    doc.text('PAID', pageWidth - margin - 13, 33.8, { align: 'center' });
+    doc.text('LUNAS', pageWidth - margin - 13, 33.8, { align: 'center' });
   } else {
     doc.setFillColor(245, 158, 11);
     doc.roundedRect(pageWidth - margin - 34, 28.5, 34, 8, 2, 2, 'F');
     doc.setTextColor(11, 12, 15);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
-    doc.text('DEPOSIT VERIFIED', pageWidth - margin - 17, 33.8, { align: 'center' });
+    doc.text('DP TERVERIFIKASI', pageWidth - margin - 17, 33.8, { align: 'center' });
   }
 
   // Section 1: Client & Invoice Metadata
@@ -101,8 +101,8 @@ export function generateInvoicePdfBlob(
   doc.setTextColor(120, 115, 105);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.text('BILLED TO', margin + 5, y + 7);
-  doc.text('ORDER & SCHEDULE DETAILS', margin + contentWidth / 2 + 4, y + 7);
+  doc.text('DITAGIHKAN KEPADA', margin + 5, y + 7);
+  doc.text('DETAIL PESANAN & JADWAL', margin + contentWidth / 2 + 4, y + 7);
 
   doc.setTextColor(25, 28, 34);
   doc.setFont('helvetica', 'bold');
@@ -112,10 +112,10 @@ export function generateInvoicePdfBlob(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(70, 74, 84);
-  doc.text(`Campus: ${client.campus}`, margin + 5, y + 20);
+  doc.text(`Kampus: ${client.campus}`, margin + 5, y + 20);
   doc.text(`WhatsApp: ${client.phone}`, margin + 5, y + 25.5);
   doc.text(
-    `Region: ${client.region_id.toUpperCase()}  |  ID Portal: ${client.client_id_display}`,
+    `Area: ${client.region_id.toUpperCase()}  |  ID Portal: ${client.client_id_display}`,
     margin + 5,
     y + 31
   );
@@ -123,19 +123,19 @@ export function generateInvoicePdfBlob(
   // Right column metadata
   const rightColX = margin + contentWidth / 2 + 4;
   doc.text(`No. Order: ${client.order_id}`, rightColX, y + 14);
-  doc.text(`Issue Date: ${issuedDate}`, rightColX, y + 20);
+  doc.text(`Tanggal Terbit: ${issuedDate}`, rightColX, y + 20);
   doc.text(
     (client.sessions?.length || 0) > 1
-      ? `Session Schedule: ${formatDateIndoLong(client.photo_date)} (${client.sessions!.length} sessions)`
-      : `Session Schedule: ${formatDateIndoLong(client.photo_date)} (${client.session_time} WIB)`,
+      ? `Jadwal Sesi: ${formatDateIndoLong(client.photo_date)} (${client.sessions!.length} sesi)`
+      : `Jadwal Sesi: ${formatDateIndoLong(client.photo_date)} (${client.session_time} WIB)`,
     rightColX,
     y + 25.5
   );
   doc.text(
-    `Photographer: ${
+    `Fotografer: ${
       client.photographer && client.photographer !== 'Unassigned'
         ? client.photographer
-        : 'Analogi Pict Team'
+        : 'Tim Analogi Pict'
     }`,
     rightColX,
     y + 31
@@ -148,8 +148,8 @@ export function generateInvoicePdfBlob(
   doc.setTextColor(216, 196, 157);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.text('SERVICE DESCRIPTION', margin + 4, y + 6);
-  doc.text('DETAILS', margin + 96, y + 6);
+  doc.text('DESKRIPSI LAYANAN', margin + 4, y + 6);
+  doc.text('DETAIL', margin + 96, y + 6);
   doc.text('NOMINAL', pageWidth - margin - 4, y + 6, { align: 'right' });
 
   y += 9;
@@ -177,7 +177,7 @@ export function generateInvoicePdfBlob(
     doc.setTextColor(25, 28, 34);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    doc.text(row.amount > 0 ? formatRupiah(row.amount) : 'Included', pageWidth - margin - 4, y + 7.5, {
+    doc.text(row.amount > 0 ? formatRupiah(row.amount) : 'Termasuk', pageWidth - margin - 4, y + 7.5, {
       align: 'right'
     });
     y += rowHeight;
@@ -194,10 +194,10 @@ export function generateInvoicePdfBlob(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(80, 85, 95);
-  doc.text('Total Bill', summaryX + 4, y + 7);
+  doc.text('Total Tagihan', summaryX + 4, y + 7);
   doc.text(formatRupiah(totalBill), pageWidth - margin - 4, y + 7, { align: 'right' });
 
-  doc.text('Total Verified', summaryX + 4, y + 13.5);
+  doc.text('Total Terverifikasi', summaryX + 4, y + 13.5);
   doc.setTextColor(isPaidFull ? 16 : 180, isPaidFull ? 145 : 115, isPaidFull ? 100 : 15);
   doc.setFont('helvetica', 'bold');
   doc.text(formatRupiah(verifiedPaid), pageWidth - margin - 4, y + 13.5, { align: 'right' });
@@ -207,10 +207,10 @@ export function generateInvoicePdfBlob(
 
   doc.setTextColor(20, 24, 30);
   doc.setFontSize(9.5);
-  doc.text('Remaining Balance', summaryX + 4, y + 23.5);
+  doc.text('Sisa Tagihan', summaryX + 4, y + 23.5);
   if (isPaidFull) {
     doc.setTextColor(16, 145, 100);
-    doc.text('Rp 0 (PAID)', pageWidth - margin - 4, y + 23.5, { align: 'right' });
+    doc.text('Rp 0 (LUNAS)', pageWidth - margin - 4, y + 23.5, { align: 'right' });
   } else {
     doc.setTextColor(180, 110, 10);
     doc.text(formatRupiah(remainingBill), pageWidth - margin - 4, y + 23.5, { align: 'right' });
@@ -225,7 +225,7 @@ export function generateInvoicePdfBlob(
   doc.setTextColor(25, 28, 34);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
-  doc.text('Verified Payment History', margin, y);
+  doc.text('Riwayat Pembayaran Terverifikasi', margin, y);
   y += 4;
 
   if (clientTxs.length === 0) {
@@ -233,7 +233,7 @@ export function generateInvoicePdfBlob(
     doc.setFontSize(8.5);
     doc.setTextColor(95, 100, 110);
     doc.text(
-      `• Payment verified by Analogi Admin (${formatRupiah(verifiedPaid)})`,
+      `• Pembayaran diverifikasi Admin Analogi (${formatRupiah(verifiedPaid)})`,
       margin + 2,
       y + 5
     );
@@ -263,12 +263,12 @@ export function generateInvoicePdfBlob(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(25, 28, 34);
-  doc.text('Official Analogi Pict Account:', margin, footerY);
+  doc.text('Rekening Resmi Analogi Pict:', margin, footerY);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(85, 90, 100);
   doc.text(BANK_LINE, margin, footerY + 5);
   doc.text(
-    'This document is issued automatically by the Analogi Pict Operational System & is valid as proof of payment.',
+    'Dokumen ini diterbitkan otomatis oleh Sistem Operasional Analogi Pict & sah sebagai bukti pembayaran.',
     margin,
     footerY + 11
   );
@@ -279,7 +279,7 @@ export function generateInvoicePdfBlob(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(120, 125, 135);
-  doc.text('Electronically Verified', pageWidth - margin, footerY + 9, { align: 'right' });
+  doc.text('Terverifikasi Elektronik', pageWidth - margin, footerY + 9, { align: 'right' });
 
   return doc.output('blob');
 }

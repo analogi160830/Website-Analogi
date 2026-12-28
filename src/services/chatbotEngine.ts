@@ -10,10 +10,10 @@ export const FAQ_TIE_MARGIN = 12;
 export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   {
     id: 'faq-select-photos',
-    category: 'Gallery & Selection',
-    question: 'How do I select photos for editing?',
+    category: 'Galeri & Pemilihan',
+    question: 'Bagaimana cara memilih foto untuk diedit?',
     answer:
-      'Open your Client Portal and go to Stage 03 (Photo Selection). Tap your favorite shots up to your package quota, review the selected photo codes, and slide the confirmation button to send your list to our editors.',
+      'Buka Portal Klien dan masuk ke Tahap 03 Galeri Foto. Ketuk foto favoritmu sampai kuota paket, cek lagi kode foto yang dipilih, lalu geser tombol konfirmasi untuk mengirim daftarnya ke editor kami.',
     keywords: [
       'how',
       'select',
@@ -37,10 +37,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-delivery-time',
-    category: 'Timeline & Progress',
-    question: 'When will my preview or edited photos be ready?',
+    category: 'Jadwal & Progres',
+    question: 'Kapan foto pratinjau atau hasil editku siap?',
     answer:
-      'Preview photos (JPG) are usually uploaded to Google Drive within 1–3 days after your session. Once you submit your selection list, editing typically takes 7–14 business days depending on the graduation queue. Live progress always shows in your Client Portal.',
+      'Foto pratinjau (JPG) biasanya diunggah ke Google Drive 1–3 hari setelah sesi. Setelah kamu mengirim daftar pilihan, proses edit maksimal 10 hari kalender, tergantung antrean wisuda. Progresnya selalu tampil di Portal Klien.',
     keywords: [
       'when',
       'ready',
@@ -62,10 +62,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-drive-retention',
-    category: 'Google Drive & Storage',
-    question: 'How long is my Google Drive link active?',
+    category: 'Google Drive & Penyimpanan',
+    question: 'Berapa lama link Google Drive-ku aktif?',
     answer:
-      'After final edited photos are released, your Google Drive folder stays active for 7 days. Please download and back up all files to your personal device before the retention window expires.',
+      'Setelah hasil edit dikirim, folder Google Drive-mu aktif selama 7 hari. Unduh dan simpan semua file ke perangkatmu sendiri sebelum masa aktifnya habis ya.',
     keywords: [
       'drive',
       'gdrive',
@@ -89,10 +89,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-final-payment',
-    category: 'Payment',
-    question: 'How do I pay my remaining balance?',
+    category: 'Pembayaran',
+    question: 'Bagaimana cara melunasi sisa pembayaran?',
     answer:
-      'Final payment is due no later than D-1 before your photo session. You can check your exact remaining balance and bank transfer details inside your Client Portal or your confirmation message, then send proof of transfer to Admin on WhatsApp.',
+      'Pelunasan paling lambat H-1 sebelum sesi foto. Sisa tagihan dan nomor rekening bisa dilihat di Portal Klien. Setelah transfer, unggah bukti transfernya langsung di Portal Klien (Tahap 01).',
     keywords: [
       'pay',
       'payment',
@@ -114,10 +114,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-reschedule',
-    category: 'Schedule & Package',
-    question: 'Can I reschedule, change location, or upgrade my package?',
+    category: 'Jadwal & Paket',
+    question: 'Bisa ganti jadwal, lokasi, atau upgrade paket?',
     answer:
-      'Yes! You can submit a change request directly from your Client Portal (Stage 01/02) up to D-7 before the session, or message Admin on WhatsApp to check photographer availability.',
+      'Bisa! Ajukan perubahan langsung dari Portal Klien (Tahap 01/02) paling lambat H-7 sebelum sesi, atau chat Admin lewat WhatsApp untuk cek ketersediaan fotografer.',
     keywords: [
       'reschedule',
       'change',
@@ -142,10 +142,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-portal-login',
-    category: 'Portal Access',
-    question: 'How do I sign in if I forgot my Client ID or PIN?',
+    category: 'Akses Portal',
+    question: 'Bagaimana cara masuk kalau lupa ID Klien atau PIN?',
     answer:
-      'Click "Sign in with Google" using the email address saved on your booking. If your email is not linked yet or you forgot your Client ID / PIN, please reach out to Admin on WhatsApp for assistance.',
+      'Tekan "Masuk dengan Google" memakai email yang kamu isi saat booking. Kalau emailmu belum terhubung atau kamu lupa ID Klien / PIN, hubungi Admin lewat WhatsApp ya.',
     keywords: [
       'login',
       'sign',
@@ -166,10 +166,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-raw-files',
-    category: 'Gallery & Selection',
-    question: 'Do I get all unedited preview JPG photos?',
+    category: 'Galeri & Pemilihan',
+    question: 'Apakah aku dapat semua foto JPG mentah?',
     answer:
-      'Yes, all preview JPG shots from your session are shared in your Google Drive folder for selection. The photos included in your package quota will receive full color grading and retouching by the Analogi Pict team.',
+      'Ya, semua foto JPG dari sesimu dibagikan di folder Google Drive untuk dipilih. Foto yang masuk kuota paket akan mendapat color grading dan retouch penuh dari tim Analogi Pict.',
     keywords: [
       'raw',
       'jpg',
@@ -186,10 +186,10 @@ export const DEFAULT_CHATBOT_FAQS: ChatbotFaqItem[] = [
   },
   {
     id: 'faq-revise-selection',
-    category: 'Gallery & Selection',
-    question: 'Can I change my photo selection after submitting?',
+    category: 'Galeri & Pemilihan',
+    question: 'Bisa ganti pilihan foto setelah dikirim?',
     answer:
-      'Submitted lists are locked once queued for editing. If you spotted an urgent mistake before editing starts, contact Admin on WhatsApp right away so we can check if it can still be adjusted.',
+      'Daftar yang sudah dikirim dikunci begitu masuk antrean edit. Kalau ada kesalahan penting sebelum proses edit dimulai, segera chat Admin lewat WhatsApp supaya kami cek apakah masih bisa diubah.',
     keywords: [
       'revise',
       'revision',

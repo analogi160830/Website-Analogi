@@ -180,7 +180,12 @@ export interface ClientChangeRequest {
   admin_note?: string;
 }
 
-export type ClientEmailStage = 'pelunasan' | 'foto_siap' | 'progres_edit' | 'edit_selesai';
+export type ClientEmailStage =
+  | 'booking_confirmed'
+  | 'pelunasan'
+  | 'foto_siap'
+  | 'progres_edit'
+  | 'edit_selesai';
 
 export interface EmailNotificationLog {
   stage: ClientEmailStage;

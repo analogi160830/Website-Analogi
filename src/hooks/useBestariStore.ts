@@ -144,6 +144,41 @@ export const DEFAULT_PHOTOGRAPHERS: string[] = [...SAMPLE_PHOTOGRAPHERS];
 
 export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
   dp_followup:
+    `Halo {client_name}, terima kasih sudah mengisi form booking Analogi Pict untuk paket {package_name} di {campus}.\n\nUntuk mengamankan slot sesi fotomu, silakan bayar DP Rp 100.000 ke:\n${BANK_LINE}.\n\nSetelah transfer, kirim bukti pembayarannya di sini ya. Terima kasih! #YouDidItLetsFrameIt`,
+  booking_confirmed_copy: [
+    '✨ *BOOKING DIKONFIRMASI!*',
+    '',
+    'Halo {client_name}! 👋',
+    '',
+    'Terima kasih sudah booking dan membayar DP di *Analogi Pict*. Jadwal kamu sudah aman! 🎓✨',
+    '',
+    'Ini akses *Portal Klien* pribadimu:',
+    '',
+    '🔗 {portal_url}',
+    '🪪 *ID Klien:* {client_id}',
+    '🔐 *PIN Akses:* {pin}',
+    '',
+    'Lewat portal ini kamu bisa memantau jadwal, membuka galeri foto, dan memilih foto yang ingin diedit.',
+    '',
+    'Beberapa hal yang perlu diingat:',
+    '',
+    '1. Jadwal masih bisa diubah paling lambat H-7, selama slot pengganti tersedia.',
+    '2. Pelunasan paling lambat H-1 sebelum sesi foto.',
+    '3. Fotografer kami akan menghubungimu di H-1 untuk koordinasi sesi. Kalau belum dihubungi, kabari admin ya.',
+    '',
+    'Simpan baik-baik ID dan PIN portalmu, jangan dibagikan ke orang lain!',
+    '',
+    'Semoga sesimu lancar dan jadi pengalaman yang menyenangkan bersama Analogi Pict! 🤗'
+  ].join('\n'),
+  pelunasan_fg_reminder:
+    `Halo {client_name}, mengingatkan sesi foto wisuda Analogi Pict kamu pada {photo_date} pukul {session_time} WIB di {photo_location}.\n\nFotografer: {photographer}.\nSisa pelunasan: {remaining_balance} ke ${BANK_LINE}. Terima kasih!`,
+  fg_h1_client_reminder: DEFAULT_FG_H1_TEMPLATE
+};
+
+/** Template bahasa Inggris versi lama. Bila yang tersimpan masih persis sama (belum diubah admin),
+ *  otomatis diganti versi bahasa Indonesia. Template yang sudah diedit admin dibiarkan. */
+const LEGACY_EN_MESSAGE_TEMPLATES: Partial<MessageTemplates> = {
+  dp_followup:
     `Hi {client_name}, thank you for filling in the Analogi Pict booking form for the {package_name} package at {campus}.\n\nTo secure your photo session slot, please pay the Rp 100.000 deposit to:\n${BANK_LINE}.\n\nAfter transferring, please send the proof of payment here. Thank you! #YouDidItLetsFrameIt`,
   booking_confirmed_copy: [
     '✨ *BOOKING CONFIRMED!*',
@@ -171,9 +206,21 @@ export const DEFAULT_MESSAGE_TEMPLATES: MessageTemplates = {
     'We hope your session goes smoothly and is a wonderful experience with Analogi Pict! 🤗'
   ].join('\n'),
   pelunasan_fg_reminder:
-    `Hi {client_name}, a reminder of your Analogi Pict graduation photo session on {photo_date} at {session_time} WIB at {photo_location}.\n\nAssigned photographer: {photographer}.\nRemaining balance: {remaining_balance} to ${BANK_LINE}. Thank you!`,
-  fg_h1_client_reminder: DEFAULT_FG_H1_TEMPLATE
+    `Hi {client_name}, a reminder of your Analogi Pict graduation photo session on {photo_date} at {session_time} WIB at {photo_location}.\n\nAssigned photographer: {photographer}.\nRemaining balance: {remaining_balance} to ${BANK_LINE}. Thank you!`
 };
+
+
+function upgradeMessageTemplates(saved?: Partial<MessageTemplates> | null): MessageTemplates {
+  const merged: MessageTemplates = { ...DEFAULT_MESSAGE_TEMPLATES, ...(saved && typeof saved === 'object' ? saved : {}) };
+  (Object.keys(LEGACY_EN_MESSAGE_TEMPLATES) as Array<keyof MessageTemplates>).forEach(key => {
+    const oldText = LEGACY_EN_MESSAGE_TEMPLATES[key];
+    const current = merged[key];
+    if (typeof oldText === 'string' && typeof current === 'string' && current.trim() === oldText.trim()) {
+      (merged as unknown as Record<string, string>)[key] = DEFAULT_MESSAGE_TEMPLATES[key] as string;
+    }
+  });
+  return merged;
+}
 
 const FIELD_LABELS: Record<string, string> = {
   client_name: 'Client Name',
@@ -357,10 +404,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       STORAGE_KEYS.MESSAGE_TEMPLATES,
       DEFAULT_MESSAGE_TEMPLATES
     );
-    return {
-      ...DEFAULT_MESSAGE_TEMPLATES,
-      ...(loaded && typeof loaded === 'object' ? loaded : {})
-    };
+    return upgradeMessageTemplates(loaded);
   });
 
   // Google Drive Root & Announcement Template config
@@ -549,7 +593,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       setPhotographerProfiles(s.photographerProfiles);
     }
     if (s.messageTemplates && typeof s.messageTemplates === 'object') {
-      setMessageTemplates({ ...DEFAULT_MESSAGE_TEMPLATES, ...s.messageTemplates });
+      setMessageTemplates(upgradeMessageTemplates(s.messageTemplates));
     }
     if (s.driveConfig && typeof s.driveConfig === 'object') {
       setDriveConfig({
@@ -635,7 +679,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
                   ? data.state.photographerProfiles
                   : baseSnapshot.photographerProfiles,
               messageTemplates: data.state.messageTemplates
-                ? { ...DEFAULT_MESSAGE_TEMPLATES, ...data.state.messageTemplates }
+                ? upgradeMessageTemplates(data.state.messageTemplates)
                 : baseSnapshot.messageTemplates,
               driveConfig: data.state.driveConfig
                 ? {
@@ -1968,6 +2012,11 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           .join(' | ')
       : req.notes || '';
 
+    // Email dari form reservasi (sesi mana pun dalam grup yang mengisinya)
+    const requestEmail =
+      targetReqs.map(r => (r.email || '').trim().toLowerCase()).find(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) ||
+      '';
+
     const draftForPath: ClientBooking = {
       id: `c-${Date.now()}`,
       order_id: newOrderId,
@@ -1990,6 +2039,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       photographer: 'Unassigned',
       phone: req.phone,
       instagram: req.instagram || '',
+      ...(requestEmail ? { email: requestEmail, fg_workflow: { _client_email: requestEmail } } : {}),
       payment_status: 'DP',
       paid_amount: 100000,
       file_uploaded: false,
@@ -2060,7 +2110,12 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     autoProvisionedDriveIdsRef.current.add(newClient.id);
     const drivePromise = provisionClientDriveFolder(newClient.id, newClient);
 
-    return { client: newClient, drivePromise };
+    // Email "Booking Dikonfirmasi" otomatis bila klien mengisi email di form
+    const emailPromise: Promise<EmailNotificationLog | null> = requestEmail
+      ? sendClientStageEmail(newClient.id, 'booking_confirmed', newClient)
+      : Promise.resolve(null);
+
+    return { client: newClient, drivePromise, emailPromise };
   };
 
   // 1b. Reject & Delete Booking Request (immediately removes from Supabase booking_requests + persists guard + logs reason)
@@ -2208,7 +2263,11 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           }
         }
         const portalUrl =
-          typeof window !== 'undefined' ? `${window.location.origin}/portal` : undefined;
+          typeof window !== 'undefined'
+            ? target.client_id_display
+              ? `${window.location.origin}/?client_id=${encodeURIComponent(target.client_id_display)}`
+              : `${window.location.origin}/?portal=1`
+            : undefined;
         const res = await fetch('/api/admin/send-client-email', {
           method: 'POST',
           headers: authHeaders,
@@ -3874,7 +3933,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
         : photographerProfiles;
     const nextTemplates =
       payload.messageTemplates && typeof payload.messageTemplates === 'object'
-        ? { ...DEFAULT_MESSAGE_TEMPLATES, ...payload.messageTemplates }
+        ? upgradeMessageTemplates(payload.messageTemplates as Partial<MessageTemplates>)
         : messageTemplates;
     const nextDriveConfig =
       payload.driveConfig && typeof payload.driveConfig === 'object'
@@ -3932,7 +3991,8 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   }, [clients, hasHydrated]);
 
   // =====================================================================
-  // Email otomatis ke klien (3 email), dipicu dari perubahan status apa pun
+  // Email otomatis ke klien (4 email). Email "Booking Dikonfirmasi" dikirim langsung
+  // dari confirmBookingRequest; tiga lainnya dipicu dari perubahan status apa pun
   // jalurnya: tombol admin, Portal FG, Portal Klien, update massal.
   //   1. Pengingat pelunasan  : H-1 jam 12.00 WIB (utama lewat Vercel Cron;
   //                             di sini sebagai cadangan, mis. booking mendadak)
@@ -3977,8 +4037,9 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       ) {
         const photoDay = c.photo_date.slice(0, 10);
         const [y, m, d] = photoDay.split('-').map(Number);
-        // 12.00 WIB = 05.00 UTC; beri jeda 30 menit agar cron server lebih dulu mengirim
-        const reminderAtMs = Date.UTC(y, m - 1, d - 1, 5, 30, 0);
+        // Cron Vercel (paket Hobby) jalan kapan saja antara 12.00-12.59 WIB; cadangan dari
+        // browser admin baru aktif 13.15 WIB agar tidak mendahului cron server
+        const reminderAtMs = Date.UTC(y, m - 1, d - 1, 6, 15, 0);
         if (nowMs >= reminderAtMs && photoDay >= todayWib) trySend(c, 'pelunasan');
       }
 
