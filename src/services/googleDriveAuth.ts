@@ -411,24 +411,54 @@ async function createDriveFolder(
   return (await res.json()) as DriveFileEntry;
 }
 
+// Mencegah folder kembar: dua proses yang membuat folder yang sama di waktu bersamaan
+// (mis. terima booking + sinkron otomatis) memakai satu permintaan yang sama, dan folder yang
+// baru dibuat diingat sebentar karena daftar isi Drive kadang belum langsung memuatnya.
+const folderInFlight = new Map<string, Promise<{ folder: DriveFileEntry; created: boolean }>>();
+const recentlyCreatedFolders = new Map<string, { folder: DriveFileEntry; at: number }>();
+const RECENT_FOLDER_TTL_MS = 10 * 60 * 1000;
+
 async function findOrCreateFolder(
   parentId: string,
   targetName: string,
   accessToken: string,
   alternateNames: string[] = []
 ): Promise<{ folder: DriveFileEntry; created: boolean }> {
-  const existing = await listChildFolders(parentId, accessToken);
   const candidates = [targetName, ...alternateNames].map(n => n.trim().toLowerCase());
+  const lockKey = `${parentId}::${candidates[0]}`;
 
   for (const candidate of candidates) {
-    const match = existing.find(f => f.name.trim().toLowerCase() === candidate);
-    if (match) {
-      return { folder: match, created: false };
+    const recent = recentlyCreatedFolders.get(`${parentId}::${candidate}`);
+    if (recent && Date.now() - recent.at < RECENT_FOLDER_TTL_MS) {
+      return { folder: recent.folder, created: false };
     }
   }
 
-  const folder = await createDriveFolder(parentId, targetName, accessToken);
-  return { folder, created: true };
+  const pending = folderInFlight.get(lockKey);
+  if (pending) {
+    const result = await pending;
+    return { folder: result.folder, created: false };
+  }
+
+  const task = (async () => {
+    const existing = await listChildFolders(parentId, accessToken);
+    for (const candidate of candidates) {
+      const match = existing.find(f => f.name.trim().toLowerCase() === candidate);
+      if (match) {
+        return { folder: match, created: false };
+      }
+    }
+    const folder = await createDriveFolder(parentId, targetName, accessToken);
+    recentlyCreatedFolders.set(lockKey, { folder, at: Date.now() });
+    return { folder, created: true };
+  })();
+
+  folderInFlight.set(lockKey, task);
+  try {
+    return await task;
+  } finally {
+    folderInFlight.delete(lockKey);
+  }
 }
 
 async function copyFileToFolder(

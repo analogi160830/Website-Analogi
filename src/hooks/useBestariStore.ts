@@ -1541,6 +1541,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
 
   // Saat Google Drive baru terhubung kembali, otomatis buatkan folder asli untuk klien confirmed yang masih memakai link placeholder (analogi-placeholder-...)
   const autoProvisionedDriveIdsRef = useRef<Set<string>>(new Set());
+  const driveProvisionInFlightRef = useRef<Map<string, ReturnType<typeof createStructuredClientDriveFolders>>>(new Map());
   useEffect(() => {
     if (!isAdminAuthenticated || !isDriveConnected || !hasHydratedFromServerRef.current) return;
     const pendingClients = clients.filter(
@@ -1946,6 +1947,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     });
 
     // Automatically create structured Google Drive folder & mirror Announcement on Booking Confirmed
+    autoProvisionedDriveIdsRef.current.add(newClient.id);
     const drivePromise = provisionClientDriveFolder(newClient.id, newClient);
 
     return { client: newClient, drivePromise };
@@ -2911,11 +2913,26 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       return { ok: false, errorMessage: 'Client not found.' };
     }
 
-    const res = await createStructuredClientDriveFolders({
+    // Satu klien hanya boleh diproses sekali dalam satu waktu (cegah folder Drive dobel)
+    autoProvisionedDriveIdsRef.current.add(clientId);
+    const inFlight = driveProvisionInFlightRef.current.get(clientId);
+    if (inFlight) return inFlight;
+    const provisionTask = createStructuredClientDriveFolders({
       client: targetClient,
       mainDriveUrl: driveConfig.main_drive_url,
       announcementTemplateUrl: driveConfig.announcement_template_url
     });
+    driveProvisionInFlightRef.current.set(clientId, provisionTask);
+    let res: Awaited<typeof provisionTask>;
+    try {
+      res = await provisionTask;
+    } finally {
+      driveProvisionInFlightRef.current.delete(clientId);
+    }
+    // Belum terhubung ke Drive: biarkan sinkron otomatis mencoba lagi setelah Drive tersambung
+    if (!res.ok && res.reason === 'no_token') {
+      autoProvisionedDriveIdsRef.current.delete(clientId);
+    }
 
     const nowIso = new Date().toISOString();
     if (res.ok && res.clientFolderUrl) {
