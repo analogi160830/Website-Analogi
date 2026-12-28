@@ -48,6 +48,8 @@ import { useAdminWhatsapp } from '../../utils/adminContact';
 import { downloadInvoicePdf } from '../../utils/invoiceGenerator';
 import { ClientHelpCenter } from './ClientHelpCenter';
 import { ClientEditRequestModal } from './ClientEditRequestModal';
+import { ClientChatbotDrawer } from './ClientChatbotDrawer';
+import { SecretChatImportModal } from './SecretChatImportModal';
 import {
   PortalFilmstripStepper,
   PortalTicketCard,
@@ -71,6 +73,7 @@ import {
 interface MirroredGalleryFile {
   id: string;
   name: string;
+  folder?: 'jpg' | 'edited';
   sessionNo?: number;
   sessionLabel?: string;
 }
@@ -87,6 +90,7 @@ interface ClientPortalProps {
   onSubmitPhotoSelection: (clientId: string, selectedIds: string[]) => void;
   onCompleteFinalAccess: (clientId: string) => void;
   onSubmitFeedback: (clientId: string, rating: number | undefined, comment: string) => void;
+  onSubmitFgRating?: (clientId: string, rating: number, comment: string) => void;
   onSkipFeedback: (clientId: string) => void;
   onRequestClientEdit?: (
     clientId: string,
@@ -215,12 +219,47 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   onSubmitPhotoSelection,
   onCompleteFinalAccess,
   onSubmitFeedback,
+  onSubmitFgRating,
   onSkipFeedback,
   onRequestClientEdit
 }) => {
   const adminWaNumber = useAdminWhatsapp();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [localChangeReq, setLocalChangeReq] = useState<ClientChangeRequest | null>(null);
+  const [showChatbot, setShowChatbot] = useState(false);
+  const [showSecretImport, setShowSecretImport] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [googleAccessToken, setGoogleAccessToken] = useState('');
+  const [googlePickerEmail, setGooglePickerEmail] = useState('');
+  const [googleBookingsPicker, setGoogleBookingsPicker] = useState<
+    Array<{
+      id: string;
+      order_id: string;
+      client_id_display: string;
+      client_name: string;
+      campus: string;
+      photo_date: string;
+      package_name: string;
+      status: string;
+    }>
+  >([]);
+  const secretTapRef = React.useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const [fgRating, setFgRating] = useState<number>(0);
+  const [fgHoverRating, setFgHoverRating] = useState<number>(0);
+  const [fgRatingComment, setFgRatingComment] = useState<string>('');
+  const [fgRatingSubmitted, setFgRatingSubmitted] = useState<boolean>(false);
+  const [isSubmittingFgRating, setIsSubmittingFgRating] = useState<boolean>(false);
+
+  const handleSecretBrandTap = () => {
+    const now = Date.now();
+    const prev = secretTapRef.current;
+    const nextCount = now - prev.lastAt <= 1200 ? prev.count + 1 : 1;
+    secretTapRef.current = { count: nextCount, lastAt: now };
+    if (nextCount >= 3) {
+      secretTapRef.current = { count: 0, lastAt: 0 };
+      setShowSecretImport(true);
+    }
+  };
 
   // Auto-open directly if opened via Admin ("Buka Portal" with activeClientId), otherwise require ID & PIN
   useEffect(() => {
@@ -792,12 +831,143 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     return () => window.clearTimeout(t);
   }, [sendStatus]);
 
+  // Sync Stage 03 photographer rating when client record changes
+  useEffect(() => {
+    if (!client) return;
+    setFgRating(client.fg_workflow?.fg_rating || 0);
+    setFgRatingComment(client.fg_workflow?.fg_rating_comment || '');
+    setFgRatingSubmitted(Boolean(client.fg_workflow?.fg_rating && client.fg_workflow.fg_rating > 0));
+  }, [client?.id, client?.fg_workflow?.fg_rating, client?.fg_workflow?.fg_rating_comment]);
+
+  const exchangeGoogleTokenForPortal = React.useCallback(
+    async (accessToken: string, pickedClientId?: string) => {
+      setIsGoogleLoading(true);
+      setLoginError('');
+      try {
+        const res = await fetch('/api/portal/google-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            supabaseAccessToken: accessToken,
+            selectedClientId: pickedClientId || undefined
+          })
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          requiresSelection?: boolean;
+          email?: string;
+          bookings?: typeof googleBookingsPicker;
+          client?: ClientBooking;
+          transactions?: Transaction[];
+          addons?: AddOnItem[];
+          galleryFiles?: MirroredGalleryFile[];
+          error?: string;
+        } | null;
+
+        if (!res.ok || !data?.ok) {
+          setLoginError(data?.error || 'Could not find a booking linked to this Google account.');
+          return;
+        }
+        if (data.requiresSelection && Array.isArray(data.bookings)) {
+          setGoogleAccessToken(accessToken);
+          setGooglePickerEmail(data.email || '');
+          setGoogleBookingsPicker(data.bookings);
+          return;
+        }
+        if (data.client) {
+          setGoogleBookingsPicker([]);
+          setServerClient(data.client);
+          setServerTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+          if (Array.isArray(data.addons)) setServerAddons(data.addons);
+          if (Array.isArray(data.galleryFiles)) setServerGalleryFiles(data.galleryFiles);
+          setSelectedClientId(data.client.id);
+          setIsLoggedIn(true);
+        }
+      } catch {
+        setLoginError('Network error during Google sign-in. Please try again.');
+      } finally {
+        setIsGoogleLoading(false);
+      }
+    },
+    []
+  );
+
+  // Restore active 4h HttpOnly portal session on mount (no raw PIN stored in browser)
+  useEffect(() => {
+    if (activeClientId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch('/api/portal/session', { credentials: 'include' });
+        if (!active || !res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          authenticated?: boolean;
+          client?: ClientBooking;
+          transactions?: Transaction[];
+          addons?: AddOnItem[];
+          galleryFiles?: MirroredGalleryFile[];
+        } | null;
+        if (active && data?.ok && data.authenticated && data.client) {
+          setServerClient(data.client);
+          setServerTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+          if (Array.isArray(data.addons)) setServerAddons(data.addons);
+          if (Array.isArray(data.galleryFiles)) setServerGalleryFiles(data.galleryFiles);
+          setSelectedClientId(data.client.id);
+          setIsLoggedIn(true);
+          return;
+        }
+      } catch {
+        // Ignore offline/static preview mode
+      }
+      if (!active || !supabase) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (active && sessionData.session?.access_token && window.location.hash.includes('access_token')) {
+        void exchangeGoogleTokenForPortal(sessionData.session.access_token);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeClientId, exchangeGoogleTokenForPortal]);
+
+  const handleGooglePortalSignIn = async () => {
+    if (!supabase) {
+      setLoginError('Google sign-in is not configured yet. Please use your Client ID and PIN.');
+      return;
+    }
+    setIsGoogleLoading(true);
+    setLoginError('');
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) {
+        await exchangeGoogleTokenForPortal(data.session.access_token);
+        return;
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}${window.location.pathname}`
+        }
+      });
+      if (error) {
+        setLoginError(error.message || 'Failed to start Google sign-in.');
+      }
+    } catch {
+      setLoginError('Failed to start Google sign-in.');
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  };
+
   const syncPortalActionToServer = async (
     action:
       | 'start_selection'
       | 'submit_selection'
       | 'complete_final'
       | 'submit_feedback'
+      | 'submit_fg_rating'
       | 'skip_feedback'
       | 'request_edit',
     payload: Record<string, unknown> = {}
@@ -888,6 +1058,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   };
 
   const handleLogoutPortal = () => {
+    void fetch('/api/portal/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     setIsLoggedIn(false);
     setSelectedClientId('');
     setPortalCardHash(null);
@@ -895,6 +1066,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     setServerTransactions(null);
     setServerAddons(null);
     setServerGalleryFiles([]);
+    setGoogleBookingsPicker([]);
+    setGoogleAccessToken('');
     setInputOrderId('');
     setInputPin('');
     setLoginError('');
@@ -939,6 +1112,36 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     onSubmitFeedback(client.id, validRating, cleanComment);
     setReviewSubmitted(true);
     setReviewSkipped(false);
+  };
+
+  // Submit dedicated photographer rating in Stage 03 (Photo Gallery)
+  const handleSaveFgRating = async () => {
+    if (!client || fgRating < 1 || fgRating > 5 || isSubmittingFgRating) return;
+    const cleanComment = fgRatingComment.trim();
+    setIsSubmittingFgRating(true);
+    try {
+      await syncPortalActionToServer('submit_fg_rating', {
+        rating: fgRating,
+        comment: cleanComment
+      });
+      setServerClient(prev =>
+        prev
+          ? {
+              ...prev,
+              fg_workflow: {
+                ...(prev.fg_workflow || {}),
+                fg_rating: fgRating,
+                fg_rating_comment: cleanComment,
+                fg_rating_at: new Date().toISOString()
+              }
+            }
+          : prev
+      );
+      onSubmitFgRating?.(client.id, fgRating, cleanComment);
+      setFgRatingSubmitted(true);
+    } finally {
+      setIsSubmittingFgRating(false);
+    }
   };
 
   // Skip optional review in Stage 7
@@ -1059,7 +1262,10 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <span>Back</span>
               </button>
 
-              <span className="font-the-season text-[11px] sm:text-[12px] tracking-[0.04em] text-[#0E2440] select-none">
+              <span
+                onClick={handleSecretBrandTap}
+                className="font-the-season text-[11px] sm:text-[12px] tracking-[0.04em] text-[#0E2440] select-none cursor-default"
+              >
                 {BRAND.name}
               </span>
             </header>
@@ -1159,20 +1365,78 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 </div>
               </form>
 
-              <div className="pt-1 flex flex-col items-center gap-3.5">
+              {/* Google Sign-In option (matches booking email) */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center gap-3 text-[11px] text-[#6C86A6]">
+                  <span className="h-px flex-1 bg-[#DCEBFB]" />
+                  <span>or</span>
+                  <span className="h-px flex-1 bg-[#DCEBFB]" />
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setShowLoginHelpCenter(!showLoginHelpCenter)}
-                  className="inline-flex items-center gap-2 min-h-[42px] px-5 text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full shadow-xs transition-colors cursor-pointer"
+                  disabled={isGoogleLoading}
+                  onClick={() => void handleGooglePortalSignIn()}
+                  className="w-full min-h-[46px] px-4 rounded-2xl bg-white hover:bg-[#EBF5FF] border border-[#CFE3FA] text-[#0E2440] text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
                 >
-                  <HelpCircle className="w-4 h-4 text-[#0E2440]" />
-                  <span>{showLoginHelpCenter ? 'Close FAQ' : 'FAQ'}</span>
-                  <ChevronRight
-                    className={`w-3.5 h-3.5 text-[#6C86A6] transition-transform ${
-                      showLoginHelpCenter ? 'rotate-90' : ''
-                    }`}
-                  />
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                  </svg>
+                  <span>{isGoogleLoading ? 'Connecting Google…' : 'Sign in with Google'}</span>
                 </button>
+
+                {googleBookingsPicker.length > 1 && (
+                  <div className="p-3.5 rounded-2xl bg-white border border-[#CBE2FA] space-y-2">
+                    <div className="text-[11px] font-bold text-[#0E2440]">
+                      Multiple bookings found for {googlePickerEmail}
+                    </div>
+                    <div className="space-y-1.5">
+                      {googleBookingsPicker.map(b => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => void exchangeGoogleTokenForPortal(googleAccessToken, b.id)}
+                          className="w-full text-left px-3 py-2 rounded-xl bg-[#F5FAFF] hover:bg-[#EBF5FF] border border-[#DCEBFB] text-xs"
+                        >
+                          <div className="font-bold text-[#0E2440]">{b.order_id} · {b.campus}</div>
+                          <div className="text-[11px] text-[#5B7A9E]">
+                            {b.photo_date || '-'} · {b.package_name}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-1 flex flex-col items-center gap-3.5">
+                <div className="flex items-center gap-2 flex-wrap justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginHelpCenter(!showLoginHelpCenter)}
+                    className="inline-flex items-center gap-2 min-h-[42px] px-4 text-[13px] font-semibold text-[#0E2440] bg-[#F4F9FF] hover:bg-[#DCEEFF] border border-[#CFE3FA] rounded-full shadow-xs transition-colors cursor-pointer"
+                  >
+                    <HelpCircle className="w-4 h-4 text-[#0E2440]" />
+                    <span>{showLoginHelpCenter ? 'Close FAQ' : 'FAQ'}</span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 text-[#6C86A6] transition-transform ${
+                        showLoginHelpCenter ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowChatbot(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[42px] px-4 text-[13px] font-semibold text-white bg-[#1C73E8] hover:bg-[#1458BA] rounded-full shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Ask Assistant</span>
+                  </button>
+                </div>
 
                 {showLoginHelpCenter && (
                   <div className="w-full animate-in fade-in duration-200">
@@ -1187,6 +1451,18 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
             </div>
           </div>
         </div>
+
+        <ClientChatbotDrawer
+          isOpen={showChatbot}
+          onClose={() => setShowChatbot(false)}
+          client={null}
+        />
+
+        <SecretChatImportModal
+          isOpen={showSecretImport}
+          initialPackages={packages}
+          onClose={() => setShowSecretImport(false)}
+        />
       </div>
     );
   }
@@ -1641,6 +1917,85 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open Drive</span>
                 </a>
+              </div>
+
+              {/* Dedicated Photographer Rating (1-5 stars) */}
+              <div className="rounded-[20px] bg-white border border-[#CBE2FA] p-4 space-y-3 shadow-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-[#0E2440]">Rate Your Photographer</h4>
+                    <p className="text-[11px] text-[#5B7A9E]">
+                      Share quick feedback for {client.photographer || 'your photographer'}.
+                    </p>
+                  </div>
+                  <Camera className="w-4 h-4 text-[#1C73E8] shrink-0 mt-0.5" />
+                </div>
+
+                {fgRatingSubmitted ? (
+                  <div className="rounded-xl bg-[#F5FAFF] border border-[#DCEBFB] px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map(star => (
+                          <Star
+                            key={star}
+                            className={`w-4 h-4 ${
+                              star <= fgRating ? 'fill-amber-400 text-amber-400' : 'text-[#CFE3FA]'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-xs font-semibold text-[#0E2440]">
+                        Thanks for rating {fgRating}/5!
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFgRatingSubmitted(false)}
+                      className="text-[11px] font-semibold text-[#1C73E8] hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <button
+                          key={star}
+                          type="button"
+                          onMouseEnter={() => setFgHoverRating(star)}
+                          onMouseLeave={() => setFgHoverRating(0)}
+                          onClick={() => setFgRating(star)}
+                          aria-label={`Rate ${star} stars`}
+                          className="p-1 rounded-lg hover:bg-[#EBF5FF] transition-colors cursor-pointer"
+                        >
+                          <Star
+                            className={`w-5 h-5 ${
+                              star <= (fgHoverRating || fgRating)
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-[#CFE3FA]'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={fgRatingComment}
+                      onChange={e => setFgRatingComment(e.target.value)}
+                      placeholder="Optional note for your photographer…"
+                      className="w-full h-9 px-3 rounded-xl bg-[#F5FAFF] border border-[#CBE2FA] text-xs text-[#0E2440] placeholder:text-[#8AA2BE] focus:outline-none focus:ring-2 focus:ring-[#1C73E8]/25"
+                    />
+                    <button
+                      type="button"
+                      disabled={fgRating < 1 || isSubmittingFgRating}
+                      onClick={() => void handleSaveFgRating()}
+                      className="px-4 py-2 rounded-xl bg-[#1C73E8] hover:bg-[#1458BA] text-white text-xs font-bold transition-colors disabled:opacity-45 cursor-pointer"
+                    >
+                      {isSubmittingFgRating ? 'Submitting…' : 'Submit Photographer Rating'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Collapsible Accordion: Detail Sesi & Panduan Pilih Foto */}
@@ -2683,6 +3038,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         );
       })()}
+      {/* Floating Client Assistant (0-Token FAQ + AI) */}
+      <button
+        type="button"
+        onClick={() => setShowChatbot(true)}
+        aria-label="Open Client Assistant"
+        className="fixed bottom-5 right-5 z-[60] inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#1C73E8] hover:bg-[#1458BA] text-white text-xs font-bold shadow-lg shadow-[#1C73E8]/30 transition-all hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
+      >
+        <Sparkles className="w-4 h-4" />
+        <span>Ask Assistant</span>
+      </button>
+
+      <ClientChatbotDrawer
+        isOpen={showChatbot}
+        onClose={() => setShowChatbot(false)}
+        client={client}
+      />
     </div>
   );
 };

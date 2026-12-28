@@ -1,4 +1,5 @@
 import { runDriveBackup, getLastBackupAt, getBackupFolderUrl } from '../../services/driveBackup';
+import { ChatbotFaqLogPanel } from './ChatbotFaqLogPanel';
 import React, { useState, useEffect } from 'react';
 import {
   Settings,
@@ -1875,6 +1876,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       )}
+
+      {/* Client Portal Hybrid Chatbot & FAQ Doubt Log */}
+      <ChatbotFaqLogPanel />
     </div>
   );
 };

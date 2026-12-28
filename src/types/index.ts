@@ -34,6 +34,7 @@ export interface ClientBooking {
   photo_location: string;
   photographer: string;
   phone: string;
+  email?: string;
   instagram?: string;
   payment_status: PaymentStatus;
   paid_amount: number;
@@ -179,6 +180,41 @@ export interface ClientChangeRequest {
   admin_note?: string;
 }
 
+export type ClientEmailStage = 'pelunasan' | 'foto_siap' | 'progres_edit' | 'edit_selesai';
+
+export interface EmailNotificationLog {
+  stage: ClientEmailStage;
+  status: 'sent' | 'failed' | 'skipped';
+  to?: string;
+  sent_at: string;
+  provider?: 'gmail' | 'resend';
+  error?: string;
+}
+
+export interface ChatbotFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+  category?: string;
+  is_custom?: boolean;
+  created_at?: string;
+}
+
+export interface ChatbotDoubtLog {
+  id: string;
+  question: string;
+  normalized: string;
+  top_score: number;
+  second_score: number;
+  matched_faq_id?: string;
+  reason: 'low_score' | 'ambiguous_tie';
+  ai_answered: boolean;
+  client_order_id?: string;
+  created_at: string;
+  promoted_faq_id?: string;
+}
+
 export interface FgWorkflowState {
   raw?: RawUploadState;
   gcal_session?: CalendarEventRef;
@@ -200,12 +236,23 @@ export interface FgWorkflowState {
   change_request?: ClientChangeRequest;
   /** Salinan internal daftar sesi multi-FG agar tersimpan di kolom fg_workflow jsonb Supabase tanpa migrasi SQL. */
   _sessions?: ClientSessionItem[];
+  /** Internal copy of client email saved in fg_workflow jsonb so no SQL migration is required. */
+  _client_email?: string;
+  /** Delivery log for the 4 automated client email stages. */
+  email_logs?: Partial<Record<ClientEmailStage, EmailNotificationLog>>;
+  /** Dedicated photographer rating submitted by the client in Stage 03 Photo Gallery (1-5 stars). */
+  fg_rating?: number;
+  /** Optional comment for the photographer submitted in Stage 03. */
+  fg_rating_comment?: string;
+  /** ISO timestamp when the photographer rating was submitted. */
+  fg_rating_at?: string;
 }
 
 export interface BookingRequest {
   id: string;
   client_name: string;
   phone: string;
+  email?: string;
   instagram?: string;
   campus: string;
   region: Region;

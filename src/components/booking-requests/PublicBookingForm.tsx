@@ -84,6 +84,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
   const [clientName, setClientName] = useState('');
   const [phone, setPhone] = useState('');
   const [instagram, setInstagram] = useState('');
+  const [email, setEmail] = useState('');
   const [campus, setCampus] = useState('');
 
   const [sessions, setSessions] = useState<SessionDraft[]>([newDraft()]);
@@ -346,6 +347,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
           body: JSON.stringify({
             client_name: clientName,
             phone,
+            email: email.trim().toLowerCase() || undefined,
             instagram,
             campus,
             region: d.region,
@@ -384,6 +386,7 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
         id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         client_name: clientName.trim(),
         phone: phone.trim(),
+        email: email.trim().toLowerCase() || undefined,
         instagram: instagram.trim() || undefined,
         campus: campus.trim(),
         region: d.region,
@@ -989,6 +992,19 @@ export const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                         className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[#1458BA] font-semibold uppercase tracking-wider text-[10px] block">
+                      Email (optional · for Google Portal Login &amp; photo updates)
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder="you@gmail.com"
+                      className="w-full px-0 py-2 bg-transparent border-b border-[#CFE3FA] rounded-none text-[#0E2440] focus:outline-none focus:border-[#1C73E8]"
+                    />
                   </div>
 
                   <div className="space-y-1">

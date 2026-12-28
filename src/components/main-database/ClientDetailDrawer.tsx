@@ -42,6 +42,7 @@ import {
   PhotographerProfiles
 } from '../../types';
 import { FgWorkflowSection } from './FgWorkflowSection';
+import { ClientEmailNotificationsCard } from './ClientEmailNotificationsCard';
 import { SessionTimePicker } from '../common/SessionTimePicker';
 import { buildEditListText, buildFgBriefText } from '../../utils/fgMessages';
 import {
@@ -87,6 +88,7 @@ interface ClientDetailDrawerProps {
   isDriveConnected: boolean;
   onClose: () => void;
   onUpdateClient: (clientId: string, updates: Partial<ClientBooking>) => void;
+  onSendClientEmail?: (clientId: string, stage: import('../../types').ClientEmailStage) => Promise<import('../../types').EmailNotificationLog | null>;
   onApproveChangeRequest?: (clientId: string, adminNote?: string) => void;
   onRejectChangeRequest?: (clientId: string, adminNote?: string) => void;
   onDeleteClient: (clientId: string) => void;
@@ -114,6 +116,7 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
   isDriveConnected,
   onClose,
   onUpdateClient,
+  onSendClientEmail,
   onApproveChangeRequest,
   onRejectChangeRequest,
   onDeleteClient,
@@ -1844,6 +1847,22 @@ export const ClientDetailDrawer: React.FC<ClientDetailDrawerProps> = ({
                 </div>
               )}
             </section>
+
+            {onSendClientEmail && (
+              <ClientEmailNotificationsCard
+                client={client}
+                onUpdateEmail={email =>
+                  onUpdateClient(client.id, {
+                    email: email || undefined,
+                    fg_workflow: {
+                      ...(client.fg_workflow || {}),
+                      _client_email: email || undefined
+                    }
+                  })
+                }
+                onSendEmail={onSendClientEmail}
+              />
+            )}
 
             {/* 3. Booking Details (Collapsible Accordion) */}
             <section className="rounded-2xl bg-[#EAF4FF] border border-[#CFE3FA] overflow-hidden">

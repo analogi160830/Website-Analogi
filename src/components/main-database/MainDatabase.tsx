@@ -27,6 +27,8 @@ import {
   ActivityLogItem,
   AddOnItem,
   ClientBooking,
+  ClientEmailStage,
+  EmailNotificationLog,
   Transaction,
   PackagePlan,
   MessageTemplates,
@@ -67,6 +69,7 @@ interface MainDatabaseProps {
   onDriveSignIn: () => void;
   onDriveSignOut: () => void;
   onUpdateClient: (clientId: string, updates: Partial<ClientBooking>) => void;
+  onSendClientEmail?: (clientId: string, stage: ClientEmailStage) => Promise<EmailNotificationLog | null>;
   onApproveChangeRequest?: (clientId: string, adminNote?: string) => void;
   onRejectChangeRequest?: (clientId: string, adminNote?: string) => void;
   onDeleteClient: (clientId: string) => void;
@@ -119,6 +122,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
   onDriveSignIn,
   onDriveSignOut,
   onUpdateClient,
+  onSendClientEmail,
   onApproveChangeRequest,
   onRejectChangeRequest,
   onDeleteClient,
@@ -1424,6 +1428,7 @@ export const MainDatabase: React.FC<MainDatabaseProps> = ({
             if (onClearSelectedClient) onClearSelectedClient();
           }}
           onUpdateClient={onUpdateClient}
+          onSendClientEmail={onSendClientEmail}
           onApproveChangeRequest={onApproveChangeRequest}
           onRejectChangeRequest={onRejectChangeRequest}
           onDeleteClient={clientId => {

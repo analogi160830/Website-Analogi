@@ -6,6 +6,54 @@ import { AddOnItem, ClientBooking, ClientSessionItem, PackagePlan, Region } from
  */
 export const isExtraTime = (name: string) => /extra\s*time/i.test(name || '');
 
+/**
+ * Ensure Extra Time packages for Malang & Surabaya live in the main packages list
+ * and are no longer duplicated inside add-ons.
+ */
+export function promoteExtraTimeToPackages(
+  packages: PackagePlan[],
+  addons: AddOnItem[]
+): { packages: PackagePlan[]; addons: AddOnItem[] } {
+  const nextPackages = [...packages];
+  const mlgAddon = addons.find(a => isExtraTime(a.name) && /malang/i.test(a.name));
+  const sbyAddon = addons.find(a => isExtraTime(a.name) && /surabaya/i.test(a.name));
+
+  const hasMlgExtra = nextPackages.some(p => p.region === 'malang' && isExtraTime(p.name));
+  if (!hasMlgExtra) {
+    nextPackages.push({
+      id: 'mlg-extratime',
+      region: 'malang',
+      year: nextPackages.find(p => p.region === 'malang')?.year || new Date().getFullYear(),
+      name: mlgAddon?.name || 'Extra Time 30 Minutes Malang',
+      price: mlgAddon?.price ?? 150000,
+      edit_quota: mlgAddon?.edit_quota_addition ?? 0,
+      description:
+        mlgAddon?.description ||
+        '30-minute photo session extension (subject to photographer availability).',
+      is_active: true
+    });
+  }
+
+  const hasSbyExtra = nextPackages.some(p => p.region === 'surabaya' && isExtraTime(p.name));
+  if (!hasSbyExtra) {
+    nextPackages.push({
+      id: 'sby-extratime',
+      region: 'surabaya',
+      year: nextPackages.find(p => p.region === 'surabaya')?.year || new Date().getFullYear(),
+      name: sbyAddon?.name || 'Extra Time 30 Minutes Surabaya',
+      price: sbyAddon?.price ?? 175000,
+      edit_quota: sbyAddon?.edit_quota_addition ?? 0,
+      description:
+        sbyAddon?.description ||
+        '30-minute photo session extension (subject to photographer availability).',
+      is_active: true
+    });
+  }
+
+  const nextAddons = addons.filter(a => !isExtraTime(a.name));
+  return { packages: nextPackages, addons: nextAddons };
+}
+
 export interface SessionOption {
   id: string;
   name: string;
@@ -19,14 +67,34 @@ export function getSessionOptions(
   region: Region
 ): SessionOption[] {
   const otherRegion = region === 'malang' ? /surabaya/i : /malang/i;
-  return [
-    ...packages
-      .filter(p => p.region === region)
-      .map(p => ({ id: p.id, name: p.name, price: p.price, quota: p.edit_quota })),
-    ...addons
-      .filter(a => isExtraTime(a.name) && !otherRegion.test(a.name))
-      .map(a => ({ id: a.id, name: a.name, price: a.price, quota: a.edit_quota_addition || 0 }))
-  ];
+  const fromPackages = packages
+    .filter(p => p.region === region)
+    .map(p => ({ id: p.id, name: p.name, price: p.price, quota: p.edit_quota }));
+  const hasExtraInPackages = fromPackages.some(o => isExtraTime(o.name));
+  const fromAddons = hasExtraInPackages
+    ? []
+    : addons
+        .filter(a => isExtraTime(a.name) && !otherRegion.test(a.name))
+        .map(a => ({ id: a.id, name: a.name, price: a.price, quota: a.edit_quota_addition || 0 }));
+  return [...fromPackages, ...fromAddons];
+}
+
+/** Combine primary session time with legacy Extra Time add-ons if stored outside `sessions`. */
+export function getEffectiveSessionTime(client: ClientBooking): string {
+  const baseTime = (client.session_time || '').trim();
+  const multi = Array.isArray(client.sessions) && client.sessions.length > 1 ? client.sessions : null;
+  const hasExtraSession = multi ? multi.some(s => isExtraTime(s.package_name)) : false;
+  const legacyExtras = (client.selected_addons || []).filter(isExtraTime);
+  if (hasExtraSession || legacyExtras.length === 0) return baseTime;
+
+  const parts = baseTime ? [baseTime] : [];
+  let prev = baseTime || '09:00 - 10:00';
+  for (const name of legacyExtras) {
+    const nextSlot = timeAfter(prev, extraMinutes(name));
+    parts.push(nextSlot);
+    prev = nextSlot;
+  }
+  return parts.join(' & ');
 }
 
 /** Selalu mengembalikan minimal 1 sesi, termasuk untuk klien tanpa data multi-sesi. */
@@ -95,7 +163,8 @@ export function newSessionFrom(
   };
 }
 
-export const extraMinutes = (name: string) => Number(/(\d+)\s*(menit|mnt)/i.exec(name)?.[1]) || 30;
+export const extraMinutes = (name: string) =>
+  Number(/(\d+)\s*(minutes?|mins?|menit|mnt)/i.exec(name)?.[1]) || 30;
 
 /** "05:30 - 06:00" menjadi "06:00 - 06:30". */
 export function timeAfter(previous: string | undefined, minutes: number): string {

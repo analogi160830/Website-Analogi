@@ -1,7 +1,12 @@
 import type { User, RealtimeChannel } from '@supabase/supabase-js';
 import { isTransactionOfClient } from '../utils/transactions';
 import { ADMIN_EMAIL, sha256Hex, supabase } from '../lib/supabase';
-import { GOOGLE_OAUTH_SCOPES, getDriveAccessToken, listDriveFolderImages } from './googleDriveAuth';
+import {
+  GOOGLE_OAUTH_SCOPES,
+  getDriveAccessToken,
+  listDriveFolderImages,
+  resolveClientSubfolderId
+} from './googleDriveAuth';
 import type {
   ActivityLogItem,
   AddOnItem,
@@ -19,6 +24,7 @@ import type {
 export interface MirroredGalleryFile {
   id: string;
   name: string;
+  folder?: 'jpg' | 'edited';
   sessionNo?: number;
   sessionLabel?: string;
 }
@@ -47,6 +53,7 @@ export interface PortalSubmissionDoc {
     | 'submit_selection'
     | 'complete_final'
     | 'submit_feedback'
+    | 'submit_fg_rating'
     | 'skip_feedback'
     | 'request_edit';
   selected_ids?: string[];
@@ -152,69 +159,114 @@ const knownGalleryByClientId = new Map<string, MirroredGalleryFile[]>();
 
 async function resolveGalleryFilesForPortal(c: ClientBooking): Promise<MirroredGalleryFile[]> {
   const existing = knownGalleryByClientId.get(c.id) || [];
+  const existingJpg = existing.filter(f => f.folder !== 'edited');
+  const existingEdited = existing.filter(f => f.folder === 'edited');
   const inGalleryStage = c.status === 'file_uploaded' || c.status === 'selection_pending';
-  const multiSessions =
-    Array.isArray(c.sessions) && c.sessions.length > 1
-      ? c.sessions.filter(s => Boolean(s.drive_jpg_subfolder_url?.trim()))
-      : [];
-  const targetFolder = (c.drive_jpg_folder_url || c.drive_folder_url || '').trim();
+  const inEditedStage = c.status === 'final_access' || c.status === 'completed';
 
-  if (!inGalleryStage || (!targetFolder && multiSessions.length === 0) || !getDriveAccessToken()) {
+  if ((!inGalleryStage && !inEditedStage) || !getDriveAccessToken()) {
     return existing;
   }
 
-  const cacheKey =
-    multiSessions.length > 0
-      ? multiSessions.map(s => `${s.session_no}:${s.drive_jpg_subfolder_url!.trim()}`).join('|')
-      : targetFolder;
+  let nextJpg = existingJpg;
+  let nextEdited = existingEdited;
 
-  const cached = galleryMirrorCache.get(cacheKey);
-  if (cached && cached.files.length > 0 && Date.now() - cached.fetchedAt < GALLERY_CACHE_TTL_MS) {
-    knownGalleryByClientId.set(c.id, cached.files);
-    return cached.files;
-  }
+  if (inGalleryStage) {
+    const multiSessions =
+      Array.isArray(c.sessions) && c.sessions.length > 1
+        ? c.sessions.filter(s => Boolean(s.drive_jpg_subfolder_url?.trim()))
+        : [];
+    const targetFolder = (c.drive_jpg_folder_url || c.drive_folder_url || '').trim();
 
-  try {
-    if (multiSessions.length > 0) {
-      const merged: MirroredGalleryFile[] = [];
-      for (const s of multiSessions) {
-        const subListing = await listDriveFolderImages(s.drive_jpg_subfolder_url!.trim());
-        if (subListing.ok && subListing.photos.length > 0) {
-          for (const p of subListing.photos) {
-            if (merged.length >= 1500) break;
-            merged.push({
-              id: p.id,
-              name: p.name,
-              sessionNo: s.session_no,
-              sessionLabel: `Session ${s.session_no} · ${s.package_name}`
-            });
+    if (targetFolder || multiSessions.length > 0) {
+      const cacheKey =
+        multiSessions.length > 0
+          ? `jpg:${multiSessions.map(s => `${s.session_no}:${s.drive_jpg_subfolder_url!.trim()}`).join('|')}`
+          : `jpg:${targetFolder}`;
+
+      const cached = galleryMirrorCache.get(cacheKey);
+      if (cached && cached.files.length > 0 && Date.now() - cached.fetchedAt < GALLERY_CACHE_TTL_MS) {
+        nextJpg = cached.files;
+      } else {
+        try {
+          if (multiSessions.length > 0) {
+            const merged: MirroredGalleryFile[] = [];
+            for (const s of multiSessions) {
+              const subListing = await listDriveFolderImages(s.drive_jpg_subfolder_url!.trim());
+              if (subListing.ok && subListing.photos.length > 0) {
+                for (const p of subListing.photos) {
+                  if (merged.length >= 1200) break;
+                  merged.push({
+                    id: p.id,
+                    name: p.name,
+                    folder: 'jpg',
+                    sessionNo: s.session_no,
+                    sessionLabel: `Session ${s.session_no} · ${s.package_name}`
+                  });
+                }
+              }
+            }
+            if (merged.length > 0) {
+              galleryMirrorCache.set(cacheKey, { fetchedAt: Date.now(), files: merged });
+              nextJpg = merged;
+            }
+          } else if (targetFolder) {
+            const listing = await listDriveFolderImages(targetFolder);
+            if (listing.ok && listing.photos.length > 0) {
+              const mirrored: MirroredGalleryFile[] = listing.photos.slice(0, 1200).map(p => ({
+                id: p.id,
+                name: p.name,
+                folder: 'jpg'
+              }));
+              galleryMirrorCache.set(cacheKey, { fetchedAt: Date.now(), files: mirrored });
+              nextJpg = mirrored;
+            }
           }
+        } catch {
+          // Keep previously mirrored gallery_files if reading Drive fails
         }
       }
-      if (merged.length > 0) {
-        galleryMirrorCache.set(cacheKey, { fetchedAt: Date.now(), files: merged });
-        knownGalleryByClientId.set(c.id, merged);
-        return merged;
-      }
     }
-
-    if (targetFolder) {
-      const listing = await listDriveFolderImages(targetFolder);
-      if (listing.ok && listing.photos.length > 0) {
-        const mirrored = listing.photos.slice(0, 1500).map(p => ({
-          id: p.id,
-          name: p.name
-        }));
-        galleryMirrorCache.set(cacheKey, { fetchedAt: Date.now(), files: mirrored });
-        knownGalleryByClientId.set(c.id, mirrored);
-        return mirrored;
-      }
-    }
-  } catch {
-    // Gunakan data gallery_files sebelumnya jika gagal membaca Drive
   }
 
-  return existing;
+  if (inEditedStage) {
+    const editedUrl = (c.drive_edited_folder_url || '').trim();
+    const cacheKey = `edited:${editedUrl || c.drive_folder_url || c.id}`;
+    const cached = galleryMirrorCache.get(cacheKey);
+    if (cached && cached.files.length > 0 && Date.now() - cached.fetchedAt < GALLERY_CACHE_TTL_MS) {
+      nextEdited = cached.files;
+    } else {
+      try {
+        const editedTarget =
+          editedUrl ||
+          (await resolveClientSubfolderId(
+            { drive_folder_url: c.drive_folder_url, subfolderUrl: c.drive_edited_folder_url },
+            ['edited photos', 'edited files', 'edited']
+          )) ||
+          '';
+        if (editedTarget) {
+          const listing = await listDriveFolderImages(editedTarget);
+          if (listing.ok && listing.photos.length > 0) {
+            const mirroredEdited: MirroredGalleryFile[] = listing.photos.slice(0, 300).map(p => ({
+              id: p.id,
+              name: p.name,
+              folder: 'edited'
+            }));
+            galleryMirrorCache.set(cacheKey, { fetchedAt: Date.now(), files: mirroredEdited });
+            nextEdited = mirroredEdited;
+          }
+        }
+      } catch {
+        // Keep previously mirrored edited files if reading Drive fails
+      }
+    }
+  }
+
+  const combined = [...nextJpg.slice(0, 1200), ...nextEdited.slice(0, 300)];
+  if (combined.length > 0) {
+    knownGalleryByClientId.set(c.id, combined);
+  }
+  return combined;
 }
 
 export function isSupabaseAdminUser(user: User | null | undefined): boolean {
@@ -629,11 +681,18 @@ export async function syncSnapshotToSupabase(
     const fgSessionsList: FgSessionCardDoc[] = [];
 
     for (const c of snapshot.clients) {
-      const { sessions: clientSessions, ...restClient } = c;
-      const mergedWorkflow =
-        Array.isArray(clientSessions) && clientSessions.length > 0
-          ? { ...(c.fg_workflow || {}), _sessions: clientSessions }
-          : c.fg_workflow;
+      const { sessions: clientSessions, email: clientEmail, ...restClient } = c;
+      const trimmedEmail = (clientEmail || c.fg_workflow?._client_email || '').trim().toLowerCase();
+      const baseWorkflow = c.fg_workflow ? { ...c.fg_workflow } : {};
+      if (Array.isArray(clientSessions) && clientSessions.length > 0) {
+        baseWorkflow._sessions = clientSessions;
+      }
+      if (trimmedEmail) {
+        baseWorkflow._client_email = trimmedEmail;
+      } else {
+        delete baseWorkflow._client_email;
+      }
+      const mergedWorkflow = Object.keys(baseWorkflow).length > 0 ? baseWorkflow : undefined;
       const cleanClient = sanitizeForDb({
         ...restClient,
         fg_workflow: mergedWorkflow,
@@ -704,9 +763,15 @@ export async function syncSnapshotToSupabase(
         'booking_requests',
         'id',
         snapshot.requests.map(r => {
-          const { group_id: _g, session_no: _sn, session_total: _st, ...restReq } = r;
+          const { group_id: _g, session_no: _sn, session_total: _st, email: reqEmail, ...restReq } = r;
+          const cleanNotesBase = (r.notes || '').replace(/^\[Email:\s*[^\]]+\]\s*/i, '').trim();
+          const trimmedReqEmail = (reqEmail || '').trim().toLowerCase();
+          const notesWithEmail = trimmedReqEmail
+            ? `[Email: ${trimmedReqEmail}]${cleanNotesBase ? `\n${cleanNotesBase}` : ''}`
+            : cleanNotesBase || undefined;
           return sanitizeForDb({
             ...restReq,
+            notes: notesWithEmail,
             package_price: Number(r.package_price || 0),
             total_price: Number(r.total_price || r.package_price || 0),
             selected_addons: Array.isArray(r.selected_addons) ? r.selected_addons.slice(0, 20) : [],
@@ -891,16 +956,33 @@ export async function loadInitialSupabaseState(
 
   const rawClients = (clientsRes.data || []) as ClientBooking[];
   rawClients.forEach(c => known.clients.set(c.id, JSON.stringify(sanitizeForDb(c))));
-  const clients = rawClients.map(c =>
-    !c.sessions && Array.isArray(c.fg_workflow?._sessions) && c.fg_workflow._sessions.length > 0
-      ? { ...c, sessions: c.fg_workflow._sessions }
-      : c
-  );
+  const clients = rawClients.map(c => {
+    const hydratedSessions =
+      !c.sessions && Array.isArray(c.fg_workflow?._sessions) && c.fg_workflow._sessions.length > 0
+        ? c.fg_workflow._sessions
+        : c.sessions;
+    const hydratedEmail = (c.email || c.fg_workflow?._client_email || '').trim().toLowerCase();
+    return {
+      ...c,
+      ...(hydratedSessions ? { sessions: hydratedSessions } : {}),
+      ...(hydratedEmail ? { email: hydratedEmail } : {})
+    };
+  });
 
-  const requests = ((reqRes.data || []) as BookingRequest[]).sort((a, b) =>
+  const rawRequests = ((reqRes.data || []) as BookingRequest[]).sort((a, b) =>
     (b.created_at || '').localeCompare(a.created_at || '')
   );
-  requests.forEach(r => known.requests.set(r.id, JSON.stringify(sanitizeForDb(r))));
+  rawRequests.forEach(r => known.requests.set(r.id, JSON.stringify(sanitizeForDb(r))));
+  const requests = rawRequests.map(r => {
+    const m = (r.notes || '').match(/^\[Email:\s*([^\]]+)\]\s*/i);
+    if (!m) return r;
+    const cleanedNotes = (r.notes || '').replace(/^\[Email:\s*[^\]]+\]\s*/i, '').trim();
+    return {
+      ...r,
+      email: (r.email || m[1] || '').trim().toLowerCase(),
+      notes: cleanedNotes || undefined
+    };
+  });
 
   const transactions = ((txRes.data || []) as Transaction[]).sort((a, b) =>
     (b.created_at || b.date || '').localeCompare(a.created_at || a.date || '')

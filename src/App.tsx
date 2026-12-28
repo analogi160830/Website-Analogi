@@ -370,6 +370,24 @@ export default function App() {
             }
           );
         }}
+        onSubmitFgRating={(clientId, fgRating, fgComment) => {
+          const target = store.clients.find(c => c.id === clientId);
+          store.updateClient(
+            clientId,
+            {
+              fg_workflow: {
+                ...(target?.fg_workflow || {}),
+                fg_rating: fgRating,
+                fg_rating_comment: fgComment,
+                fg_rating_at: new Date().toISOString()
+              }
+            },
+            {
+              actor: 'Client Portal',
+              adminUserId: `CLIENT-${target?.client_id_display || 'PORTAL'}`
+            }
+          );
+        }}
         onSkipFeedback={clientId => {
           const target = store.clients.find(c => c.id === clientId);
           store.updateClient(
@@ -532,6 +550,7 @@ export default function App() {
               onDriveSignIn={store.connectGoogleDrive}
               onDriveSignOut={store.disconnectGoogleDrive}
               onUpdateClient={store.updateClient}
+              onSendClientEmail={store.sendClientStageEmail}
               onApproveChangeRequest={store.approveClientChangeRequest}
               onRejectChangeRequest={store.rejectClientChangeRequest}
               onDeleteClient={store.deleteClient}

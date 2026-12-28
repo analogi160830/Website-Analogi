@@ -11,7 +11,10 @@ import type {
   ActivityLogItem,
   AddOnItem,
   BookingRequest,
+  ChatbotDoubtLog,
+  ChatbotFaqItem,
   ClientBooking,
+  ClientEmailStage,
   DriveConfigSettings,
   MessageTemplates,
   PackagePlan,
@@ -20,6 +23,8 @@ import type {
   Transaction
 } from './src/types/index.ts';
 import { INITIAL_ADDONS, INITIAL_PACKAGES } from './src/services/mockData.ts';
+import { dispatchClientEmail } from './src/services/clientEmailTemplates.ts';
+import { DEFAULT_CHATBOT_FAQS, evaluateFaqConfidence } from './src/services/chatbotEngine.ts';
 
 interface PersistedBestariState {
   clients: ClientBooking[];
@@ -208,6 +213,180 @@ async function isSupabaseAdminBearer(req: express.Request): Promise<boolean> {
     return ok;
   } catch {
     return false;
+  }
+}
+
+const SUPABASE_SERVICE_ROLE_KEY = (
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SERVICE_KEY ||
+  ''
+).trim();
+const CHATBOT_STORE_PATH = path.join(DATA_DIR, 'chatbot-store.json');
+
+interface PersistedChatbotStore {
+  customFaqs: ChatbotFaqItem[];
+  doubtLogs: ChatbotDoubtLog[];
+}
+
+async function readChatbotStore(): Promise<PersistedChatbotStore> {
+  try {
+    const raw = await fs.readFile(CHATBOT_STORE_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<PersistedChatbotStore>;
+    return {
+      customFaqs: Array.isArray(parsed.customFaqs) ? parsed.customFaqs : [],
+      doubtLogs: Array.isArray(parsed.doubtLogs) ? parsed.doubtLogs : []
+    };
+  } catch {
+    return { customFaqs: [], doubtLogs: [] };
+  }
+}
+
+async function writeChatbotStore(store: PersistedChatbotStore): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(CHATBOT_STORE_PATH, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+async function verifySupabaseUserEmail(accessToken: string): Promise<string | null> {
+  if (!accessToken || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
+  try {
+    const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` }
+    });
+    if (!resp.ok) return null;
+    const user = (await resp.json()) as { email?: string; email_confirmed_at?: string };
+    const email = (user.email || '').trim().toLowerCase();
+    return email || null;
+  } catch {
+    return null;
+  }
+}
+
+const portalFailTracker = new Map<string, { fails: number; lockUntil: number; lastFailAt: number }>();
+
+function checkPortalCooldown(keys: string[]): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  let maxWait = 0;
+  for (const key of keys) {
+    const entry = portalFailTracker.get(key);
+    if (entry && entry.lockUntil > now) {
+      maxWait = Math.max(maxWait, Math.ceil((entry.lockUntil - now) / 1000));
+    }
+  }
+  return maxWait > 0 ? { allowed: false, retryAfterSeconds: maxWait } : { allowed: true, retryAfterSeconds: 0 };
+}
+
+function recordPortalFailure(keys: string[]): void {
+  const now = Date.now();
+  for (const key of keys) {
+    const prev = portalFailTracker.get(key);
+    const expired = !prev || now - prev.lastFailAt > 15 * 60 * 1000;
+    const fails = expired ? 1 : prev.fails + 1;
+    let lockUntil = prev?.lockUntil || 0;
+    if (fails >= 8) lockUntil = now + 10 * 60 * 1000;
+    else if (fails >= 5) lockUntil = now + 2 * 60 * 1000;
+    portalFailTracker.set(key, { fails, lockUntil, lastFailAt: now });
+  }
+}
+
+function clearPortalFailures(keys: string[]): void {
+  keys.forEach(k => portalFailTracker.delete(k));
+}
+
+const chatbotAiQuota = new Map<string, { count: number; resetAt: number }>();
+const CHATBOT_MAX_AI_PER_SESSION = 5;
+const CHATBOT_QUOTA_WINDOW_MS = 4 * 60 * 60 * 1000;
+
+function getChatbotQuotaRemaining(sessionKey: string): number {
+  const now = Date.now();
+  const entry = chatbotAiQuota.get(sessionKey);
+  if (!entry || entry.resetAt <= now) return CHATBOT_MAX_AI_PER_SESSION;
+  return Math.max(0, CHATBOT_MAX_AI_PER_SESSION - entry.count);
+}
+
+function consumeChatbotQuota(sessionKey: string): number {
+  const now = Date.now();
+  const entry = chatbotAiQuota.get(sessionKey);
+  if (!entry || entry.resetAt <= now) {
+    chatbotAiQuota.set(sessionKey, { count: 1, resetAt: now + CHATBOT_QUOTA_WINDOW_MS });
+    return CHATBOT_MAX_AI_PER_SESSION - 1;
+  }
+  entry.count += 1;
+  return Math.max(0, CHATBOT_MAX_AI_PER_SESSION - entry.count);
+}
+
+function sanitizeClientForPortal(client: ClientBooking): ClientBooking {
+  const hydratedEmail = (client.email || client.fg_workflow?._client_email || '').trim().toLowerCase();
+  const hydratedSessions =
+    !client.sessions && Array.isArray(client.fg_workflow?._sessions) && client.fg_workflow._sessions.length > 0
+      ? client.fg_workflow._sessions
+      : client.sessions;
+  return {
+    ...client,
+    ...(hydratedEmail ? { email: hydratedEmail } : {}),
+    ...(hydratedSessions ? { sessions: hydratedSessions } : {}),
+    portal_pin_display: ''
+  };
+}
+
+async function loadServerClientsAndMeta(): Promise<{
+  clients: ClientBooking[];
+  transactions: Transaction[];
+  addons: AddOnItem[];
+}> {
+  if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+    try {
+      const headers = {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+      };
+      const [cRes, tRes, aRes] = await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/clients?select=*`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/transactions?select=*`, { headers }),
+        fetch(`${SUPABASE_URL}/rest/v1/addons?select=*`, { headers })
+      ]);
+      if (cRes.ok) {
+        const clients = ((await cRes.json()) as ClientBooking[]).map(c => ({
+          ...c,
+          ...(c.email || c.fg_workflow?._client_email
+            ? { email: (c.email || c.fg_workflow?._client_email || '').trim().toLowerCase() }
+            : {}),
+          ...(!c.sessions && Array.isArray(c.fg_workflow?._sessions) && c.fg_workflow._sessions.length > 0
+            ? { sessions: c.fg_workflow._sessions }
+            : {})
+        }));
+        const transactions = tRes.ok ? ((await tRes.json()) as Transaction[]) : [];
+        const addons = aRes.ok ? ((await aRes.json()) as AddOnItem[]) : INITIAL_ADDONS;
+        return { clients, transactions, addons };
+      }
+    } catch {
+      // Fallback to local server DB file below
+    }
+  }
+  const state = await readServerState();
+  return {
+    clients: state?.clients || [],
+    transactions: state?.transactions || [],
+    addons: state?.addons || INITIAL_ADDONS
+  };
+}
+
+async function loadPortalGalleryForClient(clientId: string): Promise<Array<{ id: string; name: string; folder?: 'jpg' | 'edited'; sessionNo?: number; sessionLabel?: string }>> {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return [];
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/portal_cards?client_id=eq.${encodeURIComponent(clientId)}&select=gallery_files&limit=1`,
+      {
+        headers: {
+          apikey: SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
+        }
+      }
+    );
+    if (!res.ok) return [];
+    const rows = (await res.json()) as Array<{ gallery_files?: Array<{ id: string; name: string; folder?: 'jpg' | 'edited'; sessionNo?: number; sessionLabel?: string }> }>;
+    return Array.isArray(rows[0]?.gallery_files) ? rows[0].gallery_files : [];
+  } catch {
+    return [];
   }
 }
 
@@ -879,6 +1058,380 @@ const PORT = Number(process.env.PORT) || 3000;
     }
   });
 
+  // 4b. Client Portal Google Login (verifies Supabase user email against client bookings)
+  app.post('/api/portal/google-login', async (req, res) => {
+    try {
+      const ip = req.ip || 'unknown';
+      const rateKeys = [`portal-google:${ip}`];
+      const cooldown = checkPortalCooldown(rateKeys);
+      if (!cooldown.allowed) {
+        res.status(429).json({
+          error: `Too many Google login attempts. Wait ${cooldown.retryAfterSeconds}s.`,
+          retryAfterSeconds: cooldown.retryAfterSeconds
+        });
+        return;
+      }
+
+      const supabaseAccessToken =
+        typeof req.body?.supabaseAccessToken === 'string' ? req.body.supabaseAccessToken.trim() : '';
+      const selectedClientId =
+        typeof req.body?.selectedClientId === 'string' ? req.body.selectedClientId.trim() : '';
+
+      if (!supabaseAccessToken) {
+        res.status(400).json({ error: 'Google session token is missing.' });
+        return;
+      }
+
+      const verifiedEmail = await verifySupabaseUserEmail(supabaseAccessToken);
+      if (!verifiedEmail) {
+        recordPortalFailure(rateKeys);
+        res.status(401).json({
+          error: 'Google session is invalid or expired. Please sign in with Google again.'
+        });
+        return;
+      }
+
+      const { clients, transactions, addons } = await loadServerClientsAndMeta();
+      const matchedClients = clients.filter(c => {
+        if (c.status === 'cancelled') return false;
+        const cEmail = (c.email || c.fg_workflow?._client_email || '').trim().toLowerCase();
+        return Boolean(cEmail && cEmail === verifiedEmail);
+      });
+
+      if (matchedClients.length === 0) {
+        res.status(404).json({
+          ok: false,
+          code: 'NO_BOOKING_FOR_EMAIL',
+          email: verifiedEmail,
+          error: `Email ${verifiedEmail} is not linked to any booking yet. Sign in using your Client ID + PIN or contact Admin on WhatsApp.`
+        });
+        return;
+      }
+
+      if (matchedClients.length > 1 && !selectedClientId) {
+        clearPortalFailures(rateKeys);
+        res.json({
+          ok: true,
+          requiresSelection: true,
+          email: verifiedEmail,
+          bookings: matchedClients.map(c => ({
+            id: c.id,
+            order_id: c.order_id,
+            client_id_display: c.client_id_display,
+            client_name: c.client_name,
+            campus: c.campus,
+            photo_date: c.photo_date,
+            package_name: c.package_name,
+            status: c.status
+          }))
+        });
+        return;
+      }
+
+      const chosen = selectedClientId
+        ? matchedClients.find(c => c.id === selectedClientId)
+        : matchedClients[0];
+
+      if (!chosen) {
+        res.status(403).json({
+          error: 'Selected booking does not belong to this Google account.'
+        });
+        return;
+      }
+
+      clearPortalFailures(rateKeys);
+      const portalToken = signToken(
+        { role: 'portal', clientId: chosen.id, authMethod: 'google', email: verifiedEmail },
+        4 * 60 * 60 * 1000
+      );
+      res.setHeader(
+        'Set-Cookie',
+        buildCookieString(req, PORTAL_COOKIE_NAME, portalToken, 4 * 60 * 60)
+      );
+      const clientTransactions = transactions.filter(t => isTransactionOfClient(t, chosen));
+      const galleryFiles = await loadPortalGalleryForClient(chosen.id);
+
+      res.json({
+        ok: true,
+        client: sanitizeClientForPortal(chosen),
+        transactions: clientTransactions,
+        addons,
+        galleryFiles
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to process Google login.'
+      });
+    }
+  });
+
+  // 4c. Restore active 4h HttpOnly portal session without storing raw PIN in browser
+  app.get('/api/portal/session', async (req, res) => {
+    try {
+      const session = getAuthenticatedPortalClient(req);
+      if (!session?.clientId) {
+        res.json({ ok: false, authenticated: false });
+        return;
+      }
+      const { clients, transactions, addons } = await loadServerClientsAndMeta();
+      const matched = clients.find(c => c.id === session.clientId && c.status !== 'cancelled');
+      if (!matched) {
+        res.json({ ok: false, authenticated: false });
+        return;
+      }
+      const clientTransactions = transactions.filter(t => isTransactionOfClient(t, matched));
+      const galleryFiles = await loadPortalGalleryForClient(matched.id);
+      res.json({
+        ok: true,
+        authenticated: true,
+        client: sanitizeClientForPortal(matched),
+        transactions: clientTransactions,
+        addons,
+        galleryFiles
+      });
+    } catch {
+      res.json({ ok: false, authenticated: false });
+    }
+  });
+
+  app.post('/api/portal/logout', (req, res) => {
+    res.setHeader('Set-Cookie', buildCookieString(req, PORTAL_COOKIE_NAME, '', 0));
+    res.json({ ok: true });
+  });
+
+  // 4d. Admin 4-stage automated / manual client email dispatcher
+  app.post('/api/admin/send-client-email', requireAdminSession, async (req, res) => {
+    try {
+      const stage = req.body?.stage as ClientEmailStage | undefined;
+      const clientPayload = req.body?.client as ClientBooking | undefined;
+      const adminWhatsapp =
+        typeof req.body?.adminWhatsapp === 'string' ? req.body.adminWhatsapp : undefined;
+      const portalUrl = typeof req.body?.portalUrl === 'string' ? req.body.portalUrl : undefined;
+
+      const validStages: ClientEmailStage[] = [
+        'pelunasan',
+        'foto_siap',
+        'progres_edit',
+        'edit_selesai'
+      ];
+      if (!stage || !validStages.includes(stage) || !clientPayload?.id) {
+        res.status(400).json({ error: 'Invalid email stage or missing client payload.' });
+        return;
+      }
+
+      const log = await dispatchClientEmail({
+        stage,
+        client: clientPayload,
+        adminWhatsapp,
+        portalUrl
+      });
+
+      res.json({ ok: log.status === 'sent' || log.status === 'skipped', log });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to send client email.'
+      });
+    }
+  });
+
+  // 4e. Hybrid Client Portal Chatbot (Layer 1: 0-token FAQ -> Layer 2: Gemini 5/session -> Layer 3: Doubt log & WA)
+  app.get('/api/portal/faqs', async (_req, res) => {
+    try {
+      const store = await readChatbotStore();
+      res.json({
+        ok: true,
+        faqs: [...store.customFaqs, ...DEFAULT_CHATBOT_FAQS]
+      });
+    } catch {
+      res.json({ ok: true, faqs: DEFAULT_CHATBOT_FAQS });
+    }
+  });
+
+  app.post('/api/portal/chat', async (req, res) => {
+    try {
+      const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+      const clientSessionId =
+        typeof req.body?.sessionId === 'string' && req.body.sessionId.trim()
+          ? req.body.sessionId.trim().slice(0, 64)
+          : '';
+      const clientContext =
+        req.body?.clientContext && typeof req.body.clientContext === 'object'
+          ? (req.body.clientContext as Record<string, unknown>)
+          : undefined;
+
+      if (!question || question.length < 2) {
+        res.status(400).json({ error: 'Please type a question first.' });
+        return;
+      }
+
+      const sessionKey = `${req.ip || 'ip'}:${clientSessionId || 'anon'}`;
+      const store = await readChatbotStore();
+      const evalResult = evaluateFaqConfidence(question, store.customFaqs);
+
+      // Layer 1: High-confidence FAQ hit (0 AI tokens)
+      if (evalResult.matched && evalResult.topFaq) {
+        res.json({
+          ok: true,
+          source: 'faq',
+          score: evalResult.topScore,
+          answer: evalResult.topFaq.answer,
+          faqId: evalResult.topFaq.id,
+          aiRemaining: getChatbotQuotaRemaining(sessionKey)
+        });
+        return;
+      }
+
+      // Layer 2: Gemini Flash-Lite fallback (quota 5 / 4h session)
+      let aiAnswer = '';
+      let aiRemaining = getChatbotQuotaRemaining(sessionKey);
+      const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+      if (apiKey && aiRemaining > 0) {
+        try {
+          const ai = new GoogleGenAI({ apiKey });
+          const ctxText = clientContext
+            ? `\nClient context: Name=${String(clientContext.client_name || '-')}, Order=${String(clientContext.order_id || '-')}, Status=${String(clientContext.status || '-')}, Date=${String(clientContext.photo_date || '-')}, Package=${String(clientContext.package_name || '-')}, Payment=${String(clientContext.payment_status || '-')}.`
+            : '';
+          const faqRef = [...store.customFaqs, ...DEFAULT_CHATBOT_FAQS]
+            .slice(0, 12)
+            .map(f => `- Q: ${f.question}\n  A: ${f.answer}`)
+            .join('\n');
+
+          const completion = await ai.models.generateContent({
+            model: 'gemini-2.5-flash-lite',
+            contents: `You are the friendly Client Portal assistant for Analogi Pict (graduation photography in Malang & Surabaya). Reply concisely in the same language as the user (English or Indonesian). Do not invent policies not listed below; if unsure, advise contacting Admin on WhatsApp.\n\nReference FAQs:\n${faqRef}${ctxText}\n\nClient question: ${question}`
+          });
+          const candidate = (completion.text || '').trim();
+          if (candidate) {
+            aiAnswer = candidate;
+            aiRemaining = consumeChatbotQuota(sessionKey);
+          }
+        } catch {
+          aiAnswer = '';
+        }
+      }
+
+      // Layer 3: Record doubtful question in admin log for future FAQ promotion
+      const normalized = evalResult.normalized || question.toLowerCase().trim();
+      const existing = store.doubtLogs.find(l => l.normalized === normalized && !l.promoted_faq_id);
+      if (!existing) {
+        const logEntry: ChatbotDoubtLog = {
+          id: `doubt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          question: question.slice(0, 300),
+          normalized,
+          top_score: evalResult.topScore,
+          second_score: evalResult.secondScore,
+          matched_faq_id: evalResult.topFaq?.id,
+          reason: evalResult.reason || 'low_score',
+          ai_answered: Boolean(aiAnswer),
+          client_order_id: typeof clientContext?.order_id === 'string' ? clientContext.order_id : undefined,
+          created_at: new Date().toISOString()
+        };
+        store.doubtLogs = [logEntry, ...store.doubtLogs].slice(0, 200);
+        await writeChatbotStore(store).catch(() => {});
+      }
+
+      if (aiAnswer) {
+        res.json({
+          ok: true,
+          source: 'ai',
+          score: evalResult.topScore,
+          answer: aiAnswer,
+          aiRemaining
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        source: 'fallback',
+        score: evalResult.topScore,
+        answer:
+          aiRemaining <= 0
+            ? 'You have reached the quick AI reply limit for this session. Please tap the WhatsApp Admin button below so our team can help you directly.'
+            : 'I could not find an exact FAQ match for that question yet. Please tap the WhatsApp Admin button below and our team will assist you right away.',
+        aiRemaining
+      });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to process chat message.'
+      });
+    }
+  });
+
+  app.get('/api/admin/chatbot-logs', requireAdminSession, async (_req, res) => {
+    try {
+      const store = await readChatbotStore();
+      res.json({ ok: true, doubtLogs: store.doubtLogs, customFaqs: store.customFaqs });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to load chatbot logs.'
+      });
+    }
+  });
+
+  app.post('/api/admin/chatbot-promote-faq', requireAdminSession, async (req, res) => {
+    try {
+      const logId = typeof req.body?.logId === 'string' ? req.body.logId.trim() : '';
+      const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+      const answer = typeof req.body?.answer === 'string' ? req.body.answer.trim() : '';
+      const keywordsRaw = req.body?.keywords;
+      const keywords: string[] = Array.isArray(keywordsRaw)
+        ? keywordsRaw.map(k => String(k).trim().toLowerCase()).filter(Boolean)
+        : typeof keywordsRaw === 'string'
+        ? keywordsRaw.split(',').map(k => k.trim().toLowerCase()).filter(Boolean)
+        : [];
+
+      if (!question || !answer) {
+        res.status(400).json({ error: 'Question and answer are required.' });
+        return;
+      }
+
+      const store = await readChatbotStore();
+      const newFaq: ChatbotFaqItem = {
+        id: `faq-custom-${Date.now()}`,
+        question,
+        answer,
+        keywords:
+          keywords.length > 0
+            ? keywords
+            : question
+                .toLowerCase()
+                .split(/\s+/)
+                .filter((w: string) => w.length >= 3)
+                .slice(0, 8),
+        category: 'Custom FAQ',
+        is_custom: true,
+        created_at: new Date().toISOString()
+      };
+      store.customFaqs = [newFaq, ...store.customFaqs];
+      if (logId) {
+        store.doubtLogs = store.doubtLogs.map(l =>
+          l.id === logId ? { ...l, promoted_faq_id: newFaq.id } : l
+        );
+      }
+      await writeChatbotStore(store);
+      res.json({ ok: true, faq: newFaq, doubtLogs: store.doubtLogs, customFaqs: store.customFaqs });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to save custom FAQ.'
+      });
+    }
+  });
+
+  app.delete('/api/admin/chatbot-logs/:id', requireAdminSession, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const store = await readChatbotStore();
+      store.doubtLogs = store.doubtLogs.filter(l => l.id !== id);
+      await writeChatbotStore(store);
+      res.json({ ok: true, doubtLogs: store.doubtLogs });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to delete log entry.'
+      });
+    }
+  });
+
   // 5. Client Portal Actions (Protected by Scoped Portal Cookie OR Admin Cookie)
   app.post('/api/portal/action', async (req, res) => {
     try {
@@ -987,6 +1540,27 @@ const PORT = Number(process.env.PORT) || 3000;
         notifMsg = `${current.client_name} left a review${rating ? ` (${rating}★)` : ''} via the Client Portal.`;
         logAction = 'Client Review Received';
         logDetails = `${current.client_name} submitted a review${rating ? ` ${rating} stars` : ''}.`;
+      } else if (action === 'submit_fg_rating') {
+        const rating =
+          typeof req.body?.rating === 'number' && req.body.rating >= 1 && req.body.rating <= 5
+            ? Math.round(req.body.rating)
+            : undefined;
+        const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 600) : '';
+        if (rating === undefined) {
+          res.status(400).json({ error: 'Rating must be between 1 and 5 stars.' });
+          return;
+        }
+        updated = {
+          ...updated,
+          fg_workflow: {
+            ...(current.fg_workflow || {}),
+            fg_rating: rating,
+            fg_rating_comment: comment,
+            fg_rating_at: nowIso
+          }
+        };
+        logAction = 'Photographer Rating Submitted';
+        logDetails = `${current.client_name} rated photographer ${rating}/5 stars from Stage 03.`;
       } else if (action === 'skip_feedback') {
         updated = {
           ...updated,

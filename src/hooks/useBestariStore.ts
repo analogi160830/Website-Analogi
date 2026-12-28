@@ -13,6 +13,8 @@ import {
   SystemNotification,
   ClientChangeRequest,
   ClientChangeRequestProposal,
+  ClientEmailStage,
+  EmailNotificationLog,
   PaymentStatus,
   MessageTemplates,
   DriveConfigSettings,
@@ -21,6 +23,7 @@ import {
   PhotographerProfile,
   PhotographerProfiles
 } from '../types';
+import { promoteExtraTimeToPackages } from '../utils/sessions';
 import {
   buildPhotoListSig,
   deleteClientCalendarEvents,
@@ -262,13 +265,21 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
   transactionsRef.current = transactions;
 
   const [packages, setPackages] = useState<PackagePlan[]>(() => {
-    const loaded = safeStorageParse<PackagePlan[]>(STORAGE_KEYS.PACKAGES, INITIAL_PACKAGES);
-    return Array.isArray(loaded) ? loaded : INITIAL_PACKAGES;
+    const loadedPkgs = safeStorageParse<PackagePlan[]>(STORAGE_KEYS.PACKAGES, INITIAL_PACKAGES);
+    const loadedAddons = safeStorageParse<AddOnItem[]>(STORAGE_KEYS.ADDONS, INITIAL_ADDONS);
+    return promoteExtraTimeToPackages(
+      Array.isArray(loadedPkgs) ? loadedPkgs : INITIAL_PACKAGES,
+      Array.isArray(loadedAddons) ? loadedAddons : INITIAL_ADDONS
+    ).packages;
   });
 
   const [addons, setAddons] = useState<AddOnItem[]>(() => {
-    const loaded = safeStorageParse<AddOnItem[]>(STORAGE_KEYS.ADDONS, INITIAL_ADDONS);
-    return Array.isArray(loaded) ? loaded : INITIAL_ADDONS;
+    const loadedPkgs = safeStorageParse<PackagePlan[]>(STORAGE_KEYS.PACKAGES, INITIAL_PACKAGES);
+    const loadedAddons = safeStorageParse<AddOnItem[]>(STORAGE_KEYS.ADDONS, INITIAL_ADDONS);
+    return promoteExtraTimeToPackages(
+      Array.isArray(loadedPkgs) ? loadedPkgs : INITIAL_PACKAGES,
+      Array.isArray(loadedAddons) ? loadedAddons : INITIAL_ADDONS
+    ).addons;
   });
 
   const [logs, setLogs] = useState<ActivityLogItem[]>(() => {
@@ -487,8 +498,16 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       setRequests(s.requests);
     }
     if (Array.isArray(s.transactions)) setTransactions(s.transactions);
-    if (Array.isArray(s.packages) && s.packages.length > 0) setPackages(s.packages);
-    if (Array.isArray(s.addons)) setAddons(s.addons);
+    if (Array.isArray(s.packages) && s.packages.length > 0) {
+      const normalized = promoteExtraTimeToPackages(
+        s.packages,
+        Array.isArray(s.addons) ? s.addons : INITIAL_ADDONS
+      );
+      setPackages(normalized.packages);
+      setAddons(normalized.addons);
+    } else if (Array.isArray(s.addons)) {
+      setAddons(s.addons);
+    }
     if (Array.isArray(s.logs)) setLogs(s.logs);
     if (Array.isArray(s.notifications)) setNotifications(stripSeedNotifications(s.notifications));
     if (typeof s.selectedYear === 'number') setSelectedYear(s.selectedYear);
@@ -2022,6 +2041,127 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     });
   }, [isDriveConnected, moveClientDriveFolderIfNeeded]);
 
+  const sendClientStageEmail = useCallback(
+    async (
+      clientId: string,
+      stage: ClientEmailStage,
+      overrideClient?: ClientBooking
+    ): Promise<EmailNotificationLog | null> => {
+      const target = overrideClient || clientsRef.current.find(c => c.id === clientId);
+      if (!target) return null;
+
+      const resolvedEmail = (target.email || target.fg_workflow?._client_email || '').trim();
+      if (!resolvedEmail) {
+        const skippedLog: EmailNotificationLog = {
+          stage,
+          status: 'skipped',
+          sent_at: new Date().toISOString(),
+          error: 'Client email is not set.'
+        };
+        setClients(prev =>
+          prev.map(c =>
+            c.id === clientId
+              ? {
+                  ...c,
+                  fg_workflow: {
+                    ...(c.fg_workflow || {}),
+                    email_logs: {
+                      ...(c.fg_workflow?.email_logs || {}),
+                      [stage]: skippedLog
+                    }
+                  }
+                }
+              : c
+          )
+        );
+        return skippedLog;
+      }
+
+      try {
+        let authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (supabase) {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.access_token) {
+            authHeaders = {
+              ...authHeaders,
+              Authorization: `Bearer ${data.session.access_token}`
+            };
+          }
+        }
+        const portalUrl =
+          typeof window !== 'undefined' ? `${window.location.origin}/portal` : undefined;
+        const res = await fetch('/api/admin/send-client-email', {
+          method: 'POST',
+          headers: authHeaders,
+          credentials: 'include',
+          body: JSON.stringify({
+            stage,
+            client: { ...target, email: resolvedEmail },
+            adminWhatsapp: messageTemplates.admin_whatsapp,
+            portalUrl
+          })
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          log?: EmailNotificationLog;
+          error?: string;
+        } | null;
+
+        const log: EmailNotificationLog = payload?.log || {
+          stage,
+          status: res.ok ? 'sent' : 'failed',
+          to: resolvedEmail,
+          sent_at: new Date().toISOString(),
+          error: res.ok ? undefined : payload?.error || `HTTP ${res.status}`
+        };
+
+        setClients(prev =>
+          prev.map(c =>
+            c.id === clientId
+              ? {
+                  ...c,
+                  fg_workflow: {
+                    ...(c.fg_workflow || {}),
+                    email_logs: {
+                      ...(c.fg_workflow?.email_logs || {}),
+                      [stage]: log
+                    }
+                  }
+                }
+              : c
+          )
+        );
+        return log;
+      } catch (err) {
+        const failedLog: EmailNotificationLog = {
+          stage,
+          status: 'failed',
+          to: resolvedEmail,
+          sent_at: new Date().toISOString(),
+          error: err instanceof Error ? err.message : 'Failed to contact email server.'
+        };
+        setClients(prev =>
+          prev.map(c =>
+            c.id === clientId
+              ? {
+                  ...c,
+                  fg_workflow: {
+                    ...(c.fg_workflow || {}),
+                    email_logs: {
+                      ...(c.fg_workflow?.email_logs || {}),
+                      [stage]: failedLog
+                    }
+                  }
+                }
+              : c
+          )
+        );
+        return failedLog;
+      }
+    },
+    [messageTemplates.admin_whatsapp]
+  );
+
   const updateClient = (
     clientId: string,
     updates: Partial<ClientBooking>,
@@ -2090,6 +2230,23 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           : c
       )
     );
+
+    if (updates.status && updates.status !== existingClient.status) {
+      const prevLogs = existingClient.fg_workflow?.email_logs || {};
+      let autoEmailStage: ClientEmailStage | null = null;
+      if (updates.status === 'photo_session' && mergedClient.payment_status !== 'PAID') {
+        autoEmailStage = 'pelunasan';
+      } else if (updates.status === 'file_uploaded' || updates.status === 'selection_pending') {
+        autoEmailStage = 'foto_siap';
+      } else if (updates.status === 'editing') {
+        autoEmailStage = 'progres_edit';
+      } else if (updates.status === 'final_access' || updates.status === 'completed') {
+        autoEmailStage = 'edit_selesai';
+      }
+      if (autoEmailStage && prevLogs[autoEmailStage]?.status !== 'sent') {
+        void sendClientStageEmail(clientId, autoEmailStage, mergedClient);
+      }
+    }
 
     if (shouldMoveDrive) {
       void moveClientDriveFolderIfNeeded(clientId, {
@@ -3656,6 +3813,7 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
     confirmBookingRequest,
     rejectBookingRequest,
     updateClient,
+    sendClientStageEmail,
     submitClientChangeRequest,
     approveClientChangeRequest,
     rejectClientChangeRequest,

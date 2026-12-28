@@ -5,6 +5,7 @@ import type {
   PhotographerProfile,
   PhotographerProfiles
 } from '../types';
+import { extraMinutes, isExtraTime, timeAfter } from './sessions';
 
 const ELIGIBLE_FREELANCE_STATUSES = new Set<BookingStatus>([
   'file_uploaded',
@@ -152,7 +153,9 @@ export function buildFreelanceFinanceSummary(
     if (!isSessionEligibleForFreelanceFee(c.status)) continue;
 
     const multi = Array.isArray(c.sessions) && c.sessions.length > 1 ? c.sessions : null;
+    const legacyExtras = (c.selected_addons || []).filter(isExtraTime);
     if (multi) {
+      const hasExtraInSessions = multi.some(s => isExtraTime(s.package_name));
       for (const s of multi) {
         const fg = (s.photographer || '').trim();
         const { profile } = findProfileCaseInsensitive(profiles, fg);
@@ -168,9 +171,34 @@ export function buildFreelanceFinanceSummary(
           sessionTime: s.session_time || c.session_time || '-',
           durationMinutes: dur,
           durationLabel: formatDurationIndo(dur),
-          packageName: `${s.package_name} (Sesi ${s.session_no}/${multi.length})`,
+          packageName: `${s.package_name} (Session ${s.session_no}/${multi.length})`,
           status: c.status,
           fee
+        });
+      }
+      if (!hasExtraInSessions && legacyExtras.length > 0) {
+        const lastSession = multi[multi.length - 1];
+        const fg = (lastSession?.photographer || c.photographer || '').trim();
+        const { profile } = findProfileCaseInsensitive(profiles, fg);
+        let prevTime = lastSession?.session_time || c.session_time || '09:00 - 10:00';
+        legacyExtras.forEach((extraName, idx) => {
+          const mins = extraMinutes(extraName);
+          const slot = timeAfter(prevTime, mins);
+          prevTime = slot;
+          pushSession(fg, {
+            key: `${c.id}::extratime-${idx + 1}`,
+            clientId: c.id,
+            orderId: c.order_id,
+            clientName: c.client_name,
+            campus: c.campus,
+            photoDate: c.photo_date,
+            sessionTime: slot,
+            durationMinutes: mins,
+            durationLabel: formatDurationIndo(mins),
+            packageName: extraName,
+            status: c.status,
+            fee: calculateFreelanceSessionFee(profile, mins)
+          });
         });
       }
       continue;
@@ -206,6 +234,29 @@ export function buildFreelanceFinanceSummary(
         status: c.status,
         fee
       });
+
+      if (legacyExtras.length > 0) {
+        let prevTime = c.session_time || '09:00 - 10:00';
+        legacyExtras.forEach((extraName, idx) => {
+          const mins = extraMinutes(extraName);
+          const slot = timeAfter(prevTime, mins);
+          prevTime = slot;
+          pushSession(fg, {
+            key: `${c.id}::fg${i + 1}::extratime-${idx + 1}`,
+            clientId: c.id,
+            orderId: c.order_id,
+            clientName: c.client_name,
+            campus: c.campus,
+            photoDate: c.photo_date,
+            sessionTime: slot,
+            durationMinutes: mins,
+            durationLabel: formatDurationIndo(mins),
+            packageName: extraName,
+            status: c.status,
+            fee: calculateFreelanceSessionFee(profile, mins)
+          });
+        });
+      }
     }
   }
 
