@@ -104,6 +104,13 @@ const STORAGE_KEYS = {
   DRIVE_CONFIG: 'bestari_drive_config_v1'
 };
 
+/** Tahun (YYYY) dari tanggal foto "YYYY-MM-DD"; null bila kosong atau tidak masuk akal. */
+function yearFromPhotoDate(photoDate?: string): number | null {
+  if (!photoDate) return null;
+  const y = Number(String(photoDate).slice(0, 4));
+  return Number.isInteger(y) && y >= 2000 && y <= 2100 ? y : null;
+}
+
 export const DEFAULT_DRIVE_CONFIG: DriveConfigSettings = {
   main_drive_url: DEFAULT_MAIN_DRIVE_URL,
   announcement_template_url: DEFAULT_ANNOUNCEMENT_TEMPLATE_URL
@@ -2202,6 +2209,18 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       forceRawCheckIdsRef.current.add(clientId);
     }
 
+    // Tahun database mengikuti tahun tanggal foto. Bila admin mengoreksi tanggal ke tahun lain
+    // (mis. klien salah isi 2026 padahal 2027), klien ikut pindah ke tahun yang benar.
+    const movedYear = yearFromPhotoDate(updates.photo_date);
+    if (
+      updates.photo_date !== undefined &&
+      updates.booking_year === undefined &&
+      movedYear !== null &&
+      movedYear !== existingClient.booking_year
+    ) {
+      effectiveUpdates = { ...effectiveUpdates, booking_year: movedYear };
+    }
+
     const mergedClient: ClientBooking = {
       ...existingClient,
       ...effectiveUpdates,
@@ -2230,6 +2249,21 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
           : c
       )
     );
+
+    if (
+      effectiveUpdates.booking_year !== undefined &&
+      effectiveUpdates.booking_year !== existingClient.booking_year
+    ) {
+      addLog({
+        action: 'Client Moved to Another Year',
+        event_type: 'data_update',
+        details: `${existingClient.client_name} moved from ${existingClient.booking_year} to ${effectiveUpdates.booking_year} after the photo date was changed.`,
+        order_id: existingClient.order_id,
+        client_id: existingClient.id,
+        client_name: existingClient.client_name
+      });
+      setSelectedYear(effectiveUpdates.booking_year);
+    }
 
     if (updates.status && updates.status !== existingClient.status) {
       const prevLogs = existingClient.fg_workflow?.email_logs || {};
@@ -3767,6 +3801,24 @@ export function useBestariStore(isAdminAuthenticated: boolean = false) {
       message: `Backup restored: ${nextClients.length} clients & ${nextTransactions.length} transactions.`
     };
   };
+
+  // Perbaikan sekali jalan: klien yang tanggal fotonya sudah di tahun lain tetapi masih tercatat
+  // di tahun lama (data sebelum perbaikan ini) dipindah ke tahun tanggal fotonya.
+  useEffect(() => {
+    if (!hasHydrated) return;
+    const mismatched = clients.filter(c => {
+      const y = yearFromPhotoDate(c.photo_date);
+      return y !== null && y !== c.booking_year;
+    });
+    if (mismatched.length === 0) return;
+    const nowIso = new Date().toISOString();
+    setClients(prev =>
+      prev.map(c => {
+        const y = yearFromPhotoDate(c.photo_date);
+        return y !== null && y !== c.booking_year ? { ...c, booking_year: y, updated_at: nowIso } : c;
+      })
+    );
+  }, [clients, hasHydrated]);
 
   return {
     syncStatus,
