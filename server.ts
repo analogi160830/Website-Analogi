@@ -328,6 +328,13 @@ function sanitizeClientForPortal(client: ClientBooking): ClientBooking {
   };
 }
 
+function buildSupabaseServerHeaders(key: string): Record<string, string> {
+  const isNewFormat = key.startsWith('sb_secret_') || key.startsWith('sb_publishable_');
+  return isNewFormat
+    ? { apikey: key }
+    : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
 async function loadServerClientsAndMeta(): Promise<{
   clients: ClientBooking[];
   transactions: Transaction[];
@@ -335,10 +342,7 @@ async function loadServerClientsAndMeta(): Promise<{
 }> {
   if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
     try {
-      const headers = {
-        apikey: SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
-      };
+      const headers = buildSupabaseServerHeaders(SUPABASE_SERVICE_ROLE_KEY);
       const [cRes, tRes, aRes] = await Promise.all([
         fetch(`${SUPABASE_URL}/rest/v1/clients?select=*`, { headers }),
         fetch(`${SUPABASE_URL}/rest/v1/transactions?select=*`, { headers }),
@@ -375,12 +379,7 @@ async function loadPortalGalleryForClient(clientId: string): Promise<Array<{ id:
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/portal_cards?client_id=eq.${encodeURIComponent(clientId)}&select=gallery_files&limit=1`,
-      {
-        headers: {
-          apikey: SUPABASE_SERVICE_ROLE_KEY,
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`
-        }
-      }
+      { headers: buildSupabaseServerHeaders(SUPABASE_SERVICE_ROLE_KEY) }
     );
     if (!res.ok) return [];
     const rows = (await res.json()) as Array<{ gallery_files?: Array<{ id: string; name: string; folder?: 'jpg' | 'edited'; sessionNo?: number; sessionLabel?: string }> }>;
