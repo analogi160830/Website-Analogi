@@ -608,7 +608,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     if (type === 'final_expiry') {
       return 'bg-emerald-400/20 text-emerald-700 border-emerald-300/35';
     }
-    return 'bg-sky-400/20 text-sky-700 border-sky-300/35';
+    return 'bg-[#E3F0FF] text-[#1458BA] border-[#CFE3FA]';
   };
 
   return (
@@ -639,7 +639,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <div className="min-w-[144px] text-center text-xs sm:text-sm font-bold text-white px-3.5 py-2 rounded-full border border-[#CFE3FA] bg-black/25">
+            <div className="min-w-[144px] text-center text-xs sm:text-sm font-bold text-[#0E2440] px-3.5 py-2 rounded-full border border-[#CFE3FA] bg-[#EAF4FF]">
               {MONTH_NAMES_ID[calMonth.month]} {calMonth.year}
             </div>
             <button
@@ -653,7 +653,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
             <button
               type="button"
               onClick={goToday}
-              className="min-h-[38px] px-4 rounded-full bg-[#1C73E8] text-white text-xs font-semibold hover:bg-[#1C73E8] shadow-[0_4px_14px_rgba(0,0,0,0.20)] transition-colors"
+              className="min-h-[38px] px-4 rounded-full bg-[#1C73E8] text-white text-xs font-semibold hover:bg-[#1458BA] transition-colors"
             >
               Today
             </button>
@@ -704,9 +704,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         {/* Calendar Board + Selected Date Side Detail Panel */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           {/* Monthly 7-Column Calendar */}
-          <div className="xl:col-span-8 rounded-2xl border border-[#CFE3FA] bg-black/25 overflow-x-auto">
+          <div className="xl:col-span-8 rounded-2xl border border-[#CFE3FA] bg-white overflow-x-auto">
             <div className="min-w-[600px]">
-              <div className="grid grid-cols-7 bg-black/25 border-b border-[#CFE3FA]">
+              <div className="grid grid-cols-7 bg-[#EAF4FF] border-b border-[#CFE3FA]">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
                   <div
                     key={day}
@@ -740,18 +740,18 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       }}
                       className={`min-h-[88px] p-1.5 sm:p-2 border-r border-b border-[#CFE3FA] text-left flex flex-col gap-1 transition-colors relative ${
                         !cell.isCurrentMonth
-                          ? 'bg-black/20 opacity-40'
+                          ? 'bg-[#F7FAFE] text-[#A9BCD3]'
                           : isSelected
-                          ? 'bg-[#EAF4FF] ring-2 ring-inset ring-[#CFE3FA]'
+                          ? 'bg-[#F4F9FF] ring-2 ring-inset ring-[#1C73E8]'
                           : isToday
                           ? 'bg-[#EAF4FF] hover:bg-[#DCEEFF]'
-                          : 'bg-transparent hover:bg-[#DCEEFF]'
+                          : 'bg-white hover:bg-[#F4F9FF]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span
                           className={`text-xs font-bold font-tabular ${
-                            isSelected ? 'text-[#0E2440]' : 'text-[#0E2440]'
+                            cell.isCurrentMonth ? 'text-[#0E2440]' : 'text-[#A9BCD3]'
                           }`}
                         >
                           {cell.dayNum}
@@ -796,7 +796,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </div>
 
           {/* Side Detail Panel for Selected Date */}
-          <aside className="xl:col-span-4 rounded-2xl border border-[#CFE3FA] bg-black/25 p-4 space-y-3">
+          <aside className="xl:col-span-4 rounded-2xl border border-[#CFE3FA] bg-white p-4 space-y-3">
             <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[#CFE3FA]">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#6C86A6] block">

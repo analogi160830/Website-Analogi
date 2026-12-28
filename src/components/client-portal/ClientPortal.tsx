@@ -53,6 +53,7 @@ import { SecretChatImportModal } from './SecretChatImportModal';
 import {
   PortalFilmstripStepper,
   PortalTicketCard,
+  PortalSessionCountdown,
   PortalDeliveryBoxCard,
   PortalSlideToConfirm,
   getFirstName
@@ -1483,15 +1484,15 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   return (
     <div className="min-h-[100dvh] bg-[#F4F9FF] text-[#0E2440] font-['DM_Sans'] pb-[max(44px,calc(env(safe-area-inset-bottom)+32px))] selection:bg-[#1C73E8]/15">
       {/* Atmospheric Dark Blurred Header + Filmstrip 7-Step Progress */}
-      <header className="relative bg-white text-[#0E2440] overflow-hidden pt-[max(16px,env(safe-area-inset-top))] pb-5 px-4 sm:px-6">
+      <header className="relative bg-white text-[#0E2440] overflow-hidden pt-[max(16px,env(safe-area-inset-top))] pb-6 px-4 sm:px-6 border-b border-[#DCEBFA]">
         <img
           src={BRAND.images.portal}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-45 blur-md scale-110 pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-20 blur-md scale-110 pointer-events-none"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-b from-[#F4F9FF]/70 via-[#F4F9FF]/80 to-[#F4F9FF]/95 pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-b from-[#EAF4FF]/85 via-[#F4F9FF]/90 to-[#F4F9FF] pointer-events-none"
           aria-hidden="true"
         />
 
@@ -1633,17 +1634,13 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
                 <p className="font-['Playfair_Display'] italic text-[15px] text-[#1458BA]">
                   Date locked in
                 </p>
-                <h1 className="font-['Playfair_Display'] text-[26px] sm:text-[30px] font-bold text-[#0E2440] leading-[1.18] tracking-tight">
-                  See you on session day
-                </h1>
-                <p className="text-[13.5px] sm:text-sm text-[#6C86A6] leading-relaxed pt-0.5">
-                  Save this date. The next stage opens automatically on session day.
-                </p>
+                <h1 className="sr-only">Countdown to your photo session</h1>
               </div>
 
+              <PortalSessionCountdown photoDate={client.photo_date} sessionTime={client.session_time} />
+
               <PortalTicketCard
-                photoDate={client.photo_date}
-                sessionTime={client.session_time}
+                hideDate
                 rows={[
                   { label: 'Campus', value: client.campus || '-' },
                   { label: 'Package', value: client.package_name || '-' },

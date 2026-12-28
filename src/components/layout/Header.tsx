@@ -14,7 +14,8 @@ import {
   Search,
   MoreHorizontal,
   Check,
-  Loader2
+  Loader2,
+  ClipboardList
 } from 'lucide-react';
 import { SystemNotification } from '../../types';
 import { formatDateIndo } from '../../utils/formatters';
@@ -631,45 +632,93 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
 
                   {showDesktopAdminMenu && (
-                    <div className="absolute right-0 mt-2 w-64 bg-white/95 backdrop-blur-2xl border border-white rounded-2xl shadow-[0_20px_45px_-14px_rgba(14,52,102,0.3)] p-3 space-y-2.5 z-50">
-                      <div className="pb-2 border-b border-[#E3EFFC]">
-                        <div className="text-xs font-bold text-[#0E2440]">{BRAND.shortName} Admin</div>
-                        <div className="text-[11px] text-[#547294] mt-0.5 truncate">
+                    <div className="absolute right-0 mt-2 w-72 bg-white border border-[#CFE3FA] rounded-2xl shadow-[0_20px_45px_-14px_rgba(14,52,102,0.3)] p-2 z-50">
+                      <div className="px-3 pt-2 pb-2.5 border-b border-[#E3EFFC] mb-1.5">
+                        <div className="text-[13px] font-bold text-[#0E2440]">{BRAND.shortName} Admin</div>
+                        <div className="text-[11.5px] text-[#547294] mt-0.5 truncate">
                           {isDriveConnected
                             ? `Drive aktif · ${driveUserEmail || 'Terhubung'}`
                             : 'Google Drive belum terhubung'}
                         </div>
                       </div>
+                      {[
+                        {
+                          key: 'client',
+                          icon: <ExternalLink className="w-4 h-4" aria-hidden="true" />,
+                          label: 'Portal Klien',
+                          desc: 'Halaman yang dilihat klien',
+                          onClick: onOpenClientPortal
+                        },
+                        {
+                          key: 'fg',
+                          icon: <Camera className="w-4 h-4" aria-hidden="true" />,
+                          label: 'Portal FG',
+                          desc: 'Jadwal & upload RAW fotografer',
+                          onClick: handleOpenFg
+                        },
+                        {
+                          key: 'booking',
+                          icon: <ClipboardList className="w-4 h-4" aria-hidden="true" />,
+                          label: 'Form Reservasi',
+                          desc: 'Halaman booking publik',
+                          onClick: () => window.open(`${window.location.origin}/?book=1`, '_blank', 'noopener')
+                        }
+                      ].map(item => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          data-no-scale
+                          onClick={() => {
+                            setShowDesktopAdminMenu(false);
+                            item.onClick();
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-[#F4F9FF] transition-colors cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-[10px] bg-[#EAF4FF] text-[#1C73E8] flex items-center justify-center shrink-0">
+                            {item.icon}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-semibold text-[#0E2440]">{item.label}</span>
+                            <span className="block text-[11.5px] text-[#6C86A6]">{item.desc}</span>
+                          </span>
+                        </button>
+                      ))}
                       {onDriveSignIn && onDriveSignOut && (
-                        <GoogleDriveButton
-                          isConnected={isDriveConnected}
-                          userEmail={driveUserEmail}
-                          isConnecting={isConnectingDrive}
-                          onSignIn={() => {
+                        <div className="px-1 pt-2 mt-1.5 border-t border-[#E3EFFC]">
+                          <GoogleDriveButton
+                            isConnected={isDriveConnected}
+                            userEmail={driveUserEmail}
+                            isConnecting={isConnectingDrive}
+                            onSignIn={() => {
+                              setShowDesktopAdminMenu(false);
+                              onDriveSignIn();
+                            }}
+                            onSignOut={() => {
+                              setShowDesktopAdminMenu(false);
+                              onDriveSignOut();
+                            }}
+                          />
+                        </div>
+                      )}
+                      {onAdminLogout && (
+                        <button
+                          type="button"
+                          data-no-scale
+                          onClick={() => {
                             setShowDesktopAdminMenu(false);
-                            onDriveSignIn();
+                            onAdminLogout();
                           }}
-                          onSignOut={() => {
-                            setShowDesktopAdminMenu(false);
-                            onDriveSignOut();
-                          }}
-                        />
+                          className="w-full flex items-center gap-3 px-3 py-2 mt-1.5 rounded-xl text-left hover:bg-rose-50 transition-colors cursor-pointer border-t border-[#E3EFFC] pt-2.5"
+                        >
+                          <span className="w-8 h-8 rounded-[10px] bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <LogOut className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                          <span className="text-[13px] font-semibold text-rose-700">Kunci &amp; Keluar Admin</span>
+                        </button>
                       )}
                     </div>
                   )}
                 </div>
-                {onAdminLogout && (
-                  <button
-                    type="button"
-                    data-no-scale
-                    onClick={onAdminLogout}
-                    className="flex items-center justify-center w-9 h-9 text-[#2C4B70] hover:text-rose-600 hover:bg-white bg-white/70 border border-white/85 rounded-full transition-colors cursor-pointer shadow-xs"
-                    title="Kunci & Keluar Admin"
-                    aria-label="Kunci & Keluar Admin"
-                  >
-                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -678,19 +727,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* ROW 2 (Desktop lg+): Floating Semi-Transparent Sky-Glass Pill Dock (Reference Signature!) */}
       <div className="hidden lg:block relative z-30">
-        <div className="dashboard-container-90 py-3.5 flex items-center justify-between gap-3">
-          {/* Far Left Wing: Portal Klien */}
-          <button
-            type="button"
-            data-no-scale
-            onClick={onOpenClientPortal}
-            className="h-10 px-4 rounded-full sky-wing-pill hover:bg-[#0F3466]/48 text-[12.5px] font-semibold text-white inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            title="Buka Portal Klien"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-[#C5E4FF]" aria-hidden="true" />
-            <span>Portal Klien</span>
-          </button>
-
+        <div className="dashboard-container-90 py-3.5 flex items-center justify-center gap-3">
           {/* Center: Iconic Translucent Sky-Glass Capsule Navigation Bar with Crisp White Active Pill */}
           <nav
             aria-label="Navigasi utama admin"
@@ -734,17 +771,6 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* Far Right Wing: Portal FG */}
-          <button
-            type="button"
-            data-no-scale
-            onClick={handleOpenFg}
-            className="h-10 px-4 rounded-full bg-white/92 hover:bg-white border border-white text-[12.5px] font-bold text-[#124B91] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-[0_10px_24px_-10px_rgba(12,52,110,0.38)] shrink-0"
-            title="Buka Portal FG"
-          >
-            <Camera className="w-3.5 h-3.5 text-[#1C73E8]" aria-hidden="true" />
-            <span>Portal FG</span>
-          </button>
         </div>
       </div>
 

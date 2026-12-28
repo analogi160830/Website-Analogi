@@ -1,4 +1,5 @@
 import React from 'react';
+import { Check, CalendarDays } from 'lucide-react';
 import { BRAND } from '../../config/brand';
 
 const ID_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -56,69 +57,161 @@ interface FilmstripStepperProps {
   steps: Array<{ step: number; shortLabel: string; label: string }>;
 }
 
-const SPROCKET_COUNT = 22;
+
+const STEP_DOT_LABELS = ['Booked', 'Session', 'Gallery', 'Selection', 'Editing', 'Results', 'Done'];
 
 export const PortalFilmstripStepper: React.FC<FilmstripStepperProps> = ({
   currentStep,
   steps
 }) => {
   const activeMeta = steps.find(s => s.step === currentStep) || steps[0];
+  const total = steps.length;
+  const progressPct = total > 1 ? ((Math.min(currentStep, total) - 1) / (total - 1)) * 100 : 0;
 
   return (
-    <div className="space-y-2.5">
-      <div
-        className="rounded-[18px] bg-black/55 border border-[#CFE3FA] px-2.5 py-2 shadow-inner"
-        aria-label={`Session progress, stage ${currentStep} of ${steps.length}`}
-      >
-        {/* Top sprocket holes */}
-        <div className="flex items-center justify-between gap-1 px-0.5 mb-2" aria-hidden="true">
-          {Array.from({ length: SPROCKET_COUNT }).map((_, i) => (
+    <div aria-label={`Session progress, stage ${currentStep} of ${total}: ${activeMeta.shortLabel}`}>
+      {/* HP: bar tipis 7 segmen + keterangan tahap */}
+      <div className="sm:hidden">
+        <div className="grid grid-cols-7 gap-[5px]" aria-hidden="true">
+          {steps.map(s => (
             <span
-              key={`top-${i}`}
-              className="h-[4px] flex-1 max-w-[10px] rounded-[1.5px] bg-[#EAF4FF]"
+              key={s.step}
+              className={`h-1.5 rounded-full ${s.step <= currentStep ? 'bg-[#1C73E8]' : 'bg-[#CFE3FA]'}`}
             />
           ))}
         </div>
-
-        {/* 7 Film Frames */}
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-          {steps.map(s => {
-            const isCompleted = s.step < currentStep;
-            const isActive = s.step === currentStep;
-            return (
-              <div
-                key={s.step}
-                title={s.label}
-                className={`h-8 sm:h-9 rounded-[8px] flex items-center justify-center text-xs sm:text-[13px] font-semibold font-mono transition-all ${
-                  isActive
-                    ? 'bg-[#1C73E8] text-white border-[1.5px] border-[#CFE3FA]/85 shadow-[0_2px_10px_rgba(142,41,36,0.45)]'
-                    : isCompleted
-                    ? 'bg-[#EAF4FF]/90 text-[#0E2440] border border-[#CFE3FA]'
-                    : 'bg-[#EAF4FF] text-[#6C86A6] border border-[#CFE3FA]'
-                }`}
-              >
-                {s.step}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Bottom sprocket holes */}
-        <div className="flex items-center justify-between gap-1 px-0.5 mt-2" aria-hidden="true">
-          {Array.from({ length: SPROCKET_COUNT }).map((_, i) => (
-            <span
-              key={`bot-${i}`}
-              className="h-[4px] flex-1 max-w-[10px] rounded-[1.5px] bg-[#EAF4FF]"
-            />
-          ))}
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[13px]">
+          <span className="text-[#6C86A6]">
+            Step {currentStep} of {total}
+          </span>
+          <span className="text-[#0E2440] font-semibold truncate">{activeMeta.shortLabel}</span>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-[#6C86A6]">Session progress</span>
-        <span className="text-[#0E2440] font-semibold truncate">
-          {currentStep} of {steps.length} · {activeMeta.shortLabel}
+      {/* Tablet & desktop: titik bernomor di atas garis progres, dengan label */}
+      <div className="hidden sm:block relative">
+        <div
+          className="absolute top-4 h-[2px] bg-[#CFE3FA]"
+          style={{ left: `${50 / total}%`, right: `${50 / total}%` }}
+          aria-hidden="true"
+        >
+          <div className="h-full bg-[#1C73E8] transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
+        </div>
+        <ol className="relative grid grid-cols-7">
+          {steps.map((s, idx) => {
+            const isCompleted = s.step < currentStep;
+            const isActive = s.step === currentStep;
+            return (
+              <li key={s.step} className="flex flex-col items-center gap-2" title={s.label}>
+                <span
+                  aria-current={isActive ? 'step' : undefined}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[#1C73E8] text-white ring-[5px] ring-[#DCEBFA]'
+                      : isCompleted
+                      ? 'bg-[#EAF4FF] text-[#1C73E8] border-[1.5px] border-[#1C73E8]'
+                      : 'bg-white text-[#6C86A6] border-[1.5px] border-[#CFE3FA]'
+                  }`}
+                >
+                  {isCompleted ? <Check className="w-4 h-4" aria-hidden="true" /> : s.step}
+                </span>
+                <span
+                  className={`text-[12.5px] ${
+                    isActive ? 'text-[#0E2440] font-bold' : 'text-[#6C86A6] font-medium'
+                  }`}
+                >
+                  {STEP_DOT_LABELS[idx] || s.shortLabel}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
+};
+
+/** Selisih hari kalender dari hari ini ke tanggal sesi (YYYY-MM-DD). Null bila tanggal kosong/tidak valid. */
+export function daysUntilSession(isoDate?: string): number | null {
+  if (!isoDate) return null;
+  const parts = isoDate.slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+  const target = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(target.getTime())) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((target.getTime() - today.getTime()) / 86400000);
+}
+
+interface PortalSessionCountdownProps {
+  photoDate?: string;
+  sessionTime?: string;
+}
+
+/** Fokus utama tahap 01: hitung mundur ke sesi foto, tanggal & jam ditampilkan kecil di bawahnya. */
+export const PortalSessionCountdown: React.FC<PortalSessionCountdownProps> = ({
+  photoDate,
+  sessionTime
+}) => {
+  const days = daysUntilSession(photoDate);
+  const { weekdayMonthYear, dayNum } = parseTicketDateParts(photoDate);
+  const fullDate =
+    dayNum !== '-' ? weekdayMonthYear.replace(/^([^,]+),\s*/, `$1, ${dayNum} `) : weekdayMonthYear;
+  const timeText = sessionTime
+    ? sessionTime.toUpperCase().includes('WIB')
+      ? sessionTime
+      : `${sessionTime} WIB`
+    : 'Time to be confirmed';
+
+  let big = '';
+  let unit = '';
+  let sub = '';
+  if (days === null) {
+    big = '–';
+    unit = 'date to be set';
+    sub = 'The admin will confirm your session date soon.';
+  } else if (days > 1) {
+    big = String(days);
+    unit = 'days to go';
+    sub = 'until your graduation photo session.';
+  } else if (days === 1) {
+    big = '1';
+    unit = 'day to go';
+    sub = 'Your graduation photo session is tomorrow.';
+  } else if (days === 0) {
+    big = 'Today';
+    unit = '';
+    sub = "It's your graduation photo session day.";
+  } else {
+    big = String(Math.abs(days));
+    unit = Math.abs(days) === 1 ? 'day ago' : 'days ago';
+    sub = 'Your photos will appear here once the photographer uploads them.';
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite">
+          <span className="font-['Playfair_Display'] font-bold text-[#0E2440] leading-[0.9] tracking-[-0.03em] text-[88px] sm:text-[108px] tabular-nums">
+            {big}
+          </span>
+          {unit && (
+            <span className="font-['Playfair_Display'] font-bold text-[#0E2440] text-[26px] sm:text-[32px] leading-tight">
+              {unit}
+            </span>
+          )}
+        </div>
+        <p className="mt-2.5 text-[15px] sm:text-base text-[#435E7E]">{sub}</p>
+      </div>
+
+      <div className="flex items-center gap-3 px-4 py-3.5 rounded-[14px] bg-[#F4F9FF] border border-[#DCEBFA]">
+        <span className="w-[38px] h-[38px] rounded-[10px] bg-white border border-[#CFE3FA] text-[#1C73E8] flex items-center justify-center shrink-0">
+          <CalendarDays className="w-[18px] h-[18px]" aria-hidden="true" />
         </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-bold text-[#0E2440] leading-snug">{fullDate}</div>
+          <div className="text-[13px] text-[#6C86A6] mt-0.5">{timeText}</div>
+        </div>
       </div>
     </div>
   );
@@ -133,12 +226,15 @@ interface PortalTicketCardProps {
   photoDate?: string;
   sessionTime?: string;
   rows: TicketRow[];
+  /** Sembunyikan blok tanggal besar (dipakai bila tanggal sudah tampil di countdown) */
+  hideDate?: boolean;
 }
 
 export const PortalTicketCard: React.FC<PortalTicketCardProps> = ({
   photoDate,
   sessionTime,
-  rows
+  rows,
+  hideDate = false
 }) => {
   const { dayNum, weekdayMonthYear } = parseTicketDateParts(photoDate);
   const timeText = sessionTime
@@ -149,6 +245,8 @@ export const PortalTicketCard: React.FC<PortalTicketCardProps> = ({
 
   return (
     <div className="relative rounded-[20px] bg-[#F4F9FF] border border-[#CFE3FA] overflow-hidden">
+      {!hideDate && (
+      <>
       {/* Top Date Block */}
       <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-4 flex items-center gap-4">
         <div className="font-['Playfair_Display'] text-[44px] sm:text-[50px] font-bold leading-none text-[#1458BA] tracking-tight shrink-0 min-w-[48px] text-center">
@@ -168,9 +266,11 @@ export const PortalTicketCard: React.FC<PortalTicketCardProps> = ({
         <div className="flex-1 border-t-2 border-dashed border-[#1C73E8] mx-1.5" />
         <span className="w-4 h-4 rounded-full bg-[#F4F9FF] border border-[#CFE3FA] -mr-2 shrink-0" />
       </div>
+      </>
+      )}
 
       {/* Bottom Details */}
-      <div className="px-4 sm:px-5 pt-3 pb-4 divide-y divide-[#CFE3FA] text-[13px] sm:text-sm">
+      <div className={`px-4 sm:px-5 ${hideDate ? 'pt-4' : 'pt-3'} pb-4 divide-y divide-[#CFE3FA] text-[13px] sm:text-sm`}>
         {rows.map((row, idx) => (
           <div
             key={row.label}

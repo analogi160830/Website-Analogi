@@ -316,9 +316,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {/* Metric 1: Booking Revenue */}
         <div className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
-          <div className="flex items-center justify-between text-xs text-[#435E7E] uppercase font-semibold">
+          <div className="flex items-center justify-between text-[13px] text-[#435E7E] font-semibold">
             <span>Booking Revenue</span>
-            <TrendingUp className="w-4 h-4 text-[#1458BA]" />
+            <TrendingUp className="w-4 h-4 text-[#94A9C2]" />
           </div>
           <div className="text-2xl lg:text-3xl font-extrabold text-[#0E2440] font-tabular">
             <CountUp value={bookingRevenue} format="rupiah" />
@@ -329,12 +329,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
 
         {/* Metric 2: Cash Received */}
-        <div className="p-4 sm:p-5 bg-white border border-emerald-200 rounded-2xl space-y-2">
-          <div className="flex items-center justify-between text-xs text-emerald-600 uppercase font-semibold">
+        <div className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
+          <div className="flex items-center justify-between text-[13px] text-[#435E7E] font-semibold">
             <span>Cash Received</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-[#94A9C2]" />
           </div>
-          <div className="text-2xl lg:text-3xl font-extrabold text-emerald-600 font-tabular">
+          <div className="text-2xl lg:text-3xl font-extrabold text-[#0E2440] font-tabular">
             <CountUp value={cashReceived} format="rupiah" />
           </div>
           <p className="text-xs text-[#435E7E]">
@@ -343,12 +343,12 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
 
         {/* Metric 3: Outstanding */}
-        <div className="p-4 sm:p-5 bg-white border border-amber-200 rounded-2xl space-y-2">
-          <div className="flex items-center justify-between text-xs text-amber-600 uppercase font-semibold">
+        <div className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
+          <div className="flex items-center justify-between text-[13px] text-[#435E7E] font-semibold">
             <span>Outstanding (Receivables)</span>
-            <AlertCircle className="w-4 h-4 text-amber-600" />
+            <AlertCircle className="w-4 h-4 text-[#94A9C2]" />
           </div>
-          <div className="text-2xl lg:text-3xl font-extrabold text-amber-600 font-tabular">
+          <div className="text-2xl lg:text-3xl font-extrabold text-[#0E2440] font-tabular">
             <CountUp value={outstandingAmount} format="rupiah" />
           </div>
           <p className="text-xs text-[#435E7E]">
@@ -361,30 +361,16 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {/* Metric 4: Tanggungan Freelance */}
         <div
-          className={`p-4 sm:p-5 bg-white rounded-2xl space-y-2 border ${
-            freelanceSummary.totalFreelanceDue > 0
-              ? 'border-rose-200'
-              : 'border-emerald-200'
-          }`}
+          className="p-4 sm:p-5 bg-white rounded-2xl space-y-2 border border-[#CFE3FA]"
         >
-          <div className="flex items-center justify-between text-xs uppercase font-semibold">
-            <span
-              className={
-                freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
-              }
-            >
+          <div className="flex items-center justify-between text-[13px] text-[#435E7E] font-semibold">
+            <span>
               Freelance Fees Owed
             </span>
-            <Users
-              className={`w-4 h-4 ${
-                freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
-              }`}
-            />
+            <Users className="w-4 h-4 text-[#94A9C2]" />
           </div>
           <div
-            className={`text-2xl lg:text-3xl font-extrabold font-tabular ${
-              freelanceSummary.totalFreelanceDue > 0 ? 'text-rose-600' : 'text-emerald-600'
-            }`}
+            className="text-2xl lg:text-3xl font-extrabold font-tabular text-[#0E2440]"
           >
             <CountUp value={freelanceSummary.totalFreelanceDue} format="rupiah" />
           </div>
@@ -403,15 +389,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
         </div>
 
         {/* Metric 5: Profit Vendor (Uang Bersih) */}
-        <div className="p-4 sm:p-5 bg-white border border-[#1C73E8]/40 rounded-2xl space-y-2">
-          <div className="flex items-center justify-between text-xs text-[#1458BA] uppercase font-semibold">
+        <div className="p-4 sm:p-5 bg-white border border-[#CFE3FA] rounded-2xl space-y-2">
+          <div className="flex items-center justify-between text-[13px] text-[#435E7E] font-semibold">
             <span>Studio Net Profit</span>
-            <Wallet className="w-4 h-4 text-[#1458BA]" />
+            <Wallet className="w-4 h-4 text-[#94A9C2]" />
           </div>
           <div
-            className={`text-2xl lg:text-3xl font-extrabold font-tabular ${
-              vendorNetProfit < 0 ? 'text-rose-600' : 'text-[#1458BA]'
-            }`}
+            className="text-2xl lg:text-3xl font-extrabold font-tabular text-[#0E2440]"
           >
             {vendorNetProfit < 0 ? (
               <span>-{formatRupiah(Math.abs(vendorNetProfit))}</span>
@@ -429,7 +413,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </p>
             <p className="text-[11px] text-[#435E7E]">
               Actual cash now (after freelancers are paid):{' '}
-              <span className="text-emerald-600 font-semibold">
+              <span className="text-[#0E2440] font-semibold">
                 {cashAfterPaidFreelance < 0
                   ? `-${formatRupiah(Math.abs(cashAfterPaidFreelance))}`
                   : formatRupiah(cashAfterPaidFreelance)}
@@ -579,7 +563,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                         {tx.order_id} · {formatDateIndo(tx.date)}
                       </span>
                     </div>
-                    <span className="font-tabular text-sm font-bold text-emerald-600 shrink-0">
+                    <span className="font-tabular text-sm font-bold text-[#0E2440] shrink-0">
                       {formatRupiah(tx.amount)}
                     </span>
                   </div>
@@ -627,7 +611,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     </td>
                     <td className="py-3 px-4 font-medium text-[#0E2440]">{tx.type}</td>
                     <td className="py-3 px-4 text-[#435E7E]">{tx.payment_method}</td>
-                    <td className="py-3 px-4 font-tabular font-bold text-emerald-600 text-right">
+                    <td className="py-3 px-4 font-tabular font-bold text-[#0E2440] text-right">
                       {formatRupiah(tx.amount)}
                     </td>
                     <td className="py-3 px-4 text-center">
